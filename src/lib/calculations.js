@@ -87,23 +87,61 @@ export function isNotSpending(state, categoryId) {
   const p = c.parentId ? state.categories.find((x) => x.id === c.parentId) : null;
   return !!(p && p.excludeFromSpending);
 }
+// Receipt items can carry their own category (tissues → Home, castor oil →
+// Pharmacy) — the purchase is then split across those categories. Item amounts
+// are scaled to the transaction's (converted) amount so totals always match.
+const _itemsByTx = new WeakMap();
+function itemsByTx(state) {
+  const arr = state.receiptItems || [];
+  let m = _itemsByTx.get(arr);
+  if (!m) {
+    m = new Map();
+    for (const it of arr) {
+      if (!m.has(it.transactionId)) m.set(it.transactionId, []);
+      m.get(it.transactionId).push(it);
+    }
+    _itemsByTx.set(arr, m);
+  }
+  return m;
+}
+export function txCategoryParts(state, t, fxRates = {}) {
+  const total = txAmountConverted(state, t, fxRates);
+  const its = t.type === "expense" ? itemsByTx(state).get(t.id) : null;
+  if (!its || !its.some((it) => it.categoryId && it.categoryId !== t.categoryId)) return [{ categoryId: t.categoryId, amount: total }];
+  const sum = its.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+  if (!(sum > 0)) return [{ categoryId: t.categoryId, amount: total }];
+  const parts = {};
+  for (const it of its) {
+    const cid = (it.amount > 0 && it.categoryId) || t.categoryId;
+    parts[cid] = (parts[cid] || 0) + (Number(it.amount) || 0) * (total / sum);
+  }
+  return Object.entries(parts).map(([categoryId, amount]) => ({ categoryId, amount }));
+}
+function expenseParts(state, txs, fxRates, wantNotSpending) {
+  const out = [];
+  for (const t of txs) {
+    if (t.type !== "expense") continue;
+    for (const p of txCategoryParts(state, t, fxRates)) {
+      if (isNotSpending(state, p.categoryId) === wantNotSpending) out.push(p);
+    }
+  }
+  return out;
+}
+
 export function monthIncome(state, key, fxRates = {}) {
   return txInMonth(state, key).filter((t) => t.type === "income" && !isNotSpending(state, t.categoryId)).reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
 }
 export function monthExpense(state, key, fxRates = {}) {
-  return txInMonth(state, key).filter((t) => t.type === "expense" && !isNotSpending(state, t.categoryId)).reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
+  return expenseParts(state, txInMonth(state, key), fxRates, false).reduce((s, p) => s + p.amount, 0);
 }
 // Money that left as savings/investment/asset installments this month.
 export function monthSaved(state, key, fxRates = {}) {
-  return txInMonth(state, key).filter((t) => t.type === "expense" && isNotSpending(state, t.categoryId)).reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
+  return expenseParts(state, txInMonth(state, key), fxRates, true).reduce((s, p) => s + p.amount, 0);
 }
 
 export function categorySpend(state, key, fxRates = {}) {
   const map = {};
-  for (const t of txInMonth(state, key)) {
-    if (t.type !== "expense" || isNotSpending(state, t.categoryId)) continue;
-    map[t.categoryId] = (map[t.categoryId] || 0) + txAmountConverted(state, t, fxRates);
-  }
+  for (const p of expenseParts(state, txInMonth(state, key), fxRates, false)) map[p.categoryId] = (map[p.categoryId] || 0) + p.amount;
   return map;
 }
 
@@ -111,10 +149,7 @@ export function categorySpend(state, key, fxRates = {}) {
 // recorded - no month filter at all.
 export function allTimeCategorySpend(state, fxRates = {}) {
   const map = {};
-  for (const t of state.transactions) {
-    if (t.type !== "expense" || isNotSpending(state, t.categoryId)) continue;
-    map[t.categoryId] = (map[t.categoryId] || 0) + txAmountConverted(state, t, fxRates);
-  }
+  for (const p of expenseParts(state, state.transactions, fxRates, false)) map[p.categoryId] = (map[p.categoryId] || 0) + p.amount;
   return map;
 }
 

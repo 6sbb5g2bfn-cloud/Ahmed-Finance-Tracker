@@ -38,6 +38,7 @@ const TOOL = {
             unit_price: { type: "number" },
             amount: { type: "number", description: "Line total paid for this item, after any line discount." },
             group: { type: "string", enum: GROUPS },
+            category_id: { type: "string", description: "The id of the best-fitting category from the user's own list, or empty if none fits." },
           },
           required: ["name", "amount", "group"],
         },
@@ -82,6 +83,15 @@ export default async function handler(req, res) {
     const blocks = files.map((f) => f.mediaType === "application/pdf"
       ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data } }
       : { type: "image", source: { type: "base64", media_type: f.mediaType, data: f.data } });
+    // the user's own categories, so each item lands where they'd file it
+    const cats = (Array.isArray(body.categories) ? body.categories : [])
+      .filter((c) => c && typeof c.id === "string" && typeof c.path === "string")
+      .slice(0, 150);
+    const catIds = new Set(cats.map((c) => c.id));
+    const catText = cats.length
+      ? "\nAlso give each item a category_id from this list of the user's categories (id: path). Use the one the item really belongs to — e.g. tissues and detergent go to home/cleaning supplies, medicine to pharmacy, baby items to the child's group — not the shop's type:\n" +
+        cats.map((c) => `${c.id}: ${String(c.path).slice(0, 80)}`).join("\n")
+      : "";
     const multi = files.length > 1 || files[0].mediaType === "application/pdf"
       ? "\nThe files are parts or pages of the SAME receipt/order: read them together as one list, without counting any item twice where pages overlap."
       : "";
@@ -102,7 +112,7 @@ export default async function handler(req, res) {
           role: "user",
           content: [
             ...blocks,
-            { type: "text", text: PROMPT + multi + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
+            { type: "text", text: PROMPT + multi + catText + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
           ],
         }],
       }),
@@ -123,6 +133,7 @@ export default async function handler(req, res) {
         unitPrice: Number.isFinite(Number(it.unit_price)) ? Number(it.unit_price) : null,
         amount: Math.round(Number(it.amount) * 100) / 100,
         group: GROUPS.includes(it.group) ? it.group : "Other",
+        categoryId: catIds.has(it.category_id) ? it.category_id : null,
       }));
     return res.status(200).json({
       merchant: r.merchant || "",
