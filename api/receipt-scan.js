@@ -50,7 +50,9 @@ const TOOL = {
 };
 
 const PROMPT = `Read this receipt or online-order screenshot (supermarket, Noon, Amazon, pharmacy, etc.).
-List every purchased item with its line total. Put delivery fees, service fees and tips as their own items in "Delivery & fees".
+List every purchased item with its line total (quantity × unit price).
+On Amazon/Noon order pages the price under an item is the UNIT price, and a small number badge on the product photo (e.g. "2", "3") is the quantity: then amount = badge × price, quantity = badge, unit_price = price.
+Before answering, check that the item amounts add up to the order's item subtotal; if they don't, look again for quantities you missed. Put delivery fees, service fees and tips as their own items in "Delivery & fees".
 If there is an order-level discount, add it as one item named "Discount" with a negative amount in "Other".
 Pick each item's group from the allowed list only. Never invent items or prices you cannot read: mention them in notes instead.`;
 
