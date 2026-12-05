@@ -9,8 +9,9 @@ import { uid, todayISO, addDaysISO, addMonthsISO } from "./utils";
    only the top-level table columns need translating.
    ========================================================================= */
 const mapAccount = (r) => ({ id: r.id, name: r.name, type: r.type, initialBalance: Number(r.initial_balance), status: r.status, currency: r.currency || null, createdAt: r.created_at?.slice(0, 10) });
-const mapCategory = (r) => ({ id: r.id, name: r.name, type: r.type, icon: r.icon, core: r.core });
-const mapTransaction = (r) => ({ id: r.id, type: r.type, amount: Number(r.amount), categoryId: r.category_id, accountId: r.account_id, toAccountId: r.to_account_id, date: r.date, notes: r.notes || "", originalAmount: r.original_amount != null ? Number(r.original_amount) : null, originalCurrency: r.original_currency || null, exchangeRate: r.exchange_rate != null ? Number(r.exchange_rate) : null, toAmount: r.to_amount != null ? Number(r.to_amount) : null, createdAt: r.created_at });
+const mapCategory = (r) => ({ id: r.id, name: r.name, type: r.type, icon: r.icon, core: r.core, parentId: r.parent_id || null });
+const mapReceiptItem = (r) => ({ id: r.id, transactionId: r.transaction_id, name: r.name, quantity: r.quantity != null ? Number(r.quantity) : null, unitPrice: r.unit_price != null ? Number(r.unit_price) : null, amount: Number(r.amount), group: r.item_group || "Other" });
+const mapTransaction = (r) => ({ id: r.id, type: r.type, amount: Number(r.amount), categoryId: r.category_id, accountId: r.account_id, toAccountId: r.to_account_id, date: r.date, notes: r.notes || "", originalAmount: r.original_amount != null ? Number(r.original_amount) : null, originalCurrency: r.original_currency || null, exchangeRate: r.exchange_rate != null ? Number(r.exchange_rate) : null, toAmount: r.to_amount != null ? Number(r.to_amount) : null, receiptPath: r.receipt_path || null, createdAt: r.created_at });
 const mapRecurring = (r) => ({ id: r.id, name: r.name, commitmentType: r.commitment_type, amount: Number(r.amount), frequency: r.frequency, startDate: r.start_date, endDate: r.end_date, categoryId: r.category_id, accountId: r.account_id, active: r.active, postedDates: r.posted_dates || [] });
 const mapInstallment = (r) => ({ id: r.id, name: r.name, totalAmount: Number(r.total_amount), monthlyPayment: Number(r.monthly_payment), numberOfPayments: r.number_of_payments, startDate: r.start_date, categoryId: r.category_id, accountId: r.account_id, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
 const mapDebt = (r) => ({ id: r.id, direction: r.direction, person: r.person, amount: Number(r.amount), currency: r.currency || null, date: r.date, dueDate: r.due_date, notes: r.notes || "", status: r.status, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
@@ -59,6 +60,8 @@ export async function fetchAllData(userId) {
     supabase.from("savings_goals").select("*").order("created_at"),
     supabase.from("assets").select("*").order("created_at"),
   ]);
+  // receipt_items only exists after the Dec 2026 migration — never let it block loading.
+  const receiptItems = await supabase.from("receipt_items").select("*").order("created_at");
 
   return {
     meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null },
@@ -71,6 +74,7 @@ export async function fetchAllData(userId) {
     budgets: must(budgets, "Loading budgets").map(mapBudget),
     savingsGoals: must(goals, "Loading savings goals").map(mapGoal),
     assets: must(assets, "Loading assets").map(mapAsset),
+    receiptItems: receiptItems.error ? [] : (receiptItems.data || []).map(mapReceiptItem),
   };
 }
 
@@ -93,9 +97,18 @@ export async function updateAccount(userId, acc) {
 /* =========================================================================
    CATEGORIES
    ========================================================================= */
-export async function createCategory(userId, name, type) {
-  const res = await supabase.from("categories").insert({ user_id: userId, name, type, icon: "MoreHorizontal", core: false }).select().single();
+export async function createCategory(userId, name, type, parentId = null) {
+  const row = { user_id: userId, name, type, icon: "MoreHorizontal", core: false };
+  if (parentId) row.parent_id = parentId;
+  const res = await supabase.from("categories").insert(row).select().single();
   return mapCategory(must(res, "Creating category"));
+}
+export async function setCategoryParent(userId, id, parentId) {
+  const res = await supabase.from("categories").update({ parent_id: parentId || null }).eq("id", id).eq("user_id", userId).select().single();
+  if (res.error && /parent_id/.test(res.error.message || "")) {
+    throw new Error("Sub-categories aren't set up in the database yet — run the Dec 2026 SQL from the README in Supabase first.");
+  }
+  return mapCategory(must(res, "Moving category"));
 }
 export async function renameCategory(userId, id, name) {
   const res = await supabase.from("categories").update({ name }).eq("id", id).eq("user_id", userId).select().single();
@@ -115,6 +128,7 @@ export async function createTransaction(userId, tx) {
     to_account_id: tx.toAccountId, date: tx.date, notes: tx.notes || "",
     original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
     to_amount: tx.toAmount ?? null,
+    ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
   }).select().single();
   return mapTransaction(must(res, "Creating transaction"));
 }
@@ -124,9 +138,37 @@ export async function updateTransaction(userId, tx) {
     to_account_id: tx.toAccountId, date: tx.date, notes: tx.notes || "",
     original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
     to_amount: tx.toAmount ?? null,
+    ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
   }).eq("id", tx.id).eq("user_id", userId).select().single();
   return mapTransaction(must(res, "Updating transaction"));
 }
+/* ---- receipts ---- */
+export async function uploadReceipt(userId, blob) {
+  const path = `${userId}/${uid()}.jpg`;
+  const res = await supabase.storage.from("receipts").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (res.error) throw new Error("Uploading receipt failed: " + res.error.message + (/bucket/i.test(res.error.message) ? " (run the Dec 2026 SQL from the README)" : ""));
+  return path;
+}
+export async function receiptUrl(path) {
+  const res = await supabase.storage.from("receipts").createSignedUrl(path, 60 * 10);
+  if (res.error) throw new Error("Opening receipt failed: " + res.error.message);
+  return res.data.signedUrl;
+}
+export async function replaceReceiptItems(userId, transactionId, items) {
+  const del = await supabase.from("receipt_items").delete().eq("transaction_id", transactionId).eq("user_id", userId);
+  must(del, "Saving receipt items");
+  if (!items.length) return [];
+  const res = await supabase.from("receipt_items").insert(items.map((it) => ({
+    user_id: userId, transaction_id: transactionId, name: it.name, quantity: it.quantity ?? null,
+    unit_price: it.unitPrice ?? null, amount: it.amount, item_group: it.group || "Other",
+  }))).select();
+  return must(res, "Saving receipt items").map(mapReceiptItem);
+}
+export async function accessToken() {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token || null;
+}
+
 export async function deleteTransaction(userId, id) {
   const res = await supabase.from("transactions").delete().eq("id", id).eq("user_id", userId);
   must(res, "Deleting transaction");

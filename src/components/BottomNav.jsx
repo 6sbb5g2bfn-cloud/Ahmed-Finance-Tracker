@@ -11,24 +11,24 @@ export default function BottomNav({ active, onNav, onAdd, onMore }) {
     { id: "more", label: "More", icon: Menu },
   ];
   return (
-    <div className="fixed left-0 right-0 bottom-0 z-40" style={{ maxWidth: 480, margin: "0 auto" }}>
-      <div className="flex items-end justify-around px-2 pt-2" style={{ background: t.ink, paddingBottom: "max(10px, env(safe-area-inset-bottom))", borderTop: `1px solid ${t.line}` }}>
-        {items.map((it, i) => {
+    <div className="fixed left-0 right-0 bottom-0 z-40 px-3" style={{ maxWidth: 480, margin: "0 auto", paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
+      <div className="flex items-center justify-around px-2 rounded-[24px]" style={{ height: 66, background: t.navBg || t.card, boxShadow: "0 6px 24px rgba(27,29,42,0.14)", border: `1px solid ${t.cardBorder || "transparent"}` }}>
+        {items.map((it) => {
           if (!it) {
             return (
-              <button key="add" onClick={onAdd} className="flex flex-col items-center -mt-6 active:opacity-80">
-                <div className="rounded-full flex items-center justify-center shadow-lg" style={{ width: 52, height: 52, background: t.gold }}>
-                  <Plus size={24} color={t.ink} strokeWidth={2.3} />
-                </div>
+              <button key="add" onClick={onAdd} aria-label="Add transaction or scan a receipt" className="flex items-center justify-center rounded-full active:opacity-80"
+                style={{ width: 52, height: 52, background: t.ink, boxShadow: "0 6px 16px rgba(91,75,219,0.35)" }}>
+                <Plus size={24} color="#FFFFFF" strokeWidth={2.3} />
               </button>
             );
           }
           const Icon = it.icon;
           const isActive = it.id === "more" ? false : active === it.id;
+          const color = isActive ? t.ink : t.textFaint;
           return (
             <button key={it.id} onClick={() => (it.id === "more" ? onMore() : onNav(it.id))} className="flex flex-col items-center gap-1 px-2 py-1.5 active:opacity-70">
-              <Icon size={20} color={isActive ? t.gold : "#8A9289"} strokeWidth={isActive ? 2.1 : 1.7} />
-              <span className="text-[10px]" style={{ color: isActive ? t.gold : "#8A9289" }}>{it.label}</span>
+              <Icon size={20} color={color} strokeWidth={isActive ? 2.2 : 1.8} />
+              <span className="text-[10.5px]" style={{ color, fontWeight: isActive ? 700 : 500 }}>{it.label}</span>
             </button>
           );
         })}

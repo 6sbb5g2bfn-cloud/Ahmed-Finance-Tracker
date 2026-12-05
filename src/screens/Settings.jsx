@@ -6,7 +6,7 @@ import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, Tex
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
 
-function CategoryRow({ cat, count, onRename, onDelete }) {
+function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent }) {
   const t = useTheme();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(cat.name);
@@ -27,9 +27,18 @@ function CategoryRow({ cat, count, onRename, onDelete }) {
   }
   return (
     <Row left={
-      <div className="flex items-center gap-2.5">
-        <IconBadge bg={t.bgAlt} size={28}><CategoryIcon category={cat} size={14} /></IconBadge>
-        <span className="text-[14px]">{cat.name}</span>
+      <div className="flex items-center gap-2.5 min-w-0" style={{ paddingLeft: indent ? 22 : 0 }}>
+        <IconBadge bg={indent ? "transparent" : t.bgAlt} size={28}><CategoryIcon category={cat} size={14} /></IconBadge>
+        <div className="min-w-0">
+          <div className="text-[14px] truncate" style={{ fontWeight: indent ? 400 : 600 }}>{cat.name}</div>
+          {parents && (
+            <select value={cat.parentId || ""} onChange={(e) => onSetParent(e.target.value || null)}
+              className="bg-transparent outline-none text-[11px]" style={{ color: t.textSoft, maxWidth: 170 }} aria-label={`Group for ${cat.name}`}>
+              <option value="">Main category</option>
+              {parents.filter((p) => p.id !== cat.id).map((p) => <option key={p.id} value={p.id}>Under {p.name}</option>)}
+            </select>
+          )}
+        </div>
       </div>
     } right={
       <div className="flex items-center gap-1">
@@ -40,10 +49,11 @@ function CategoryRow({ cat, count, onRename, onDelete }) {
   );
 }
 
-export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDeleteCategory }) {
+export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDeleteCategory, onSetCategoryParent }) {
   const t = useTheme();
   const [type, setType] = useState("expense");
   const [newName, setNewName] = useState("");
+  const [newParent, setNewParent] = useState("");
   const usage = useMemo(() => {
     const m = {};
     for (const tx of state.transactions) if (tx.categoryId) m[tx.categoryId] = (m[tx.categoryId] || 0) + 1;
@@ -52,20 +62,35 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
     return m;
   }, [state]);
   const cats = state.categories.filter((c) => c.type === type);
+  const exists = (id) => cats.some((c) => c.id === id);
+  const tops = cats.filter((c) => !c.parentId || !exists(c.parentId));
+  // only categories with no children of their own can be moved under another (one level deep)
+  const parentChoices = tops;
+  const ordered = tops.flatMap((p) => [{ c: p, indent: false }, ...cats.filter((c) => c.parentId === p.id).map((c) => ({ c, indent: true }))]);
 
   return (
     <div>
       <SelectPills value={type} onChange={setType} options={[{ id: "expense", label: "Expense" }, { id: "income", label: "Income" }]} />
       <Card className="mt-4">
-        {cats.map((c) => (
-          <CategoryRow key={c.id} cat={c} count={usage[c.id] || 0}
-            onRename={(name) => onRenameCategory(c.id, name)}
-            onDelete={() => onDeleteCategory(c.id)} />
-        ))}
+        {ordered.map(({ c, indent }) => {
+          const hasKids = cats.some((x) => x.parentId === c.id);
+          return (
+            <CategoryRow key={c.id} cat={c} indent={indent} count={(usage[c.id] || 0) + (hasKids ? 1 : 0)}
+              parents={onSetCategoryParent && !hasKids ? parentChoices : null}
+              onSetParent={(pid) => onSetCategoryParent(c.id, pid)}
+              onRename={(name) => onRenameCategory(c.id, name)}
+              onDelete={() => onDeleteCategory(c.id)} />
+          );
+        })}
       </Card>
       <div className="mt-3 flex gap-2">
         <TextInput value={newName} onChange={setNewName} placeholder={`New ${type} category`} />
-        <button onClick={() => { if (newName.trim()) { onAddCategory(newName.trim(), type); setNewName(""); } }}
+        <select value={newParent} onChange={(e) => setNewParent(e.target.value)} aria-label="Group for the new category"
+          className="rounded-2xl px-2 text-[12px] outline-none" style={{ background: t.card, color: t.text, border: `1px solid ${t.line}`, maxWidth: 120 }}>
+          <option value="">Main</option>
+          {parentChoices.map((p) => <option key={p.id} value={p.id}>Under {p.name}</option>)}
+        </select>
+        <button onClick={() => { if (newName.trim()) { onAddCategory(newName.trim(), type, newParent || null); setNewName(""); } }}
           className="px-4 rounded-xl active:opacity-70" style={{ background: t.ink }}>
           <Plus size={18} color={t.bg} />
         </button>
@@ -76,7 +101,7 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
 }
 
 export default function SettingsScreen({
-  state, darkMode, setDarkMode, onSetCurrency, onAddCategory, onRenameCategory, onDeleteCategory,
+  state, darkMode, setDarkMode, onSetCurrency, onAddCategory, onRenameCategory, onDeleteCategory, onSetCategoryParent,
   onExport, onImport, onResetDemo, onClearAll, onManageAccounts, userEmail, onSignOut,
   remindersEnabled, setRemindersEnabled,
   pushEnabled, setPushEnabled,
@@ -179,7 +204,7 @@ export default function SettingsScreen({
       </Sheet>
 
       <Sheet open={catOpen} onClose={() => setCatOpen(false)} title="Categories">
-        <CategoriesManager state={state} onAddCategory={onAddCategory} onRenameCategory={onRenameCategory} onDeleteCategory={onDeleteCategory} />
+        <CategoriesManager state={state} onAddCategory={onAddCategory} onRenameCategory={onRenameCategory} onDeleteCategory={onDeleteCategory} onSetCategoryParent={onSetCategoryParent} />
       </Sheet>
 
       <ConfirmDialog open={confirmClear} title="Clear all data?" message="This permanently removes every account, transaction, budget, and goal. This can't be undone."

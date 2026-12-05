@@ -5,7 +5,8 @@ import {
 } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY } from "../lib/constants";
+import { FONT_DISPLAY, CATEGORY_HUES } from "../lib/constants";
+import { rollUp, categoryHue, spendIncludingChildren } from "../lib/categories";
 import { fmtNum, fmtDate, fmtDateLong, todayISO, thisMonthKey, daysBetween, monthLabel } from "../lib/utils";
 import {
   totalBalance, totalAssetsValue, totalAssetsGain, monthIncome, monthExpense, monthFixedCommitmentsTotal,
@@ -39,7 +40,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const insights = useMemo(() => financialInsights(state, fxRates), [state, fxRates]);
 
   const catSpend = categorySpend(state, key, fxRates);
-  const pieData = Object.entries(catSpend)
+  const pieData = Object.entries(rollUp(state.categories, catSpend))
     .map(([cid, val]) => ({ name: state.categories.find((c) => c.id === cid)?.name || "Other", value: Math.round(val * 100) / 100 }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 6);
@@ -55,98 +56,198 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const topBudgets = useMemo(() => {
     return state.budgets
       .map((b) => {
-        const spent = catSpend[b.categoryId] || 0;
+        const spent = spendIncludingChildren(state.categories, catSpend, b.categoryId);
         return { ...b, spent, pct: b.amount > 0 ? (spent / b.amount) * 100 : 0, cat: state.categories.find((c) => c.id === b.categoryId) };
       })
       .sort((a, b) => b.pct - a.pct)
       .slice(0, 3);
   }, [state, catSpend]);
 
+  // ---- design B blocks ----
+  const rolled = rollUp(state.categories, catSpend);
+  const groups = Object.entries(rolled)
+    .map(([cid, v]) => ({ cid, v, cat: state.categories.find((c) => c.id === cid) }))
+    .sort((x, y) => y.v - x.v);
+  const shownGroups = groups.slice(0, 4);
+  const otherGroups = groups.slice(4).reduce((s2, g) => s2 + g.v, 0);
+  const groupTotal = groups.reduce((s2, g) => s2 + g.v, 0);
+  const budgetTotal = state.budgets.reduce((s2, b) => s2 + (b.amount || 0), 0);
+  const bigGroup = groups.find((g) => state.categories.some((c) => c.parentId === g.cid && (catSpend[c.id] || 0) > 0));
+  const bigGroupKids = bigGroup
+    ? state.categories.filter((c) => c.parentId === bigGroup.cid)
+        .map((c) => ({ c, v: catSpend[c.id] || 0 })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 4)
+    : [];
+  const next3 = upcoming.slice(0, 3);
+  const next3Total = next3.reduce((s2, u) => s2 + u.amount, 0);
+  const next3Days = next3.length ? Math.max(0, daysBetween(todayISO(), next3[next3.length - 1].date)) : 0;
+  const monthName = new Date().toLocaleDateString("en-GB", { month: "long" });
+
   return (
     <Screen>
       <div className="px-4 pt-6 pb-1 flex items-center justify-between">
         <div>
           <div className="text-[13px]" style={{ color: t.textSoft }}>{fmtDateLong(todayISO())}</div>
-          <div className="text-[20px] font-medium mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>Your money</div>
+          <div className="text-[22px] font-bold mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>Your money</div>
         </div>
-        <button onClick={() => onNav("settings")} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
-          <SettingsIcon size={17} color={t.text} />
+        <button onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center active:opacity-60"
+          style={{ width: 44, height: 44, background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+          <SettingsIcon size={18} color={t.text} />
         </button>
       </div>
 
       {/* HERO */}
       <div className="px-4 mt-4">
-        <div className="rounded-3xl px-5 py-6" style={{ background: t.hero, color: t.heroText }}>
-          <div className="text-[12px] tracking-wide opacity-70">Net worth</div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 40, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{fmtNum(netW)}</span>
-            <span className="text-[15px] opacity-70">{currency}</span>
+        <div className="rounded-[26px] p-5" style={{ background: t.hero, color: t.heroText }}>
+          <div className="text-[13px] opacity-80">Net worth</div>
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 36, fontWeight: 700, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{fmtNum(netW)}</span>
+            <span className="text-[15px] font-medium opacity-75">{currency}</span>
           </div>
-          <div className="flex items-center gap-4 mt-3 text-[12px] opacity-80">
-            <div className="flex items-center gap-1.5"><Wallet size={13} /> Cash {fmtNum(bal)}</div>
-            {assetsVal > 0 && <div className="flex items-center gap-1.5"><Gem size={13} /> Assets {fmtNum(assetsVal)}</div>}
+          <div className="flex gap-2 mt-3.5">
+            <div className="flex-1 rounded-2xl px-3 py-2.5" style={{ background: "rgba(255,255,255,0.16)" }}>
+              <div className="text-[11px] opacity-80">Cash</div>
+              <div className="text-[15px] font-bold" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(bal)}</div>
+            </div>
+            <div className="flex-1 rounded-2xl px-3 py-2.5" style={{ background: "rgba(255,255,255,0.16)" }} onClick={() => onNav("assets")}>
+              <div className="text-[11px] opacity-80">Assets</div>
+              <div className="text-[15px] font-bold" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(assetsVal)}</div>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 mt-2.5 text-[12px] opacity-80">
+          <div className="flex items-center gap-1.5 mt-3 text-[12px] opacity-85">
             <Sparkles size={13} />
             <span>Est. disposable this month: {fmtNum(Math.max(0, availableEst))} {currency}</span>
           </div>
         </div>
       </div>
 
-      {/* SUMMARY GRID */}
-      <div className="px-4 mt-3 grid grid-cols-2 gap-3">
-        <Card className="p-4">
-          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><ArrowDownRight size={13} color={t.green} /> Income</div>
-          <div className="mt-1"><Amount value={inc} tone="pos" size="lg" /></div>
+      {/* ACCOUNTS ROW */}
+      <SectionTitle right={<button onClick={() => onNav("accounts")} className="text-[12px] font-semibold flex items-center" style={{ color: t.ink }}>All {activeAccounts.length} <ChevronRight size={14} /></button>}>
+        Accounts
+      </SectionTitle>
+      {activeAccounts.length === 0 ? (
+        <div className="px-4"><Card className="px-4 py-6 text-center text-[13px]" style={{ color: t.textFaint }}>No accounts yet.</Card></div>
+      ) : (
+        <div className="px-4 flex gap-2.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+          {activeAccounts.map((a, i) => {
+            const hue = CATEGORY_HUES[i % CATEGORY_HUES.length];
+            const b = accountBalance(state, a.id);
+            return (
+              <Card key={a.id} className="p-3 shrink-0 flex flex-col gap-2" style={{ minWidth: 128 }} onClick={() => onNav("accounts")}>
+                <div className="rounded-[10px] flex items-center justify-center text-[12px] font-bold" style={{ width: 30, height: 30, background: hue + "22", color: hue }}>{a.name.slice(0, 1).toUpperCase()}</div>
+                <div className="text-[12px] truncate" style={{ color: t.textSoft, maxWidth: 140 }}>{a.name}</div>
+                <div className="text-[15px] font-bold" style={{ fontVariantNumeric: "tabular-nums", color: b < 0 ? t.red : t.text }}>
+                  {fmtNum(b)} <span className="text-[11px] font-medium" style={{ color: t.textSoft }}>{a.currency || state.meta.currency}</span>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* THIS MONTH */}
+      <div className="px-4 mt-4">
+        <Card className="p-4" onClick={() => onNav("reports")}>
+          <div className="flex items-baseline justify-between">
+            <div className="text-[15px] font-bold">{monthName}</div>
+            <div className="text-[12px]" style={{ color: t.textSoft }}>
+              {budgetTotal > 0 ? `${fmtNum(exp)} of ${fmtNum(budgetTotal)}` : `Spent ${fmtNum(exp)} · In ${fmtNum(inc)}`}
+            </div>
+          </div>
+          {groupTotal > 0 ? (
+            <>
+              <div className="flex rounded-full overflow-hidden mt-3" style={{ height: 12, gap: 2, background: t.bgAlt }}>
+                {shownGroups.map((g) => (
+                  <div key={g.cid} style={{ width: `${(g.v / groupTotal) * 100}%`, background: categoryHue(state.categories, g.cid) }} />
+                ))}
+                {otherGroups > 0 && <div style={{ width: `${(otherGroups / groupTotal) * 100}%`, background: t.lineStrong }} />}
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-3.5">
+                {shownGroups.map((g) => (
+                  <div key={g.cid} className="flex items-center gap-2 min-w-0">
+                    <span className="rounded-[3px] shrink-0" style={{ width: 10, height: 10, background: categoryHue(state.categories, g.cid) }} />
+                    <span className="text-[12px] truncate">{g.cat?.name || "Other"} <b style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(g.v)}</b></span>
+                  </div>
+                ))}
+                {otherGroups > 0 && (
+                  <div className="flex items-center gap-2"><span className="rounded-[3px]" style={{ width: 10, height: 10, background: t.lineStrong }} /><span className="text-[12px]">Other <b>{fmtNum(otherGroups)}</b></span></div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="text-[13px] mt-2" style={{ color: t.textFaint }}>No spending recorded this month yet.</div>
+          )}
         </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><ArrowUpRight size={13} color={t.red} /> Expenses</div>
-          <div className="mt-1"><Amount value={exp} tone="neg" size="lg" /></div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><Repeat size={13} /> Commitments</div>
-          <div className="mt-1"><Amount value={commitments} size="lg" /></div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><CreditCard size={13} /> Installments</div>
-          <div className="mt-1"><Amount value={instTotal} size="lg" /></div>
+      </div>
+
+      {/* COMING UP — next 3 */}
+      <div className="px-4 mt-3">
+        <Card className="px-4 pt-3.5 pb-1.5">
+          <div className="flex items-baseline justify-between">
+            <div className="text-[15px] font-bold">Coming up</div>
+            {next3.length > 0 && (
+              <button onClick={() => onNav("recurring")} className="text-[12px]" style={{ color: t.textSoft }}>
+                {fmtNum(next3Total)} in {next3Days} {next3Days === 1 ? "day" : "days"}
+              </button>
+            )}
+          </div>
+          {next3.length === 0 ? (
+            <div className="py-4 text-[13px]" style={{ color: t.textFaint }}>Nothing due in the next 30 days.</div>
+          ) : next3.map((u, i) => {
+            const hue = u.categoryId ? categoryHue(state.categories, u.categoryId) : CATEGORY_HUES[i];
+            const overdue = u.date < todayISO();
+            const d = new Date(u.date + "T00:00:00");
+            return (
+              <button key={i} onClick={() => onOpenOccurrence(u)} className="w-full flex items-center gap-3 py-2.5 text-left active:opacity-60">
+                <div className="rounded-xl text-center shrink-0" style={{ width: 44, padding: "5px 0", background: (overdue ? t.red : hue) + "1F", color: overdue ? t.red : hue }}>
+                  <div className="text-[10px] font-semibold uppercase">{d.toLocaleDateString("en-GB", { month: "short" })}</div>
+                  <div className="text-[16px] font-bold leading-tight">{d.getDate()}</div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13.5px] font-semibold truncate">{u.name}</div>
+                  {overdue && <div className="text-[11px]" style={{ color: t.red }}>Overdue</div>}
+                </div>
+                <Amount value={u.amount} size="sm" tone={u.kind === "debt" && u.direction === "owed" ? "pos" : undefined} />
+              </button>
+            );
+          })}
         </Card>
       </div>
 
       {/* EMERGENCY FUND */}
       <EmergencyFundCard state={state} fxRates={fxRates} onOpen={() => onNav("emergency")} />
 
-      {/* ACCOUNTS PREVIEW */}
-      <SectionTitle right={<button onClick={() => onNav("accounts")} className="text-[12px] font-medium flex items-center" style={{ color: t.textSoft }}>All <ChevronRight size={14} /></button>}>
-        Accounts
-      </SectionTitle>
-      <div className="px-4">
-        <Card>
-          {activeAccounts.length === 0 ? (
-            <div className="px-4 py-6 text-center text-[13px]" style={{ color: t.textFaint }}>No accounts yet.</div>
-          ) : (
-            activeAccounts.map((a, i) => (
-              <Row key={a.id} noBorder={i === activeAccounts.length - 1}
-                onClick={() => onNav("accounts")}
-                left={
-                  <div className="flex items-center gap-3">
-                    <IconBadge bg={t.bgAlt}><Wallet size={16} color={t.textSoft} /></IconBadge>
-                    <div className="text-[14px] font-medium">{a.name}</div>
+      {/* BIGGEST GROUP, BROKEN DOWN */}
+      {bigGroup && bigGroupKids.length > 0 && (() => {
+        const hue = categoryHue(state.categories, bigGroup.cid);
+        const max = bigGroupKids[0].v;
+        return (
+          <div className="px-4 mt-3">
+            <div className="rounded-[22px] p-4" style={{ background: hue + "14" }} onClick={() => onNav("reports")}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <IconBadge bg={hue} size={38}><CategoryIcon category={bigGroup.cat} color="#FFFFFF" size={17} /></IconBadge>
+                  <div>
+                    <div className="text-[14px] font-bold">{bigGroup.cat?.name}</div>
+                    <div className="text-[11px]" style={{ color: t.textSoft }}>Biggest group this month</div>
                   </div>
-                }
-                right={
-                  <div className="text-right">
-                    <Amount value={accountBalance(state, a.id)} size="sm" />
-                    {a.currency && a.currency !== state.meta.currency && (
-                      <div className="text-[10px]" style={{ color: t.textFaint }}>{a.currency}</div>
-                    )}
+                </div>
+                <Amount value={bigGroup.v} />
+              </div>
+              <div className="flex flex-col gap-2 mt-3.5">
+                {bigGroupKids.map((k) => (
+                  <div key={k.c.id} className="flex items-center gap-2.5">
+                    <span className="text-[12px] truncate" style={{ width: 92 }}>{k.c.name}</span>
+                    <div className="flex-1 rounded-full" style={{ height: 8, background: hue + "26" }}>
+                      <div className="rounded-full" style={{ height: 8, width: `${(k.v / max) * 100}%`, background: hue }} />
+                    </div>
+                    <span className="text-[12px] font-semibold text-right" style={{ width: 56, fontVariantNumeric: "tabular-nums" }}>{fmtNum(k.v)}</span>
                   </div>
-                }
-              />
-            ))
-          )}
-        </Card>
-      </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* QUICK REPEAT */}
       {frequent.length > 0 && (
@@ -185,38 +286,6 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           </div>
         </>
       )}
-
-      {/* UPCOMING */}
-      <SectionTitle right={<button onClick={() => onNav("recurring")} className="text-[12px] font-medium flex items-center" style={{ color: t.textSoft }}>All <ChevronRight size={14} /></button>}>
-        Upcoming payments
-      </SectionTitle>
-      <div className="px-4">
-        <Card>
-          {upcoming.length === 0 ? (
-            <div className="px-4 py-6 text-center text-[13px]" style={{ color: t.textFaint }}>Nothing due in the next 30 days.</div>
-          ) : (
-            upcoming.map((u, i) => {
-              const cat = u.categoryId ? state.categories.find((c) => c.id === u.categoryId) : null;
-              const overdue = u.date < todayISO();
-              return (
-                <Row key={i} noBorder={i === upcoming.length - 1}
-                  onClick={() => onOpenOccurrence(u)}
-                  left={
-                    <div className="flex items-center gap-3">
-                      <IconBadge bg={t.bgAlt}><CategoryIcon category={cat} /></IconBadge>
-                      <div>
-                        <div className="text-[14px] font-medium">{u.name}</div>
-                        <div className="text-[12px]" style={{ color: overdue ? t.red : t.textSoft }}>{overdue ? "Overdue · " : ""}{fmtDate(u.date)}</div>
-                      </div>
-                    </div>
-                  }
-                  right={<Amount value={u.amount} size="sm" tone={u.kind === "debt" && u.direction === "owed" ? "pos" : "neg"} />}
-                />
-              );
-            })
-          )}
-        </Card>
-      </div>
 
       {/* SPENDING BY CATEGORY */}
       {pieData.length > 0 && (

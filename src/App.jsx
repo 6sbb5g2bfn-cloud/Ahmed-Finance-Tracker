@@ -171,6 +171,15 @@ function FinanceApp({ userId, userEmail }) {
     try {
       const saved = isEdit ? await db.updateTransaction(userId, tx) : await db.createTransaction(userId, tx);
       replaceIn("transactions", saved);
+      // receipt items: replace whatever this transaction had before
+      const hadItems = (appState.receiptItems || []).some((it) => it.transactionId === saved.id);
+      if (tx.receiptItems && (tx.receiptItems.length || hadItems)) {
+        try {
+          const clean = tx.receiptItems.filter((it) => it.name && Number.isFinite(Number(it.amount))).map((it) => ({ ...it, amount: Number(it.amount) }));
+          const savedItems = await db.replaceReceiptItems(userId, saved.id, clean);
+          setAppState((p) => ({ ...p, receiptItems: [...(p.receiptItems || []).filter((it) => it.transactionId !== saved.id), ...savedItems] }));
+        } catch (e) { errorToast(e); }
+      }
       setTxSheet(null);
       toast(isEdit ? "Transaction updated" : "Transaction added");
     } catch (e) { errorToast(e); }
@@ -179,6 +188,7 @@ function FinanceApp({ userId, userEmail }) {
     try {
       await db.deleteTransaction(userId, id);
       removeFrom("transactions", id);
+      setAppState((p) => ({ ...p, receiptItems: (p.receiptItems || []).filter((it) => it.transactionId !== id) }));
       setTxSheet(null);
       toast("Transaction deleted");
     } catch (e) { errorToast(e); }
@@ -412,9 +422,9 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- categories ---- */
-  const handleAddCategory = async (name, type) => {
+  const handleAddCategory = async (name, type, parentId = null) => {
     try {
-      const saved = await db.createCategory(userId, name, type);
+      const saved = await db.createCategory(userId, name, type, parentId);
       replaceIn("categories", saved);
       toast("Category added");
     } catch (e) { errorToast(e); }
@@ -426,6 +436,13 @@ function FinanceApp({ userId, userEmail }) {
       toast("Category renamed");
     } catch (e) { errorToast(e); }
   };
+  const handleSetCategoryParent = async (id, parentId) => {
+    try {
+      const saved = await db.setCategoryParent(userId, id, parentId);
+      replaceIn("categories", saved);
+      toast(parentId ? "Moved" : "Made a main category");
+    } catch (e) { errorToast(e); }
+  };
   const handleDeleteCategory = async (id) => {
     const inUse = appState.transactions.some((t) => t.categoryId === id) || appState.recurringPayments.some((r) => r.categoryId === id) ||
       appState.budgets.some((b) => b.categoryId === id) || appState.installments.some((i) => i.categoryId === id);
@@ -433,7 +450,7 @@ function FinanceApp({ userId, userEmail }) {
     if (!window.confirm("Delete this category?")) return;
     try {
       await db.deleteCategory(userId, id);
-      removeFrom("categories", id);
+      setAppState((p) => ({ ...p, categories: p.categories.filter((c) => c.id !== id).map((c) => (c.parentId === id ? { ...c, parentId: null } : c)) }));
       toast("Category deleted");
     } catch (e) { errorToast(e); }
   };
@@ -582,7 +599,7 @@ function FinanceApp({ userId, userEmail }) {
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
-            onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory}
+            onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent}
             onExport={handleExport} onImport={handleImport}
             onResetDemo={handleResetDemo} onClearAll={handleClearAll}
             onManageAccounts={() => setActiveTab("accounts")} userEmail={userEmail} onSignOut={handleSignOut}
@@ -594,7 +611,7 @@ function FinanceApp({ userId, userEmail }) {
           <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={setActiveTab} />
 
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
-            {txSheet && <TransactionForm state={appState} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
+            {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
 
           <Sheet open={!!accSheet} onClose={() => setAccSheet(null)} title={accSheet?.mode === "edit" ? "Edit account" : "Add account"}>
