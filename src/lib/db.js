@@ -9,7 +9,7 @@ import { uid, todayISO, addDaysISO, addMonthsISO } from "./utils";
    only the top-level table columns need translating.
    ========================================================================= */
 const mapAccount = (r) => ({ id: r.id, name: r.name, type: r.type, initialBalance: Number(r.initial_balance), status: r.status, currency: r.currency || null, createdAt: r.created_at?.slice(0, 10) });
-const mapCategory = (r) => ({ id: r.id, name: r.name, type: r.type, icon: r.icon, core: r.core, parentId: r.parent_id || null });
+const mapCategory = (r) => ({ id: r.id, name: r.name, type: r.type, icon: r.icon, core: r.core, parentId: r.parent_id || null, excludeFromSpending: !!r.exclude_from_spending });
 const mapReceiptItem = (r) => ({ id: r.id, transactionId: r.transaction_id, name: r.name, quantity: r.quantity != null ? Number(r.quantity) : null, unitPrice: r.unit_price != null ? Number(r.unit_price) : null, amount: Number(r.amount), group: r.item_group || "Other" });
 const mapTransaction = (r) => ({ id: r.id, type: r.type, amount: Number(r.amount), categoryId: r.category_id, accountId: r.account_id, toAccountId: r.to_account_id, date: r.date, notes: r.notes || "", originalAmount: r.original_amount != null ? Number(r.original_amount) : null, originalCurrency: r.original_currency || null, exchangeRate: r.exchange_rate != null ? Number(r.exchange_rate) : null, toAmount: r.to_amount != null ? Number(r.to_amount) : null, receiptPath: r.receipt_path || null, createdAt: r.created_at });
 const mapRecurring = (r) => ({ id: r.id, name: r.name, commitmentType: r.commitment_type, amount: Number(r.amount), frequency: r.frequency, startDate: r.start_date, endDate: r.end_date, categoryId: r.category_id, accountId: r.account_id, active: r.active, postedDates: r.posted_dates || [] });
@@ -113,6 +113,13 @@ export async function setCategoryParent(userId, id, parentId) {
 export async function renameCategory(userId, id, name) {
   const res = await supabase.from("categories").update({ name }).eq("id", id).eq("user_id", userId).select().single();
   return mapCategory(must(res, "Renaming category"));
+}
+export async function setCategoryExcluded(userId, id, excluded) {
+  const res = await supabase.from("categories").update({ exclude_from_spending: !!excluded }).eq("id", id).eq("user_id", userId).select().single();
+  if (res.error && /exclude_from_spending/.test(res.error.message || "")) {
+    throw new Error("Run the Dec 2026 regroup SQL in Supabase first (it adds the 'not spending' switch).");
+  }
+  return mapCategory(must(res, "Updating category"));
 }
 export async function deleteCategory(userId, id) {
   const res = await supabase.from("categories").delete().eq("id", id).eq("user_id", userId);

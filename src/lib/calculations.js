@@ -76,17 +76,32 @@ function txAmountConverted(state, t, fxRates) {
   return rate ? t.amount * rate : t.amount;
 }
 
+// Categories (or whole groups) marked "not spending" — savings, installments on
+// assets, currency adjustments, jam'iya payouts — are kept out of income and
+// spending totals so those show real living costs.
+export function isNotSpending(state, categoryId) {
+  if (!categoryId) return false;
+  const c = state.categories.find((x) => x.id === categoryId);
+  if (!c) return false;
+  if (c.excludeFromSpending) return true;
+  const p = c.parentId ? state.categories.find((x) => x.id === c.parentId) : null;
+  return !!(p && p.excludeFromSpending);
+}
 export function monthIncome(state, key, fxRates = {}) {
-  return txInMonth(state, key).filter((t) => t.type === "income").reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
+  return txInMonth(state, key).filter((t) => t.type === "income" && !isNotSpending(state, t.categoryId)).reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
 }
 export function monthExpense(state, key, fxRates = {}) {
-  return txInMonth(state, key).filter((t) => t.type === "expense").reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
+  return txInMonth(state, key).filter((t) => t.type === "expense" && !isNotSpending(state, t.categoryId)).reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
+}
+// Money that left as savings/investment/asset installments this month.
+export function monthSaved(state, key, fxRates = {}) {
+  return txInMonth(state, key).filter((t) => t.type === "expense" && isNotSpending(state, t.categoryId)).reduce((s, t) => s + txAmountConverted(state, t, fxRates), 0);
 }
 
 export function categorySpend(state, key, fxRates = {}) {
   const map = {};
   for (const t of txInMonth(state, key)) {
-    if (t.type !== "expense") continue;
+    if (t.type !== "expense" || isNotSpending(state, t.categoryId)) continue;
     map[t.categoryId] = (map[t.categoryId] || 0) + txAmountConverted(state, t, fxRates);
   }
   return map;
@@ -97,7 +112,7 @@ export function categorySpend(state, key, fxRates = {}) {
 export function allTimeCategorySpend(state, fxRates = {}) {
   const map = {};
   for (const t of state.transactions) {
-    if (t.type !== "expense") continue;
+    if (t.type !== "expense" || isNotSpending(state, t.categoryId)) continue;
     map[t.categoryId] = (map[t.categoryId] || 0) + txAmountConverted(state, t, fxRates);
   }
   return map;

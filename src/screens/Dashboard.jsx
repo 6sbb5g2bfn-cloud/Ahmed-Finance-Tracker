@@ -11,7 +11,7 @@ import { fmtNum, fmtDate, fmtDateLong, todayISO, thisMonthKey, daysBetween, mont
 import {
   totalBalance, totalAssetsValue, totalAssetsGain, monthIncome, monthExpense, monthFixedCommitmentsTotal,
   monthInstallmentsTotal, goalContributed, upcomingPayments, financialInsights, categorySpend, last6Months,
-  chartPalette, frequentTransactions, accountBalance,
+  chartPalette, frequentTransactions, accountBalance, monthSaved,
 } from "../lib/calculations";
 import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, CategoryIcon } from "../components/ui";
 import { EmergencyFundCard } from "./EmergencyFund";
@@ -81,6 +81,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const next3Total = next3.reduce((s2, u) => s2 + u.amount, 0);
   const next3Days = next3.length ? Math.max(0, daysBetween(todayISO(), next3[next3.length - 1].date)) : 0;
   const monthName = new Date().toLocaleDateString("en-GB", { month: "long" });
+  const saved = monthSaved(state, key, fxRates);
 
   return (
     <Screen>
@@ -175,6 +176,12 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
             </>
           ) : (
             <div className="text-[13px] mt-2" style={{ color: t.textFaint }}>No spending recorded this month yet.</div>
+          )}
+          {saved > 0 && (
+            <div className="mt-3 pt-3 flex items-center justify-between text-[12px]" style={{ borderTop: `1px solid ${t.line}` }}>
+              <span style={{ color: t.textSoft }}>Saved, invested & installments (not counted above)</span>
+              <b style={{ color: t.green, fontVariantNumeric: "tabular-nums" }}>{fmtNum(saved)}</b>
+            </div>
           )}
         </Card>
       </div>
