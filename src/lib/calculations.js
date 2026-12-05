@@ -108,11 +108,14 @@ export function txCategoryParts(state, t, fxRates = {}) {
   const total = txAmountConverted(state, t, fxRates);
   const its = t.type === "expense" ? itemsByTx(state).get(t.id) : null;
   if (!its || !its.some((it) => it.categoryId && it.categoryId !== t.categoryId)) return [{ categoryId: t.categoryId, amount: total }];
-  const sum = its.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+  // discount lines (negative) aren't a category of their own: scaling the
+  // positive lines down to the amount paid spreads the discount over them
+  const sum = its.reduce((s, it) => s + Math.max(0, Number(it.amount) || 0), 0);
   if (!(sum > 0)) return [{ categoryId: t.categoryId, amount: total }];
   const parts = {};
   for (const it of its) {
-    const cid = (it.amount > 0 && it.categoryId) || t.categoryId;
+    if (!(Number(it.amount) > 0)) continue;
+    const cid = it.categoryId || t.categoryId;
     parts[cid] = (parts[cid] || 0) + (Number(it.amount) || 0) * (total / sum);
   }
   return Object.entries(parts).map(([categoryId, amount]) => ({ categoryId, amount }));
