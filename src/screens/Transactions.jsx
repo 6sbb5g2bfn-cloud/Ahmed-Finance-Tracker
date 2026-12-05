@@ -8,7 +8,7 @@ import {
   GhostButton, PrimaryButton, TextInput, ConfirmDialog,
 } from "../components/ui";
 
-export function TransactionForm({ state, initial, onSave, onDelete, onCancel }) {
+export function TransactionForm({ state, initial, isNew, onSave, onDelete, onCancel }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
   const [amount, setAmount] = useState(initial ? String(initial.originalAmount ?? initial.amount) : "");
@@ -42,7 +42,7 @@ export function TransactionForm({ state, initial, onSave, onDelete, onCancel }) 
   // no longer applies automatically once the user has deliberately picked one -
   // but on first load for a new transaction, follow the account's currency.
   useEffect(() => {
-    if (!initial) setTxCurrency(accountCurrency);
+    if (!initial || isNew) setTxCurrency(accountCurrency);
     // eslint-disable-next-line
   }, [accountId]);
 
@@ -188,13 +188,13 @@ export function TransactionForm({ state, initial, onSave, onDelete, onCancel }) 
       </div>
 
       <div className="mt-6 flex gap-2">
-        {initial && onDelete && (
+        {initial && !isNew && onDelete && (
           <button onClick={() => setConfirmDel(true)} className="p-3 rounded-full active:opacity-60" style={{ border: `1px solid ${t.line}` }}>
             <Trash2 size={18} color={t.red} />
           </button>
         )}
         <PrimaryButton onClick={submit} disabled={!canSave} full>
-          {initial ? "Save changes" : "Add transaction"}
+          {initial && !isNew ? "Save changes" : "Add transaction"}
         </PrimaryButton>
       </div>
 

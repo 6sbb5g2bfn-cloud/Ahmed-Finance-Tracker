@@ -61,7 +61,7 @@ export async function fetchAllData(userId) {
   ]);
 
   return {
-    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {} },
+    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null },
     accounts: must(accounts, "Loading accounts").map(mapAccount),
     categories: must(categories, "Loading categories").map(mapCategory),
     transactions: must(transactions, "Loading transactions").map(mapTransaction),
@@ -366,6 +366,13 @@ export async function setFaceIdEnabled(userId, enabled, credentialId) {
 export async function setPushEnabled(userId, enabled) {
   const res = await supabase.from("user_settings").update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", userId);
   must(res, "Updating push notification preference");
+}
+export async function setEmergencyFund(userId, config) {
+  const res = await supabase.from("user_settings").update({ emergency_fund: config, updated_at: new Date().toISOString() }).eq("user_id", userId);
+  if (res.error && /emergency_fund/.test(res.error.message || "")) {
+    throw new Error("Emergency fund isn't set up in the database yet — run the one-line SQL from the README (emergency_fund column) in Supabase, then try again.");
+  }
+  must(res, "Saving emergency fund settings");
 }
 export async function setFxOverrides(userId, fxOverrides) {
   const res = await supabase.from("user_settings").update({ fx_overrides: fxOverrides, updated_at: new Date().toISOString() }).eq("user_id", userId);
