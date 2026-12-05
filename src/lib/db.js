@@ -150,9 +150,10 @@ export async function updateTransaction(userId, tx) {
   return mapTransaction(must(res, "Updating transaction"));
 }
 /* ---- receipts ---- */
-export async function uploadReceipt(userId, blob) {
-  const path = `${userId}/${uid()}.jpg`;
-  const res = await supabase.storage.from("receipts").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+export async function uploadReceipt(userId, blob, contentType = "image/jpeg") {
+  const ext = contentType === "application/pdf" ? "pdf" : "jpg";
+  const path = `${userId}/${uid()}.${ext}`;
+  const res = await supabase.storage.from("receipts").upload(path, blob, { contentType, upsert: false });
   if (res.error) throw new Error("Uploading receipt failed: " + res.error.message + (/bucket/i.test(res.error.message) ? " (run the Dec 2026 SQL from the README)" : ""));
   return path;
 }

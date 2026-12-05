@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath } from "../lib/categories";
-import { ITEM_GROUPS, compressImage, blobToBase64, scanReceipt } from "../lib/receipts";
+import { ITEM_GROUPS, prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
 import * as db from "../lib/db";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
@@ -107,19 +107,23 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   };
 
   const onPickReceipt = async (e) => {
-    const file = e.target.files && e.target.files[0];
+    const picked = Array.from((e.target.files || [])).slice(0, MAX_RECEIPT_FILES);
     e.target.value = "";
-    if (!file) return;
+    if (!picked.length) return;
     setScanning(true); setScanError(null); setScanNote("");
     try {
-      const blob = await compressImage(file);
-      const [path, b64, token] = await Promise.all([
-        db.uploadReceipt(userId, blob).catch(() => null), // keeping the photo is a bonus; reading it is the point
-        blobToBase64(blob),
+      const prepared = await Promise.all(picked.map(prepareReceiptFile));
+      const total = prepared.reduce((s, p) => s + p.blob.size, 0);
+      if (total > MAX_TOTAL_BYTES) throw new Error("Those files are too big together — try fewer pages, or screenshots instead of the PDF.");
+      const [paths, files, token] = await Promise.all([
+        // keeping the files is a bonus; reading them is the point
+        Promise.all(prepared.map((p) => db.uploadReceipt(userId, p.blob, p.mediaType).catch(() => null))),
+        Promise.all(prepared.map(async (p) => ({ data: await blobToBase64(p.blob), mediaType: p.mediaType }))),
         db.accessToken(),
       ]);
-      if (path) setReceiptPath(path);
-      const r = await scanReceipt(b64, token, { currency: accountCurrency });
+      const kept = paths.filter(Boolean);
+      if (kept.length) setReceiptPath(kept.join(","));
+      const r = await scanReceipt(files, token, { currency: accountCurrency });
       setItems(r.items.map((it) => ({ ...it, id: uid() })));
       if (!amount && r.total > 0) setAmount(String(r.total));
       if (!notes && r.merchant) setNotes(r.merchant);
@@ -132,9 +136,16 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
     }
   };
   const itemsTotal = items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
-  const openReceipt = async () => {
-    try { window.open(await db.receiptUrl(receiptPath), "_blank"); } catch (err) { setScanError(err.message); }
-  };
+  // signed links for the kept photos/PDFs (resolved ahead, so iOS doesn't block a pop-up)
+  const [receiptLinks, setReceiptLinks] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    const paths = (receiptPath || "").split(",").filter(Boolean);
+    if (!paths.length) { setReceiptLinks([]); return; }
+    Promise.all(paths.map((p) => db.receiptUrl(p).then((url) => ({ url, pdf: /\.pdf$/i.test(p) })).catch(() => null)))
+      .then((links) => { if (alive) setReceiptLinks(links.filter(Boolean)); });
+    return () => { alive = false; };
+  }, [receiptPath]);
 
   if (activeAccounts.length === 0) {
     return (
@@ -209,14 +220,18 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
             </div>
             <div className="flex-1">
               <div className="text-[13.5px] font-semibold">{scanning ? "Reading the receipt…" : items.length ? "Scan again" : "Scan receipt or order screenshot"}</div>
-              <div className="text-[11.5px]" style={{ color: t.textSoft }}>Photo or screenshot — the items are filled in for you</div>
+              <div className="text-[11.5px]" style={{ color: t.textSoft }}>Up to {MAX_RECEIPT_FILES} photos, screenshots or a PDF — read together</div>
             </div>
-            <input type="file" accept="image/*" className="hidden" onChange={onPickReceipt} disabled={scanning} />
+            <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={onPickReceipt} disabled={scanning} />
           </label>
-          {receiptPath && (
-            <button onClick={openReceipt} className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: t.ink }}>
-              <ImageIcon size={13} /> View photo
-            </button>
+          {receiptLinks.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-3">
+              {receiptLinks.map((l, i) => (
+                <a key={i} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: t.ink }}>
+                  <ImageIcon size={13} /> {l.pdf ? "PDF" : "Photo"}{receiptLinks.length > 1 ? ` ${i + 1}` : ""}
+                </a>
+              ))}
+            </div>
           )}
           {scanError && <div className="mt-2 text-[12px]" style={{ color: t.red }}>{scanError}</div>}
           {scanNote && <div className="mt-2 text-[11.5px]" style={{ color: t.gold }}>Check: {scanNote}</div>}

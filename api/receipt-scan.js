@@ -2,7 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 
 /* =========================================================================
    POST /api/receipt-scan
-   Body: { image: <base64 JPEG>, mediaType: "image/jpeg", currency?: "EGP" }
+   Body: { files: [{ data: <base64>, mediaType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf" }], currency?: "EGP" }
+         (older clients: { image, mediaType })
    Header: Authorization: Bearer <the signed-in user's Supabase access token>
 
    Sends the photo of a receipt (or a screenshot of an online order) to Claude
@@ -70,10 +71,20 @@ export default async function handler(req, res) {
     if (userErr || !userData?.user) return res.status(401).json({ error: "Your session expired — sign in again." });
 
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
-    const image = body.image;
-    const mediaType = ["image/jpeg", "image/png", "image/webp"].includes(body.mediaType) ? body.mediaType : "image/jpeg";
-    if (!image || typeof image !== "string") return res.status(400).json({ error: "No image sent" });
-    if (image.length > 6_000_000) return res.status(413).json({ error: "Image too large" });
+    const IMG = ["image/jpeg", "image/png", "image/webp"];
+    const raw = Array.isArray(body.files) ? body.files : (body.image ? [{ data: body.image, mediaType: body.mediaType }] : []);
+    const files = raw
+      .filter((f) => f && typeof f.data === "string" && f.data.length > 0)
+      .slice(0, 4)
+      .map((f) => ({ data: f.data, mediaType: f.mediaType === "application/pdf" ? "application/pdf" : (IMG.includes(f.mediaType) ? f.mediaType : "image/jpeg") }));
+    if (!files.length) return res.status(400).json({ error: "No image sent" });
+    if (files.reduce((s, f) => s + f.data.length, 0) > 6_000_000) return res.status(413).json({ error: "Files too large" });
+    const blocks = files.map((f) => f.mediaType === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data } }
+      : { type: "image", source: { type: "base64", media_type: f.mediaType, data: f.data } });
+    const multi = files.length > 1 || files[0].mediaType === "application/pdf"
+      ? "\nThe files are parts or pages of the SAME receipt/order: read them together as one list, without counting any item twice where pages overlap."
+      : "";
 
     const resp = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -90,8 +101,8 @@ export default async function handler(req, res) {
         messages: [{
           role: "user",
           content: [
-            { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-            { type: "text", text: PROMPT + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
+            ...blocks,
+            { type: "text", text: PROMPT + multi + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
           ],
         }],
       }),
