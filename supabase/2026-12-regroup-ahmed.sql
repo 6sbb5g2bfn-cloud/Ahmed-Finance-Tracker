@@ -147,10 +147,9 @@ begin
   update transactions set category_id = c_omtoys where id in ('10d3a547-90cd-4f30-ad2f-a55a2fc9e6de','b36d2efc-f15f-4fd7-9bc2-5be41161d081');
   update transactions set category_id = g_me where id in ('ceaeb4b1-fcc5-49f2-b729-a231d05d9897','35640d7e-c33e-47d2-8ca2-19e71908b61d');
   update transactions set category_id = c_cairo where id = '42fce619-0916-46b8-b50b-76b4a228701d';
-  update transactions set category_id = c_gifts where id = '760dff59-2f96-4873-8c21-e6dcc3c384c0';
   update transactions set category_id = c_mama where id = 'd6130ec6-c2fe-42c8-be84-e62cace4a240';
   -- ندى (أخت أحمد) → الأهل
-  update transactions set category_id = g_fam where id in ('b5fe0fc7-ab62-440e-9583-c2c4e9a59840','cdc70587-79b3-43d0-9e7d-0e7967db42b6','f6c5a6b8-0e50-470d-8a98-148397b353f8');
+  update transactions set category_id = g_fam where id in ('b5fe0fc7-ab62-440e-9583-c2c4e9a59840','cdc70587-79b3-43d0-9e7d-0e7967db42b6','f6c5a6b8-0e50-470d-8a98-148397b353f8','760dff59-2f96-4873-8c21-e6dcc3c384c0');
   -- the car: only the purchase stays in "شراء العربية"; the rest is car spending
   update transactions set category_id = g_car where category_id = c_carbuy and id not in ('54252a43-e117-4914-b796-904220b2a7b5','d66992cf-116d-46ef-a79c-cd53897356d2');
   update transactions set category_id = c_cmaint where id in ('feb5607a-f900-4b65-b9ef-c63d3688bc28','45928349-6be7-4156-9249-0205843b19d0','c24d34a5-37e4-41c0-9e1f-80e412697195','615246c8-45b0-44ff-905f-ea651c8f819d');
