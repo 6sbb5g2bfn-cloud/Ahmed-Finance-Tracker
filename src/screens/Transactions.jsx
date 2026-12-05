@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath } from "../lib/categories";
+import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
 import * as db from "../lib/db";
 import { useTheme } from "../context/ThemeContext";
@@ -363,7 +364,15 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
   const accName = (id) => state.accounts.find((a) => a.id === id)?.name || "";
 
   const filtered = useMemo(() => {
-    let rows = state.transactions.slice();
+    // a purchase whose receipt items sit in different categories shows as one row
+    // per category, each with its share; tapping any of them opens the purchase
+    let rows = [];
+    for (const tx of state.transactions) {
+      const parts = tx.type === "expense" ? txCategoryParts(state, tx) : [];
+      if (parts.length > 1) {
+        parts.sort((a, b) => b.amount - a.amount).forEach((p, k) => rows.push({ ...tx, rowKey: `${tx.id}:${k}`, categoryId: p.categoryId, amount: Math.round(p.amount * 100) / 100, splitTotal: tx.amount, tx }));
+      } else rows.push({ ...tx, rowKey: tx.id, tx });
+    }
     if (fType !== "all") rows = rows.filter((r) => r.type === fType);
     if (fAccount !== "all") rows = rows.filter((r) => r.accountId === fAccount || r.toAccountId === fAccount);
     if (fCategory !== "all") rows = rows.filter((r) => r.categoryId === fCategory);
@@ -427,7 +436,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
                   const cat = state.categories.find((c) => c.id === r.categoryId);
                   const isTransfer = r.type === "transfer";
                   return (
-                    <Row key={r.id} noBorder={i === rows.length - 1} onClick={() => onEdit(r)}
+                    <Row key={r.rowKey} noBorder={i === rows.length - 1} onClick={() => onEdit(r.tx)}
                       left={
                         <div className="flex items-center gap-3 min-w-0">
                           <IconBadge bg={isTransfer ? t.blueSoft : r.type === "income" ? t.greenSoft : t.bgAlt}>
@@ -435,7 +444,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
                           </IconBadge>
                           <div className="min-w-0">
                             <div className="text-[14px] font-medium truncate">{isTransfer ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
-                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}</div>
+                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}{r.splitTotal ? ` · part of ${r.splitTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ""}</div>
                           </div>
                         </div>
                       }
