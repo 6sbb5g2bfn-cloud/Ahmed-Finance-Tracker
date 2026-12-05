@@ -443,6 +443,12 @@ function FinanceApp({ userId, userEmail }) {
       toast(parentId ? "Moved" : "Made a main category");
     } catch (e) { errorToast(e); }
   };
+  const handleSetCategoryExcluded = async (id, excluded) => {
+    try {
+      const saved = await db.setCategoryExcluded(userId, id, excluded);
+      replaceIn("categories", saved);
+    } catch (e) { errorToast(e); }
+  };
   const handleDeleteCategory = async (id) => {
     const inUse = appState.transactions.some((t) => t.categoryId === id) || appState.recurringPayments.some((r) => r.categoryId === id) ||
       appState.budgets.some((b) => b.categoryId === id) || appState.installments.some((i) => i.categoryId === id);
@@ -599,7 +605,7 @@ function FinanceApp({ userId, userEmail }) {
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
-            onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent}
+            onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
             onExport={handleExport} onImport={handleImport}
             onResetDemo={handleResetDemo} onClearAll={handleClearAll}
             onManageAccounts={() => setActiveTab("accounts")} userEmail={userEmail} onSignOut={handleSignOut}

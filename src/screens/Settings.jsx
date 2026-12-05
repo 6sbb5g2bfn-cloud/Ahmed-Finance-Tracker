@@ -6,7 +6,7 @@ import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, Tex
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
 
-function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent }) {
+function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent, onToggleExcluded }) {
   const t = useTheme();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(cat.name);
@@ -38,6 +38,12 @@ function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, ind
               {parents.filter((p) => p.id !== cat.id).map((p) => <option key={p.id} value={p.id}>Under {p.name}</option>)}
             </select>
           )}
+          {!indent && onToggleExcluded && (
+            <button onClick={() => onToggleExcluded(!cat.excludeFromSpending)} className="block text-[11px] font-medium mt-0.5"
+              style={{ color: cat.excludeFromSpending ? t.green : t.textFaint }}>
+              {cat.excludeFromSpending ? "✓ Not counted as spending" : "Counted as spending"}
+            </button>
+          )}
         </div>
       </div>
     } right={
@@ -49,7 +55,7 @@ function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, ind
   );
 }
 
-export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDeleteCategory, onSetCategoryParent }) {
+export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDeleteCategory, onSetCategoryParent, onSetCategoryExcluded }) {
   const t = useTheme();
   const [type, setType] = useState("expense");
   const [newName, setNewName] = useState("");
@@ -78,6 +84,7 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
             <CategoryRow key={c.id} cat={c} indent={indent} count={(usage[c.id] || 0) + (hasKids ? 1 : 0)}
               parents={onSetCategoryParent && !hasKids ? parentChoices : null}
               onSetParent={(pid) => onSetCategoryParent(c.id, pid)}
+              onToggleExcluded={onSetCategoryExcluded ? (v) => onSetCategoryExcluded(c.id, v) : null}
               onRename={(name) => onRenameCategory(c.id, name)}
               onDelete={() => onDeleteCategory(c.id)} />
           );
@@ -101,7 +108,7 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
 }
 
 export default function SettingsScreen({
-  state, darkMode, setDarkMode, onSetCurrency, onAddCategory, onRenameCategory, onDeleteCategory, onSetCategoryParent,
+  state, darkMode, setDarkMode, onSetCurrency, onAddCategory, onRenameCategory, onDeleteCategory, onSetCategoryParent, onSetCategoryExcluded,
   onExport, onImport, onResetDemo, onClearAll, onManageAccounts, userEmail, onSignOut,
   remindersEnabled, setRemindersEnabled,
   pushEnabled, setPushEnabled,
@@ -204,7 +211,7 @@ export default function SettingsScreen({
       </Sheet>
 
       <Sheet open={catOpen} onClose={() => setCatOpen(false)} title="Categories">
-        <CategoriesManager state={state} onAddCategory={onAddCategory} onRenameCategory={onRenameCategory} onDeleteCategory={onDeleteCategory} onSetCategoryParent={onSetCategoryParent} />
+        <CategoriesManager state={state} onAddCategory={onAddCategory} onRenameCategory={onRenameCategory} onDeleteCategory={onDeleteCategory} onSetCategoryParent={onSetCategoryParent} onSetCategoryExcluded={onSetCategoryExcluded} />
       </Sheet>
 
       <ConfirmDialog open={confirmClear} title="Clear all data?" message="This permanently removes every account, transaction, budget, and goal. This can't be undone."
