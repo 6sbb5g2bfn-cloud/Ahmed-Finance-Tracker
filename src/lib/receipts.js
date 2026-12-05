@@ -32,6 +32,16 @@ export function compressImage(file, maxSide = 1600, quality = 0.82) {
   });
 }
 
+// Phone photos are shrunk; PDFs go as they are (kept under the upload limit).
+export const MAX_RECEIPT_FILES = 4;
+export const MAX_TOTAL_BYTES = 3_200_000; // stays under the server's 4.5 MB request limit once base64-encoded
+export async function prepareReceiptFile(file) {
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name || "")) {
+    return { blob: file, mediaType: "application/pdf" };
+  }
+  return { blob: await compressImage(file), mediaType: "image/jpeg" };
+}
+
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -41,11 +51,13 @@ export function blobToBase64(blob) {
   });
 }
 
-export async function scanReceipt(base64, token, hints = {}) {
+// files: [{ data: <base64>, mediaType: "image/jpeg" | "application/pdf" }] — several
+// photos/screenshots/PDF pages of the same receipt or order are read together.
+export async function scanReceipt(files, token, hints = {}) {
   const resp = await fetch("/api/receipt-scan", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ image: base64, mediaType: "image/jpeg", ...hints }),
+    body: JSON.stringify({ files, ...hints }),
   });
   let data = {};
   try { data = await resp.json(); } catch { /* non-JSON error page */ }
