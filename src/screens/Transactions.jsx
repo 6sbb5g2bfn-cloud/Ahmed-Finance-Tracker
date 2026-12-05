@@ -124,7 +124,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       ]);
       const kept = paths.filter(Boolean);
       if (kept.length) setReceiptPath(kept.join(","));
-      const r = await scanReceipt(files, token, { currency: accountCurrency, categories: receiptCategoryChoices });
+      const r = await scanReceipt(files, token, { currency: accountCurrency, categories: receiptCategoryChoices, examples: receiptExamples });
       setItems(r.items.map((it) => ({ ...it, id: uid() })));
       // the transaction itself goes under the category that takes the biggest share
       const share = {};
@@ -154,6 +154,18 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
     }
     return out;
   }, [state.categories]);
+  // what the user already filed, newest first, one per product name
+  const receiptExamples = useMemo(() => {
+    const valid = new Set(receiptCategoryChoices.map((c) => c.id));
+    const seen = new Set(); const out = [];
+    for (const it of [...(state.receiptItems || [])].reverse()) {
+      const key = (it.name || "").toLowerCase();
+      if (!it.categoryId || !valid.has(it.categoryId) || !(it.amount > 0) || seen.has(key)) continue;
+      seen.add(key); out.push({ name: it.name, categoryId: it.categoryId });
+      if (out.length >= 120) break;
+    }
+    return out;
+  }, [state.receiptItems, receiptCategoryChoices]);
   const choiceGroups = useMemo(() => {
     const m = new Map();
     for (const c of receiptCategoryChoices) { if (!m.has(c.group)) m.set(c.group, []); m.get(c.group).push(c); }
