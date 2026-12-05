@@ -2,32 +2,39 @@ import {
   Landmark, Banknote, CreditCard, Wallet, PiggyBank, Coins, Building2, TrendingUp, Gem,
   Utensils, ShoppingCart, ShoppingBag, Fuel, Car, Coffee, Film, Heart, Zap, Gift,
   Briefcase, Laptop, CircleDollarSign, Home, Repeat, User, MoreHorizontal, Tag,
+  Plane, Users, HandHeart, Shirt, Stethoscope,
 } from "lucide-react";
 
 /* =========================================================================
-   THEME TOKENS — "Ledger" design system.
-   Ink (deep forest-black) + Paper (warm ivory) with three functional
-   accents: green = money in, brick = money out, brass = savings/goals.
+   THEME TOKENS — design "B" (Dec 2026): bright, friendly, colourful.
+   Violet is the brand/action colour; every category family gets its own hue.
+   Token names are kept from the old "Ledger" theme so every screen keeps
+   working: ink = primary action colour, hero = the big summary card.
    ========================================================================= */
 export const LIGHT = {
-  bg: "#F6F3EC", bgAlt: "#EFEAE0", card: "#FCFAF5", ink: "#182722",
-  hero: "#182722", heroText: "#F6F3EC", text: "#1C2B25", textSoft: "#5B6961",
-  textFaint: "#8B968E", line: "#DAD4C4", lineStrong: "#C4BCA6",
-  green: "#2C6B49", greenSoft: "#E4EEE6", red: "#A24334", redSoft: "#F3E4DF",
-  gold: "#A87A2E", goldSoft: "#F0E6D2", blue: "#3A5A78", blueSoft: "#E4EAF0",
-  plum: "#75577F", teal: "#3D7A76",
+  bg: "#F4F5FA", bgAlt: "#ECEDF4", card: "#FFFFFF", ink: "#5B4BDB",
+  hero: "#5B4BDB", heroText: "#FFFFFF", text: "#1B1D2A", textSoft: "#636780",
+  textFaint: "#8E92A8", line: "#E6E7EF", lineStrong: "#D3D5E2",
+  green: "#16866F", greenSoft: "#E3F6F2", red: "#D93B6E", redSoft: "#FDEBF1",
+  gold: "#E8741F", goldSoft: "#FFF2E6", blue: "#4C5FD5", blueSoft: "#EEF0FF",
+  plum: "#8B5CF6", teal: "#2EB8A6",
+  cardShadow: "0 2px 10px rgba(27,29,42,0.06)", cardBorder: "transparent", navBg: "#FFFFFF",
 };
 export const DARK = {
-  bg: "#101B16", bgAlt: "#16221C", card: "#18251F", ink: "#0C1512",
-  hero: "#E9E4D6", heroText: "#152018", text: "#EDE9DD", textSoft: "#A6AFA5",
-  textFaint: "#71796F", line: "#2A362F", lineStrong: "#3A473F",
-  green: "#5FA47D", greenSoft: "#1C2E24", red: "#D68870", redSoft: "#332019",
-  gold: "#D9B571", goldSoft: "#332A16", blue: "#8BA9C4", blueSoft: "#1B2731",
-  plum: "#A98FB3", teal: "#6FADA8",
+  bg: "#11121A", bgAlt: "#1A1C27", card: "#1C1E2B", ink: "#7D6FF2",
+  hero: "#5B4BDB", heroText: "#FFFFFF", text: "#ECEDF5", textSoft: "#A6A9BE",
+  textFaint: "#757891", line: "#2A2D3D", lineStrong: "#3A3E52",
+  green: "#3DD6B5", greenSoft: "#123029", red: "#FF6B9A", redSoft: "#3A1A26",
+  gold: "#FFA05C", goldSoft: "#3A2614", blue: "#8E9BFF", blueSoft: "#1E2240",
+  plum: "#B79CFF", teal: "#4FD1C5",
+  cardShadow: "none", cardBorder: "#2A2D3D", navBg: "#1C1E2B",
 };
 
-export const FONT_DISPLAY = "'Fraunces', Georgia, serif";
-export const FONT_UI = "'IBM Plex Sans', -apple-system, sans-serif";
+// One colour per top-level category, in order — used for chips, bars, charts.
+export const CATEGORY_HUES = ["#FF8A3D", "#2EB8A6", "#F25C8A", "#F6B93B", "#5B4BDB", "#3BA3F6", "#8BC34A", "#B06CE0", "#EF6B4A", "#14A3A3", "#9AA0B8"];
+
+export const FONT_DISPLAY = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif";
+export const FONT_UI = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif";
 
 export const CURRENCIES = ["EGP", "SAR", "USD", "EUR", "GBP", "AED", "KWD"];
 
@@ -66,6 +73,7 @@ export const COMMITMENT_TYPES = [
 export const ICONS = {
   Utensils, ShoppingCart, ShoppingBag, Fuel, Car, Coffee, Film, Heart, Zap, Gift, Briefcase, Laptop,
   PiggyBank, CircleDollarSign, Home, Repeat, User, MoreHorizontal, Tag, Wallet, CreditCard,
+  Plane, Users, HandHeart, Shirt, Stethoscope,
 };
 
 // Default categories seeded into a brand-new account on first sign-in.

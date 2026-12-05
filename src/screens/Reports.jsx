@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp, TrendingDown, ChevronDown, ChevronRight, ScanLine } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, thisMonthKey, monthKeyOf, addMonthsISO, todayISO, monthLabel } from "../lib/utils";
@@ -9,6 +9,8 @@ import {
   totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, totalBalance,
 } from "../lib/calculations";
 import { Screen, SectionTitle, Card, Amount, ProgressBar, SelectPills } from "../components/ui";
+import { rollUp, categoryHue, childrenOf, spendIncludingChildren } from "../lib/categories";
+import { receiptItemStats } from "../lib/receipts";
 
 export default function ReportsScreen({ state, fxRates }) {
   const t = useTheme();
@@ -27,12 +29,14 @@ export default function ReportsScreen({ state, fxRates }) {
   // "utilization" only makes sense against this month's spending.
   const monthCatSpend = categorySpend(state, key, fxRates);
   const catSpend = catRange === "all" ? allTimeCategorySpend(state, fxRates) : monthCatSpend;
-  const pieData = Object.entries(catSpend).map(([cid, val]) => ({ name: state.categories.find((c) => c.id === cid)?.name || "Other", value: Math.round(val * 100) / 100 })).sort((a, b) => b.value - a.value);
+  const pieData = Object.entries(rollUp(state.categories, catSpend)).map(([cid, val]) => ({ cid, name: state.categories.find((c) => c.id === cid)?.name || "Other", value: Math.round(val * 100) / 100 })).sort((a, b) => b.value - a.value);
+  const [openGroup, setOpenGroup] = useState(null);
+  const receiptStats = useMemo(() => receiptItemStats(state, catRange === "all" ? null : key), [state, catRange, key]);
   const palette = chartPalette(t);
   const totalCat = pieData.reduce((s, d) => s + d.value, 0);
 
   const budgetRows = state.budgets.map((b) => {
-    const spent = monthCatSpend[b.categoryId] || 0;
+    const spent = spendIncludingChildren(state.categories, monthCatSpend, b.categoryId);
     return { cat: state.categories.find((c) => c.id === b.categoryId), spent, amount: b.amount, pct: b.amount > 0 ? (spent / b.amount) * 100 : 0 };
   });
 
@@ -148,23 +152,92 @@ export default function ReportsScreen({ state, fxRates }) {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={34} outerRadius={58} paddingAngle={2} stroke="none">
-                      {pieData.map((_, i) => <Cell key={i} fill={palette[i % palette.length]} />)}
+                      {pieData.map((d, i) => <Cell key={i} fill={categoryHue(state.categories, d.cid)} />)}
                     </Pie>
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="flex-1 pl-2 flex flex-col gap-1.5 max-h-32 overflow-y-auto">
-                {pieData.map((d, i) => (
-                  <div key={i} className="flex items-center justify-between text-[12px]">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span className="rounded-full shrink-0" style={{ width: 7, height: 7, background: palette[i % palette.length] }} />
-                      <span className="truncate" style={{ color: t.textSoft }}>{d.name}</span>
+              <div className="flex-1 pl-3">
+                <div className="text-[12px]" style={{ color: t.textSoft }}>Total</div>
+                <Amount value={totalCat} size="lg" />
+                <div className="text-[11px] mt-1" style={{ color: t.textFaint }}>Tap a group to see what's inside</div>
+              </div>
+            </div>
+          )}
+          {pieData.length > 0 && (
+            <div className="mt-3">
+              {pieData.map((d) => {
+                const hue = categoryHue(state.categories, d.cid);
+                const kids = childrenOf(state.categories, d.cid).map((c) => ({ c, v: catSpend[c.id] || 0 })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+                const own = catSpend[d.cid] || 0;
+                const open = openGroup === d.cid;
+                return (
+                  <div key={d.cid} style={{ borderTop: `1px solid ${t.line}` }}>
+                    <button onClick={() => setOpenGroup(open ? null : d.cid)} className="w-full flex items-center gap-2.5 py-2.5 text-left active:opacity-60">
+                      <span className="rounded-[3px] shrink-0" style={{ width: 10, height: 10, background: hue }} />
+                      <span className="flex-1 text-[13px] font-semibold truncate">{d.name}</span>
+                      <span className="text-[12px]" style={{ color: t.textSoft }}>{totalCat > 0 ? Math.round((d.value / totalCat) * 100) : 0}%</span>
+                      <span className="text-[13px] font-bold" style={{ fontVariantNumeric: "tabular-nums", minWidth: 64, textAlign: "right" }}>{fmtNum(d.value)}</span>
+                      {kids.length > 0 ? (open ? <ChevronDown size={15} color={t.textSoft} /> : <ChevronRight size={15} color={t.textSoft} />) : <span style={{ width: 15 }} />}
+                    </button>
+                    {open && kids.length > 0 && (
+                      <div className="pb-2.5 pl-5 flex flex-col gap-1.5">
+                        {[...kids, ...(own > 0 ? [{ c: { id: "own", name: "Not sub-categorised" }, v: own }] : [])].map((k) => (
+                          <div key={k.c.id} className="flex items-center gap-2">
+                            <span className="text-[12px] truncate" style={{ width: 110, color: t.textSoft }}>{k.c.name}</span>
+                            <div className="flex-1 rounded-full" style={{ height: 6, background: hue + "26" }}>
+                              <div className="rounded-full" style={{ height: 6, width: `${(k.v / d.value) * 100}%`, background: hue }} />
+                            </div>
+                            <span className="text-[12px] font-semibold text-right" style={{ width: 58, fontVariantNumeric: "tabular-nums" }}>{fmtNum(k.v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* RECEIPT ITEMS — from scanned receipts and order screenshots */}
+      <SectionTitle>From your receipts</SectionTitle>
+      <div className="px-4">
+        <Card className="p-4">
+          {receiptStats.count === 0 ? (
+            <div className="flex items-center gap-3">
+              <ScanLine size={20} color={t.textSoft} />
+              <div className="text-[13px]" style={{ color: t.textSoft }}>
+                Scan a supermarket receipt or a Noon / Amazon order when you add an expense, and the items show up here — what you really spend on.
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="text-[12px]" style={{ color: t.textSoft }}>{receiptStats.count} receipts · {receiptStats.itemCount} items · {fmtNum(receiptStats.total)} {state.meta.currency}</div>
+              <div className="flex flex-col gap-2 mt-3">
+                {receiptStats.groups.map((g, i) => (
+                  <div key={g.group} className="flex items-center gap-2">
+                    <span className="text-[12px] truncate" style={{ width: 110 }}>{g.group}</span>
+                    <div className="flex-1 rounded-full" style={{ height: 8, background: t.bgAlt }}>
+                      <div className="rounded-full" style={{ height: 8, width: `${(g.total / receiptStats.groups[0].total) * 100}%`, background: palette[i % palette.length] }} />
                     </div>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}>{totalCat > 0 ? Math.round((d.value / totalCat) * 100) : 0}%</span>
+                    <span className="text-[12px] font-semibold text-right" style={{ width: 58, fontVariantNumeric: "tabular-nums" }}>{fmtNum(g.total)}</span>
                   </div>
                 ))}
               </div>
-            </div>
+              {receiptStats.topItems.length > 0 && (
+                <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${t.line}` }}>
+                  <div className="text-[12px] font-semibold mb-2">Top items</div>
+                  {receiptStats.topItems.map((it) => (
+                    <div key={it.name} className="flex items-center justify-between py-1 text-[12.5px]">
+                      <span className="truncate" style={{ maxWidth: "65%" }}>{it.name}{it.times > 1 ? <span style={{ color: t.textFaint }}> ×{it.times}</span> : null}</span>
+                      <span className="font-semibold" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(it.total)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </Card>
       </div>

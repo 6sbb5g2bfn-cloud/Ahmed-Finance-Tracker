@@ -4,6 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { uid, thisMonthKey, fmtNum } from "../lib/utils";
 import { categorySpend } from "../lib/calculations";
+import { spendIncludingChildren } from "../lib/categories";
 import { Screen, Card, ProgressBar, EmptyState, IconBadge, CategoryIcon, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 export function BudgetForm({ state, initial, onSave, onCancel, onDelete, usedCategoryIds }) {
@@ -35,7 +36,7 @@ export default function BudgetsScreen({ state, onAdd, onEdit, fxRates }) {
   const key = thisMonthKey();
   const spend = categorySpend(state, key, fxRates);
   const rows = state.budgets.map((b) => {
-    const spent = spend[b.categoryId] || 0;
+    const spent = spendIncludingChildren(state.categories, spend, b.categoryId);
     const pct = b.amount > 0 ? (spent / b.amount) * 100 : 0;
     return { ...b, spent, pct, cat: state.categories.find((c) => c.id === b.categoryId) };
   }).sort((a, b) => b.pct - a.pct);

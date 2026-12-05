@@ -1,0 +1,127 @@
+import { createClient } from "@supabase/supabase-js";
+
+/* =========================================================================
+   POST /api/receipt-scan
+   Body: { image: <base64 JPEG>, mediaType: "image/jpeg", currency?: "EGP" }
+   Header: Authorization: Bearer <the signed-in user's Supabase access token>
+
+   Sends the photo of a receipt (or a screenshot of an online order) to Claude
+   and returns the items it reads, each put in one fixed group so spending can
+   be added up across shops. Needs ANTHROPIC_API_KEY in Vercel's environment
+   variables. RECEIPT_MODEL can override the model (default: Claude Haiku 5.5).
+   ========================================================================= */
+
+const GROUPS = [
+  "Fresh food", "Meat & fish", "Dairy & eggs", "Bakery", "Pantry", "Snacks & sweets", "Drinks",
+  "Cleaning", "Personal care", "Baby & kids", "Kitchen & home", "Electronics", "Clothes",
+  "Health & pharmacy", "Delivery & fees", "Other",
+];
+
+const TOOL = {
+  name: "record_receipt",
+  description: "Record what the receipt or order screenshot shows.",
+  input_schema: {
+    type: "object",
+    properties: {
+      merchant: { type: "string", description: "Shop or app name, e.g. Carrefour, Noon, Amazon, Talabat Mart. Empty if not shown." },
+      date: { type: "string", description: "Purchase date as YYYY-MM-DD, empty if not shown." },
+      currency: { type: "string", description: "ISO code of the amounts, e.g. EGP or SAR." },
+      total: { type: "number", description: "The final amount paid (after discounts, delivery and tax)." },
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "Short readable product name, in the language printed (Arabic stays Arabic)." },
+            quantity: { type: "number" },
+            unit_price: { type: "number" },
+            amount: { type: "number", description: "Line total paid for this item, after any line discount." },
+            group: { type: "string", enum: GROUPS },
+          },
+          required: ["name", "amount", "group"],
+        },
+      },
+      notes: { type: "string", description: "Anything unclear (cut-off lines, unreadable prices). Empty if all clear." },
+    },
+    required: ["items", "total"],
+  },
+};
+
+const PROMPT = `Read this receipt or online-order screenshot (supermarket, Noon, Amazon, pharmacy, etc.).
+List every purchased item with its line total. Put delivery fees, service fees and tips as their own items in "Delivery & fees".
+If there is an order-level discount, add it as one item named "Discount" with a negative amount in "Other".
+Pick each item's group from the allowed list only. Never invent items or prices you cannot read: mention them in notes instead.`;
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
+  try {
+    if (!process.env.ANTHROPIC_API_KEY) {
+      return res.status(500).json({ error: "Receipt reading isn't switched on yet: add ANTHROPIC_API_KEY in Vercel → Settings → Environment Variables, then redeploy." });
+    }
+
+    // Only signed-in users of this app may spend the API key.
+    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    if (!token) return res.status(401).json({ error: "Not signed in" });
+    const supabase = createClient(
+      process.env.VITE_SUPABASE_URL,
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY,
+    );
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+    if (userErr || !userData?.user) return res.status(401).json({ error: "Your session expired — sign in again." });
+
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+    const image = body.image;
+    const mediaType = ["image/jpeg", "image/png", "image/webp"].includes(body.mediaType) ? body.mediaType : "image/jpeg";
+    if (!image || typeof image !== "string") return res.status(400).json({ error: "No image sent" });
+    if (image.length > 6_000_000) return res.status(413).json({ error: "Image too large" });
+
+    const resp = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": process.env.ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: process.env.RECEIPT_MODEL || "claude-haiku-5-5",
+        max_tokens: 4096,
+        tools: [TOOL],
+        tool_choice: { type: "tool", name: TOOL.name },
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+            { type: "text", text: PROMPT + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
+          ],
+        }],
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      const msg = data?.error?.message || `Anthropic API error ${resp.status}`;
+      return res.status(502).json({ error: /credit|billing/i.test(msg) ? "Your Anthropic API balance is empty — top it up at console.anthropic.com." : msg });
+    }
+    const block = (data.content || []).find((b) => b.type === "tool_use");
+    if (!block) return res.status(502).json({ error: "Couldn't read that image — try a clearer, straighter photo." });
+    const r = block.input || {};
+    const items = (r.items || [])
+      .filter((it) => it && it.name && Number.isFinite(Number(it.amount)))
+      .map((it) => ({
+        name: String(it.name).slice(0, 120),
+        quantity: Number.isFinite(Number(it.quantity)) ? Number(it.quantity) : null,
+        unitPrice: Number.isFinite(Number(it.unit_price)) ? Number(it.unit_price) : null,
+        amount: Math.round(Number(it.amount) * 100) / 100,
+        group: GROUPS.includes(it.group) ? it.group : "Other",
+      }));
+    return res.status(200).json({
+      merchant: r.merchant || "",
+      date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : "",
+      currency: r.currency || body.currency || "",
+      total: Number.isFinite(Number(r.total)) ? Number(r.total) : items.reduce((s, i) => s + i.amount, 0),
+      notes: r.notes || "",
+      items,
+    });
+  } catch (e) {
+    return res.status(500).json({ error: e.message || "Reading the receipt failed" });
+  }
+}

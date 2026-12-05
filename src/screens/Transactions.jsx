@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
-import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw } from "lucide-react";
+import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { topLevel, childrenOf, rootOf, categoryPath } from "../lib/categories";
+import { ITEM_GROUPS, compressImage, blobToBase64, scanReceipt } from "../lib/receipts";
+import * as db from "../lib/db";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { fmtDate, fmtNum, todayISO, uid } from "../lib/utils";
@@ -8,7 +11,7 @@ import {
   GhostButton, PrimaryButton, TextInput, ConfirmDialog,
 } from "../components/ui";
 
-export function TransactionForm({ state, initial, isNew, onSave, onDelete, onCancel }) {
+export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
   const [amount, setAmount] = useState(initial ? String(initial.originalAmount ?? initial.amount) : "");
@@ -18,6 +21,14 @@ export function TransactionForm({ state, initial, isNew, onSave, onDelete, onCan
   const [date, setDate] = useState(initial?.date || todayISO());
   const [notes, setNotes] = useState(initial?.notes || "");
   const [confirmDel, setConfirmDel] = useState(false);
+  // sub-categories: which group's children are showing
+  const [openParent, setOpenParent] = useState(initial?.categoryId ? rootOf(state.categories, initial.categoryId) : null);
+  // receipt
+  const [receiptPath, setReceiptPath] = useState(initial?.receiptPath || null);
+  const [items, setItems] = useState(() => (initial?.id ? (state.receiptItems || []).filter((it) => it.transactionId === initial.id) : []));
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState(null);
+  const [scanNote, setScanNote] = useState("");
 
   const account = state.accounts.find((a) => a.id === accountId);
   const accountCurrency = account?.currency || state.meta.currency;
@@ -90,7 +101,39 @@ export function TransactionForm({ state, initial, isNew, onSave, onDelete, onCan
       originalCurrency: isForeignEntry ? txCurrency : null,
       exchangeRate: needsRate ? parsedRate : null,
       toAmount: isCrossCurrencyTransfer ? convertedAmount : null,
+      receiptPath: type === "expense" ? receiptPath : null,
+      receiptItems: type === "expense" ? items : [],
     });
+  };
+
+  const onPickReceipt = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setScanning(true); setScanError(null); setScanNote("");
+    try {
+      const blob = await compressImage(file);
+      const [path, b64, token] = await Promise.all([
+        db.uploadReceipt(userId, blob).catch(() => null), // keeping the photo is a bonus; reading it is the point
+        blobToBase64(blob),
+        db.accessToken(),
+      ]);
+      if (path) setReceiptPath(path);
+      const r = await scanReceipt(b64, token, { currency: accountCurrency });
+      setItems(r.items.map((it) => ({ ...it, id: uid() })));
+      if (!amount && r.total > 0) setAmount(String(r.total));
+      if (!notes && r.merchant) setNotes(r.merchant);
+      if (r.date && date === todayISO() && r.date <= todayISO()) setDate(r.date);
+      if (r.notes) setScanNote(r.notes);
+    } catch (err) {
+      setScanError(err.message || "Couldn't read the receipt");
+    } finally {
+      setScanning(false);
+    }
+  };
+  const itemsTotal = items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+  const openReceipt = async () => {
+    try { window.open(await db.receiptUrl(receiptPath), "_blank"); } catch (err) { setScanError(err.message); }
   };
 
   if (activeAccounts.length === 0) {
@@ -158,12 +201,70 @@ export function TransactionForm({ state, initial, isNew, onSave, onDelete, onCan
         </div>
       )}
 
-      {type !== "transfer" && (
-        <div className="mt-5">
-          <FieldLabel>Category</FieldLabel>
-          <SelectPills options={cats} value={categoryId} onChange={setCategoryId} getLabel={(c) => c.name} />
+      {type === "expense" && (
+        <div className="mt-5 rounded-[22px] p-3.5" style={{ background: t.ink + "12", border: `1px dashed ${t.ink}55` }}>
+          <label className="flex items-center gap-3 cursor-pointer active:opacity-70">
+            <div className="rounded-xl flex items-center justify-center shrink-0" style={{ width: 40, height: 40, background: t.ink }}>
+              {scanning ? <Loader2 size={18} color="#FFFFFF" className="animate-spin" /> : <ScanLine size={18} color="#FFFFFF" />}
+            </div>
+            <div className="flex-1">
+              <div className="text-[13.5px] font-semibold">{scanning ? "Reading the receipt…" : items.length ? "Scan again" : "Scan receipt or order screenshot"}</div>
+              <div className="text-[11.5px]" style={{ color: t.textSoft }}>Photo or screenshot — the items are filled in for you</div>
+            </div>
+            <input type="file" accept="image/*" className="hidden" onChange={onPickReceipt} disabled={scanning} />
+          </label>
+          {receiptPath && (
+            <button onClick={openReceipt} className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: t.ink }}>
+              <ImageIcon size={13} /> View photo
+            </button>
+          )}
+          {scanError && <div className="mt-2 text-[12px]" style={{ color: t.red }}>{scanError}</div>}
+          {scanNote && <div className="mt-2 text-[11.5px]" style={{ color: t.gold }}>Check: {scanNote}</div>}
+          {items.length > 0 && (
+            <div className="mt-3 rounded-2xl overflow-hidden" style={{ background: t.card }}>
+              {items.map((it, i) => (
+                <div key={it.id || i} className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: `1px solid ${t.line}` }}>
+                  <div className="flex-1 min-w-0">
+                    <input value={it.name} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                      className="w-full bg-transparent outline-none text-[13px] font-medium" style={{ color: t.text }} />
+                    <select value={it.group} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, group: e.target.value } : x)))}
+                      className="bg-transparent outline-none text-[11px]" style={{ color: t.textSoft }}>
+                      {ITEM_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+                    </select>
+                  </div>
+                  <input type="number" inputMode="decimal" value={it.amount} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, amount: e.target.value === "" ? "" : Number(e.target.value) } : x)))}
+                    className="bg-transparent outline-none text-[13px] font-semibold text-right" style={{ width: 72, color: t.text, fontVariantNumeric: "tabular-nums" }} />
+                  <button onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Remove item" className="p-1 active:opacity-60"><X size={14} color={t.textFaint} /></button>
+                </div>
+              ))}
+              <div className="flex items-center justify-between px-3 py-2 text-[12px]">
+                <span style={{ color: t.textSoft }}>{items.length} items</span>
+                <span style={{ color: amount && Math.abs(itemsTotal - parseFloat(amount)) > 1 ? t.gold : t.textSoft }}>
+                  Items add up to <b>{fmtNum(itemsTotal)}</b>{amount && Math.abs(itemsTotal - parseFloat(amount)) > 1 ? ` (amount is ${fmtNum(parseFloat(amount))})` : ""}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {type !== "transfer" && (() => {
+        const tops = topLevel(state.categories, type);
+        const selRoot = categoryId ? rootOf(state.categories, categoryId) : null;
+        const kids = openParent ? childrenOf(state.categories, openParent).filter((c) => c.type === type || c.type === "both") : [];
+        return (
+          <div className="mt-5">
+            <FieldLabel>Category</FieldLabel>
+            <SelectPills options={tops} value={selRoot} onChange={(id) => { setCategoryId(id); setOpenParent(id); }} getLabel={(c) => c.name} />
+            {kids.length > 0 && (
+              <div className="mt-3 pl-3" style={{ borderLeft: `2px solid ${t.ink}44` }}>
+                <div className="text-[11px] font-medium mb-1.5" style={{ color: t.textSoft }}>Sub-category (optional)</div>
+                <SelectPills options={kids} value={categoryId} onChange={(id) => setCategoryId(id === categoryId ? openParent : id)} getLabel={(c) => c.name} />
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="mt-5">
         <FieldLabel>{type === "transfer" ? "From account" : "Account"}</FieldLabel>
@@ -290,7 +391,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
                             {isTransfer ? <ArrowLeftRight size={15} color={t.blue} /> : <CategoryIcon category={cat} color={r.type === "income" ? t.green : t.text} />}
                           </IconBadge>
                           <div className="min-w-0">
-                            <div className="text-[14px] font-medium truncate">{isTransfer ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : (cat?.name || "Uncategorized")}</div>
+                            <div className="text-[14px] font-medium truncate">{isTransfer ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
                             <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}</div>
                           </div>
                         </div>

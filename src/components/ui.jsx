@@ -11,7 +11,7 @@ export function CategoryIcon({ category, size = 16, color }) {
 
 export function IconBadge({ children, bg, size = 34 }) {
   return (
-    <div className="flex items-center justify-center rounded-full shrink-0" style={{ width: size, height: size, background: bg }}>
+    <div className="flex items-center justify-center rounded-xl shrink-0" style={{ width: size, height: size, background: bg }}>
       {children}
     </div>
   );
@@ -30,7 +30,7 @@ export function SectionTitle({ children, right }) {
   const t = useTheme();
   return (
     <div className="flex items-center justify-between px-4 mt-6 mb-2">
-      <h2 className="text-[13px] tracking-wide font-medium" style={{ color: t.textSoft }}>{children}</h2>
+      <h2 className="text-[15px] font-bold" style={{ color: t.text }}>{children}</h2>
       {right}
     </div>
   );
@@ -39,7 +39,7 @@ export function SectionTitle({ children, right }) {
 export function Card({ children, className = "", style = {}, onClick }) {
   const t = useTheme();
   return (
-    <div onClick={onClick} className={"rounded-2xl " + className} style={{ background: t.card, border: `1px solid ${t.line}`, ...style }}>
+    <div onClick={onClick} className={"rounded-[22px] " + (onClick ? "active:opacity-80 " : "") + className} style={{ background: t.card, border: `1px solid ${t.cardBorder || t.line}`, boxShadow: t.cardShadow || "none", ...style }}>
       {children}
     </div>
   );
@@ -61,7 +61,7 @@ export function Amount({ value, size = "base", tone, prefix = "" }) {
   const color = tone === "pos" ? t.green : tone === "neg" ? t.red : tone === "gold" ? t.gold : t.text;
   const sizeClass = { xs: "text-xs", sm: "text-sm", base: "text-base", lg: "text-xl", xl: "text-3xl", xxl: "text-4xl" }[size];
   return (
-    <span className={sizeClass} style={{ fontFamily: FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: 500 }}>
+    <span className={sizeClass} style={{ fontFamily: FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: 700 }}>
       {prefix}{fmtNum(value)}
     </span>
   );
@@ -98,7 +98,7 @@ export function PrimaryButton({ children, onClick, full, disabled, style = {} })
   return (
     <button onClick={onClick} disabled={disabled}
       className={"flex items-center justify-center gap-1.5 rounded-full text-[14px] font-medium px-5 py-3 active:opacity-70 " + (full ? "w-full" : "")}
-      style={{ background: disabled ? t.textFaint : t.ink, color: t.bg, opacity: disabled ? 0.5 : 1, ...style }}>
+      style={{ background: disabled ? t.textFaint : t.ink, color: "#FFFFFF", fontWeight: 600, opacity: disabled ? 0.5 : 1, ...style }}>
       {children}
     </button>
   );
@@ -124,8 +124,8 @@ export function TextInput({ value, onChange, placeholder, type = "text", inputMo
   return (
     <input autoFocus={autoFocus} type={type} step={step} inputMode={inputMode} value={value}
       onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder}
-      className="w-full px-3.5 py-3 rounded-xl text-[15px] outline-none"
-      style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, fontFamily: FONT_UI }} />
+      className="w-full px-3.5 py-3 rounded-2xl text-[15px] outline-none"
+      style={{ background: t.card, color: t.text, border: `1px solid ${t.line}`, fontFamily: FONT_UI }} />
   );
 }
 
@@ -139,7 +139,7 @@ export function SelectPills({ options, value, onChange, getLabel, getId }) {
         const active = value === id;
         return (
           <button key={id} onClick={() => onChange(id)} className="px-3.5 py-2 rounded-full text-[13px] font-medium active:opacity-70"
-            style={{ background: active ? t.ink : t.bgAlt, color: active ? t.bg : t.text, border: `1px solid ${active ? t.ink : t.line}` }}>
+            style={{ background: active ? t.ink : t.card, color: active ? "#FFFFFF" : t.text, border: `1px solid ${active ? t.ink : t.line}` }}>
             {label}
           </button>
         );
@@ -156,7 +156,7 @@ export function Sheet({ open, onClose, title, children, footer }) {
       <div className="absolute inset-0" style={{ background: "rgba(10,14,12,0.5)" }} onClick={onClose} />
       <div className="relative rounded-t-3xl flex flex-col" style={{ background: t.bg, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)" }}>
         <div className="flex items-center justify-between px-4 pt-4 pb-3" style={{ borderBottom: `1px solid ${t.line}` }}>
-          <div className="text-[16px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{title}</div>
+          <div className="text-[17px] font-bold" style={{ fontFamily: FONT_DISPLAY }}>{title}</div>
           <button onClick={onClose} className="p-1.5 rounded-full active:opacity-60" style={{ background: t.bgAlt }}>
             <X size={16} color={t.text} />
           </button>
