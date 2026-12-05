@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath } from "../lib/categories";
-import { ITEM_GROUPS, prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
+import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
 import * as db from "../lib/db";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
@@ -123,8 +123,13 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       ]);
       const kept = paths.filter(Boolean);
       if (kept.length) setReceiptPath(kept.join(","));
-      const r = await scanReceipt(files, token, { currency: accountCurrency });
+      const r = await scanReceipt(files, token, { currency: accountCurrency, categories: receiptCategoryChoices });
       setItems(r.items.map((it) => ({ ...it, id: uid() })));
+      // the transaction itself goes under the category that takes the biggest share
+      const share = {};
+      for (const it of r.items) if (it.categoryId && it.amount > 0) share[it.categoryId] = (share[it.categoryId] || 0) + it.amount;
+      const top = Object.entries(share).sort((a, b) => b[1] - a[1])[0];
+      if (top) { setCategoryId(top[0]); setOpenParent(rootOf(state.categories, top[0])); }
       if (!amount && r.total > 0) setAmount(String(r.total));
       if (!notes && r.merchant) setNotes(r.merchant);
       if (r.date && date === todayISO() && r.date <= todayISO()) setDate(r.date);
@@ -136,6 +141,23 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
     }
   };
   const itemsTotal = items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+  // categories an item can go to: every expense sub-category, plus groups that have none
+  const receiptCategoryChoices = useMemo(() => {
+    const exp = state.categories.filter((c) => c.type === "expense");
+    const out = [];
+    for (const g of exp.filter((c) => !c.parentId)) {
+      const kids = exp.filter((c) => c.parentId === g.id);
+      if (g.excludeFromSpending) continue;
+      if (!kids.length) out.push({ id: g.id, path: g.name, group: g.name });
+      else for (const k of kids) out.push({ id: k.id, path: `${g.name} › ${k.name}`, group: g.name });
+    }
+    return out;
+  }, [state.categories]);
+  const choiceGroups = useMemo(() => {
+    const m = new Map();
+    for (const c of receiptCategoryChoices) { if (!m.has(c.group)) m.set(c.group, []); m.get(c.group).push(c); }
+    return [...m.entries()];
+  }, [receiptCategoryChoices]);
   // signed links for the kept photos/PDFs (resolved ahead, so iOS doesn't block a pop-up)
   const [receiptLinks, setReceiptLinks] = useState([]);
   useEffect(() => {
@@ -242,9 +264,15 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
                   <div className="flex-1 min-w-0">
                     <input value={it.name} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                       className="w-full bg-transparent outline-none text-[13px] font-medium" style={{ color: t.text }} />
-                    <select value={it.group} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, group: e.target.value } : x)))}
-                      className="bg-transparent outline-none text-[11px]" style={{ color: t.textSoft }}>
-                      {ITEM_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+                    <select value={it.categoryId || ""} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, categoryId: e.target.value || null } : x)))}
+                      className="bg-transparent outline-none text-[11px] max-w-full" style={{ color: it.categoryId && it.categoryId !== categoryId ? t.ink : t.textSoft }}
+                      aria-label={`Category for ${it.name}`}>
+                      <option value="">Same as the purchase</option>
+                      {choiceGroups.map(([g, cs]) => (
+                        <optgroup key={g} label={g}>
+                          {cs.map((c) => <option key={c.id} value={c.id}>{c.path}</option>)}
+                        </optgroup>
+                      ))}
                     </select>
                   </div>
                   <input type="number" inputMode="decimal" value={it.amount} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, amount: e.target.value === "" ? "" : Number(e.target.value) } : x)))}
@@ -253,7 +281,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
                 </div>
               ))}
               <div className="flex items-center justify-between px-3 py-2 text-[12px]">
-                <span style={{ color: t.textSoft }}>{items.length} items</span>
+                <span style={{ color: t.textSoft }}>{items.length} items{new Set(items.map((x) => x.categoryId || categoryId)).size > 1 ? ` · split across ${new Set(items.map((x) => x.categoryId || categoryId)).size} categories` : ""}</span>
                 <span style={{ color: amount && Math.abs(itemsTotal - parseFloat(amount)) > 1 ? t.gold : t.textSoft }}>
                   Items add up to <b>{fmtNum(itemsTotal)}</b>{amount && Math.abs(itemsTotal - parseFloat(amount)) > 1 ? ` (amount is ${fmtNum(parseFloat(amount))})` : ""}
                 </span>
