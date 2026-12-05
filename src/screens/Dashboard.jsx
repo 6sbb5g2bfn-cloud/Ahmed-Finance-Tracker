@@ -13,6 +13,7 @@ import {
   chartPalette, frequentTransactions, accountBalance,
 } from "../lib/calculations";
 import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, CategoryIcon } from "../components/ui";
+import { EmergencyFundCard } from "./EmergencyFund";
 
 function InsightIcon({ kind, color }) {
   if (kind === "up") return <TrendingUp size={15} color={color} />;
@@ -111,6 +112,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           <div className="mt-1"><Amount value={instTotal} size="lg" /></div>
         </Card>
       </div>
+
+      {/* EMERGENCY FUND */}
+      <EmergencyFundCard state={state} fxRates={fxRates} onOpen={() => onNav("emergency")} />
 
       {/* ACCOUNTS PREVIEW */}
       <SectionTitle right={<button onClick={() => onNav("accounts")} className="text-[12px] font-medium flex items-center" style={{ color: t.textSoft }}>All <ChevronRight size={14} /></button>}>

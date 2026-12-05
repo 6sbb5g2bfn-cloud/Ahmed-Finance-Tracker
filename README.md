@@ -122,6 +122,16 @@ whole update workflow.
 
 ---
 
+## Emergency fund (Dec 2026)
+
+More → **Emergency fund**: pick the accounts that hold the fund, set a target, a monthly top-up and a lean monthly cost. The dashboard card shows progress and how many months the fund covers; the page also has an "If my income stopped" calculator.
+
+It needs one new column. In Supabase → **SQL Editor** → **New query**, run once:
+
+```sql
+alter table user_settings add column if not exists emergency_fund jsonb;
+```
+
 ## Notes on what's real vs. simplified
 
 - Every balance, budget %, installment/debt remaining, and net-worth figure

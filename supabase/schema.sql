@@ -156,6 +156,10 @@ create table if not exists user_settings (
   updated_at timestamptz not null default now()
 );
 
+-- Emergency fund settings (which accounts hold it, target, job-loss calculator
+-- choices). Safe to run again on an existing project.
+alter table user_settings add column if not exists emergency_fund jsonb;
+
 -- ============================================================================
 -- ROW LEVEL SECURITY — every table is locked to its owner's rows only.
 -- ============================================================================

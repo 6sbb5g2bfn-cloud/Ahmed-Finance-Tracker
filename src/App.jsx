@@ -20,6 +20,7 @@ import InstallmentsDebtsScreen, { InstallmentForm, DebtForm, RecordPaymentForm }
 import SavingsGoalsScreen, { SavingsGoalForm } from "./screens/SavingsGoals";
 import ReportsScreen from "./screens/Reports";
 import SettingsScreen from "./screens/Settings";
+import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
 import { enablePush, disablePush } from "./lib/push";
@@ -71,6 +72,7 @@ function FinanceApp({ userId, userEmail }) {
   const [instSheet, setInstSheet] = useState(null);
   const [debtSheet, setDebtSheet] = useState(null);
   const [goalSheet, setGoalSheet] = useState(null);
+  const [efSetupOpen, setEfSetupOpen] = useState(false);
 
   const [payRecurringTarget, setPayRecurringTarget] = useState(null); // {item, occurrenceDate}
   const [payInstTarget, setPayInstTarget] = useState(null);
@@ -387,6 +389,28 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
+  /* ---- emergency fund ---- */
+  // Optimistic: the picker toggles feel instant; on failure we roll back.
+  const handleSaveEmergency = async (config, { closeSetup } = {}) => {
+    const prev = appState.meta.emergencyFund;
+    setAppState((p) => ({ ...p, meta: { ...p.meta, emergencyFund: config } }));
+    try {
+      await db.setEmergencyFund(userId, config);
+      if (closeSetup) { setEfSetupOpen(false); toast("Emergency fund saved"); }
+    } catch (e) {
+      setAppState((p) => ({ ...p, meta: { ...p.meta, emergencyFund: prev } }));
+      errorToast(e);
+    }
+  };
+  const openEmergencyTopUp = (fundAccountId) => {
+    const fundIds = appState.meta.emergencyFund?.accountIds || [];
+    const source = appState.accounts.find((a) => a.status === "active" && !fundIds.includes(a.id) && a.type !== "credit");
+    setTxSheet({ mode: "add", data: {
+      type: "transfer", accountId: source?.id || null, toAccountId: fundAccountId || null,
+      amount: appState.meta.emergencyFund?.monthlyContribution || "", date: todayISO(), notes: "Emergency fund top-up",
+    } });
+  };
+
   /* ---- categories ---- */
   const handleAddCategory = async (name, type) => {
     try {
@@ -554,6 +578,9 @@ function FinanceApp({ userId, userEmail }) {
             onAddDebt={() => setDebtSheet({ mode: "add", data: null })} onEditDebt={(d) => setDebtSheet({ mode: "edit", data: d })} onPayDebt={(d) => setPayDebtTarget(d)} />}
           {activeTab === "goals" && <SavingsGoalsScreen state={appState} onAdd={() => setGoalSheet({ mode: "add", data: null })} onEdit={(g) => setGoalSheet({ mode: "edit", data: g })} onContribute={(g) => setContributeTarget(g)} />}
           {activeTab === "reports" && <ReportsScreen state={appState} fxRates={fxRates} />}
+          {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
+            onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
+            onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory}
             onExport={handleExport} onImport={handleImport}
@@ -567,7 +594,7 @@ function FinanceApp({ userId, userEmail }) {
           <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={setActiveTab} />
 
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
-            {txSheet && <TransactionForm state={appState} initial={txSheet.data} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
+            {txSheet && <TransactionForm state={appState} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
 
           <Sheet open={!!accSheet} onClose={() => setAccSheet(null)} title={accSheet?.mode === "edit" ? "Edit account" : "Add account"}>
@@ -603,6 +630,10 @@ function FinanceApp({ userId, userEmail }) {
           <Sheet open={!!goalSheet} onClose={() => setGoalSheet(null)} title={goalSheet?.mode === "edit" ? "Edit goal" : "Add savings goal"}>
             {goalSheet && <SavingsGoalForm state={appState} initial={goalSheet.data} onSave={handleSaveGoal} onCancel={() => setGoalSheet(null)}
               onDelete={goalSheet.mode === "edit" ? () => handleDeleteGoal(goalSheet.data.id) : null} />}
+          </Sheet>
+
+          <Sheet open={efSetupOpen} onClose={() => setEfSetupOpen(false)} title="Emergency fund">
+            {efSetupOpen && <EmergencyFundSetupForm state={appState} onSave={(cfg) => handleSaveEmergency(cfg, { closeSetup: true })} />}
           </Sheet>
 
           <Sheet open={!!payRecurringTarget} onClose={() => setPayRecurringTarget(null)} title={payRecurringTarget ? `Mark "${payRecurringTarget.item.name}" as paid` : ""}>
