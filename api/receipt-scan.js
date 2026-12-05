@@ -28,13 +28,15 @@ const TOOL = {
       date: { type: "string", description: "Purchase date as YYYY-MM-DD, empty if not shown." },
       currency: { type: "string", description: "ISO code of the amounts, e.g. EGP or SAR." },
       total: { type: "number", description: "The final amount paid (after discounts, delivery and tax)." },
+      subtotal: { type: "number", description: "The items subtotal printed on the receipt/order before discounts and delivery (e.g. Amazon's 'Item(s) Subtotal'). Omit if not printed." },
       items: {
         type: "array",
         items: {
           type: "object",
           properties: {
             name: { type: "string", description: "Short readable product name, in the language printed (Arabic stays Arabic)." },
-            quantity: { type: "number" },
+            printed_price: { type: "number", description: "The price exactly as printed next to this item, whatever it means." },
+            quantity: { type: "number", description: "How many were bought (an Amazon/Noon number badge on the photo is the quantity); 1 if not shown." },
             unit_price: { type: "number" },
             amount: { type: "number", description: "Line total paid for this item, after any line discount." },
             group: { type: "string", enum: GROUPS },
@@ -55,6 +57,35 @@ On Amazon/Noon order pages the price under an item is the UNIT price, and a smal
 Before answering, check that the item amounts add up to the order's item subtotal; if they don't, look again for quantities you missed. Put delivery fees, service fees and tips as their own items in "Delivery & fees".
 If there is an order-level discount, add it as one item named "Discount" with a negative amount in "Other".
 Pick each item's group from the allowed list only. Never invent items or prices you cannot read: mention them in notes instead.`;
+
+// The model sometimes can't tell whether a printed price is per unit or for the
+// line (Amazon shows unit prices with a quantity badge). The printed subtotal
+// settles it: pick the reading of each multi-quantity line that makes the items
+// add up to it. If there's no line for the order discount, add one.
+const r2 = (n) => Math.round(n * 100) / 100;
+function reconcile(items, subtotal, total) {
+  if (!Number.isFinite(subtotal) || subtotal <= 0) return;
+  const pos = items.filter((it) => Number(it.amount) > 0);
+  const sumOf = () => pos.reduce((s, it) => s + Number(it.amount), 0);
+  if (Math.abs(sumOf() - subtotal) > 0.05) {
+    const multi = pos.filter((it) => Number(it.quantity) > 1 && Number(it.printed_price) > 0).slice(0, 12);
+    const base = pos.filter((it) => !multi.includes(it)).reduce((s, it) => s + Number(it.amount), 0);
+    for (let mask = 0; mask < (1 << multi.length); mask++) {
+      // bit set → printed price is per unit (line = price × qty); clear → it's the line total
+      const lines = multi.map((it, k) => (mask >> k) & 1 ? Number(it.printed_price) * Number(it.quantity) : Number(it.printed_price));
+      if (Math.abs(base + lines.reduce((s, x) => s + x, 0) - subtotal) <= 0.05) {
+        multi.forEach((it, k) => { it.amount = r2(lines[k]); it.unit_price = r2(lines[k] / Number(it.quantity)); });
+        break;
+      }
+    }
+  }
+  const matched = Math.abs(sumOf() - subtotal) <= 0.05;
+  const hasDiscount = items.some((it) => Number(it.amount) < 0);
+  if (matched && !hasDiscount && Number.isFinite(total) && total > 0 && subtotal - total > 0.05) {
+    // only a discount if no fees were added on top (fees would be positive lines already)
+    items.push({ name: "Discount", amount: r2(total - subtotal), group: "Other" });
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
@@ -94,6 +125,14 @@ export default async function handler(req, res) {
       ? "\nAlso give each item a category_id from this list of the user's categories (id: path). Use the one the item really belongs to — e.g. tissues and detergent go to home/cleaning supplies, medicine to pharmacy, baby items to the child's group — not the shop's type:\n" +
         cats.map((c) => `${c.id}: ${String(c.path).slice(0, 80)}`).join("\n")
       : "";
+    // items the user already filed: keep making the same choices
+    const examples = (Array.isArray(body.examples) ? body.examples : [])
+      .filter((e) => e && typeof e.name === "string" && catIds.has(e.categoryId))
+      .slice(0, 120);
+    const exText = examples.length
+      ? "\nThe user has filed these items before (item → category id). For the same or a similar product, use the same category:\n" +
+        examples.map((e) => `${e.name.slice(0, 70)} → ${e.categoryId}`).join("\n")
+      : "";
     const multi = files.length > 1 || files[0].mediaType === "application/pdf"
       ? "\nThe files are parts or pages of the SAME receipt/order: read them together as one list, without counting any item twice where pages overlap."
       : "";
@@ -114,7 +153,7 @@ export default async function handler(req, res) {
           role: "user",
           content: [
             ...blocks,
-            { type: "text", text: PROMPT + multi + catText + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
+            { type: "text", text: PROMPT + multi + catText + exText + (body.currency ? `\nIf the currency isn't printed, assume ${body.currency}.` : "") },
           ],
         }],
       }),
@@ -127,8 +166,9 @@ export default async function handler(req, res) {
     const block = (data.content || []).find((b) => b.type === "tool_use");
     if (!block) return res.status(502).json({ error: "Couldn't read that image — try a clearer, straighter photo." });
     const r = block.input || {};
-    const items = (r.items || [])
-      .filter((it) => it && it.name && Number.isFinite(Number(it.amount)))
+    const raw2 = (r.items || []).filter((it) => it && it.name && Number.isFinite(Number(it.amount)));
+    reconcile(raw2, Number(r.subtotal), Number(r.total));
+    const items = raw2
       .map((it) => ({
         name: String(it.name).slice(0, 120),
         quantity: Number.isFinite(Number(it.quantity)) ? Number(it.quantity) : null,
