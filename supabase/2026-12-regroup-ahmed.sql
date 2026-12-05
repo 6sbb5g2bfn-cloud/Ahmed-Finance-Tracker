@@ -93,6 +93,7 @@ begin
   perform pg_temp.ml_sub(u, g_omar, 'عناية وحفاضات', 'f4503aad-5058-4eda-bf76-78b0513b2b70');
   perform pg_temp.ml_sub(u, g_omar, 'أكل ولبن');
   c_omtoys := pg_temp.ml_sub(u, g_omar, 'لعب وتعليم');
+  perform pg_temp.ml_sub(u, g_omar, 'Omar Extra');
   -- لبس
   perform pg_temp.ml_sub(u, g_cl, 'لبس أحمد', '130a2319-f91a-479e-9ac3-91935675e87f');
   perform pg_temp.ml_sub(u, g_cl, 'لبس إسراء', '8486b41e-92b3-4e28-ba87-351c5571567d');
@@ -112,6 +113,7 @@ begin
   perform pg_temp.ml_sub(u, g_me, 'مستلزمات الشغل', 'eeb395d6-7df9-4d62-b4da-a3fdfb7c43ca');
   perform pg_temp.ml_sub(u, g_me, 'اشتراكات', '9caa5bcd-fa1d-4a5a-8343-b5cbecac5985');
   perform pg_temp.ml_sub(u, g_me, 'قهوة', 'e186f0d2-549f-47b4-88d2-7b66d18df154');
+  perform pg_temp.ml_sub(u, g_me, 'Ahmed Extra');
   -- سفر
   perform pg_temp.ml_sub(u, g_travel, 'عمرة 2026', '8a00586d-562e-4cfd-bacd-8d7a3ccea07d');
   perform pg_temp.ml_sub(u, g_travel, 'مصيف ساتايا 26', '803c1774-3b93-41db-aad1-640bc6622b18');
@@ -147,6 +149,8 @@ begin
   update transactions set category_id = c_cairo where id = '42fce619-0916-46b8-b50b-76b4a228701d';
   update transactions set category_id = c_gifts where id = '760dff59-2f96-4873-8c21-e6dcc3c384c0';
   update transactions set category_id = c_mama where id = 'd6130ec6-c2fe-42c8-be84-e62cace4a240';
+  -- ندى (أخت أحمد) → الأهل
+  update transactions set category_id = g_fam where id in ('b5fe0fc7-ab62-440e-9583-c2c4e9a59840','cdc70587-79b3-43d0-9e7d-0e7967db42b6','f6c5a6b8-0e50-470d-8a98-148397b353f8');
   -- the car: only the purchase stays in "شراء العربية"; the rest is car spending
   update transactions set category_id = g_car where category_id = c_carbuy and id not in ('54252a43-e117-4914-b796-904220b2a7b5','d66992cf-116d-46ef-a79c-cd53897356d2');
   update transactions set category_id = c_cmaint where id in ('feb5607a-f900-4b65-b9ef-c63d3688bc28','45928349-6be7-4156-9249-0205843b19d0','c24d34a5-37e4-41c0-9e1f-80e412697195','615246c8-45b0-44ff-905f-ea651c8f819d');
