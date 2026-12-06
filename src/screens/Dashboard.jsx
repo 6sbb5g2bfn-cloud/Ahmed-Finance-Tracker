@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ZakatCard } from "./Zakat";
 import {
   Wallet, Gem, Sparkles, ArrowDownRight, ArrowUpRight, Repeat, CreditCard, Copy,
   ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon,
@@ -222,6 +223,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
 
       {/* EMERGENCY FUND */}
       <EmergencyFundCard state={state} fxRates={fxRates} onOpen={() => onNav("emergency")} />
+      <ZakatCard state={state} fxRates={fxRates} onOpen={() => onNav("zakat")} />
 
       {/* BIGGEST GROUP, BROKEN DOWN */}
       {bigGroup && bigGroupKids.length > 0 && (() => {

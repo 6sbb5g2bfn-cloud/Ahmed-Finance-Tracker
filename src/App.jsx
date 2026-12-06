@@ -21,6 +21,7 @@ import SavingsGoalsScreen, { SavingsGoalForm } from "./screens/SavingsGoals";
 import ReportsScreen from "./screens/Reports";
 import SettingsScreen from "./screens/Settings";
 import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
+import ZakatScreen from "./screens/Zakat";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
 import { enablePush, disablePush } from "./lib/push";
@@ -399,6 +400,19 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
+  /* ---- zakat ---- */
+  const handleSaveZakat = async (config) => {
+    const prev = appState.meta.zakat;
+    setAppState((p) => ({ ...p, meta: { ...p.meta, zakat: config } }));
+    try { await db.setZakat(userId, config); }
+    catch (e) { setAppState((p) => ({ ...p, meta: { ...p.meta, zakat: prev } })); errorToast(e); }
+  };
+  const openZakatPayment = (amount, hijriYear) => {
+    const cat = appState.categories.find((c) => c.type !== "income" && /زكا/.test(c.name)) || null;
+    const acc = appState.accounts.find((a) => a.status === "active" && a.type !== "credit" && (a.currency || appState.meta.currency) === appState.meta.currency);
+    setTxSheet({ mode: "add", data: { type: "expense", amount: Math.round(amount * 100) / 100, categoryId: cat?.id || null, accountId: acc?.id || null, date: todayISO(), notes: `زكاة ${hijriYear}` } });
+  };
+
   /* ---- emergency fund ---- */
   // Optimistic: the picker toggles feel instant; on failure we roll back.
   const handleSaveEmergency = async (config, { closeSetup } = {}) => {
@@ -604,6 +618,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
+          {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
             onExport={handleExport} onImport={handleImport}
