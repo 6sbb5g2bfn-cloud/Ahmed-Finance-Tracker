@@ -1,0 +1,301 @@
+import { useState, useMemo } from "react";
+import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
+import { FONT_DISPLAY } from "../lib/constants";
+import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
+import { zakatConfig, zakatDate, computeZakat, defaultAssetMode, HIJRI_MONTHS } from "../lib/zakat";
+import { Screen, SectionTitle, Card, Amount, IconBadge, FieldLabel, TextInput, PrimaryButton, GhostButton } from "../components/ui";
+
+function Toggle({ on, onChange }) {
+  const t = useTheme();
+  return (
+    <button onClick={() => onChange(!on)} className="relative rounded-full shrink-0" style={{ width: 42, height: 24, background: on ? t.green : t.lineStrong, transition: "background .2s" }}>
+      <span className="absolute rounded-full" style={{ top: 3, left: on ? 21 : 3, width: 18, height: 18, background: "#fff", transition: "left .2s" }} />
+    </button>
+  );
+}
+
+function Pills({ options, value, onChange }) {
+  const t = useTheme();
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((o) => (
+        <button key={o.id} onClick={() => onChange(o.id)} className="px-3 py-1.5 rounded-full text-[12px] font-medium active:opacity-70"
+          style={{ background: value === o.id ? t.ink : t.bgAlt, color: value === o.id ? t.bg : t.textSoft }}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+// number input that saves when you leave it
+function NumField({ value, onCommit, placeholder }) {
+  const [v, setV] = useState(value == null || value === "" ? "" : String(value));
+  return <TextInput type="number" inputMode="decimal" value={v} onChange={setV} placeholder={placeholder}
+    onBlur={() => onCommit(v === "" ? null : parseFloat(v))} />;
+}
+
+function LineRow({ label, sub, amount, toggle, last, children }) {
+  const t = useTheme();
+  return (
+    <div className="px-4 py-3" style={{ borderBottom: last ? "none" : `1px solid ${t.line}` }}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-[14px] font-medium truncate">{label}</div>
+          {sub && <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{sub}</div>}
+        </div>
+        <div className="flex items-center gap-3">
+          <Amount value={Math.abs(amount)} size="sm" tone={amount < 0 ? "neg" : undefined} prefix={amount < 0 ? "-" : ""} />
+          {toggle}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/* ---------- dashboard card ---------- */
+export function ZakatCard({ state, fxRates, onOpen }) {
+  const t = useTheme();
+  const cfg = zakatConfig(state);
+  const Z = zakatDate(cfg);
+  const res = useMemo(() => (Z ? computeZakat(state, fxRates, cfg, Z.iso) : null), [state, fxRates]); // eslint-disable-line
+  if (!Z || !res) return null;
+  const days = daysBetween(todayISO(), Z.iso);
+  if (days > 60) return null;
+  return (
+    <div className="px-4 mt-3">
+      <Card className="p-4" onClick={onOpen}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><Moon size={13} color={t.gold} /> Zakat · {HIJRI_MONTHS[cfg.hijriMonth - 1]} {Z.hijriYear}</div>
+          <ChevronRight size={15} color={t.textSoft} />
+        </div>
+        <div className="flex items-baseline justify-between mt-1">
+          <Amount value={res.zakat} size="lg" />
+          <div className="text-[12px] font-medium" style={{ color: t.gold }}>{days > 0 ? `in ${days} days` : days === 0 ? "today" : "due"}</div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- screen ---------- */
+export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
+  const t = useTheme();
+  const cur = state.meta.currency;
+  const cfg = zakatConfig(state);
+  const Z = zakatDate(cfg);
+  const res = useMemo(() => (Z ? computeZakat(state, fxRates, cfg, Z.iso) : null), [state, fxRates]); // eslint-disable-line
+  const save = (patch) => onSaveConfig({ ...cfg, ...patch });
+  const toggleIn = (key, id, included) => {
+    const list = new Set(cfg[key] || []);
+    if (included) list.delete(id); else list.add(id);
+    save({ [key]: [...list] });
+  };
+
+  if (!Z) {
+    return <Screen><div className="px-4 pt-6 text-[14px]" style={{ color: t.textSoft }}>This browser can't work out Hijri dates, so the zakat date isn't available.</div></Screen>;
+  }
+  const days = daysBetween(todayISO(), Z.iso);
+  const by = (g) => res.lines.filter((l) => l.group === g);
+  const sum = (g) => by(g).filter((l) => l.included).reduce((s, l) => s + l.amount, 0);
+  const paid = cfg.paid?.[Z.hijriYear];
+  const recurring = state.recurringPayments;
+  const p24 = Number(cfg.goldPrice24) || 0;
+
+  const Section = ({ title, group, children, empty }) => {
+    const rows = by(group);
+    if (!rows.length && !empty) return null;
+    return (
+      <>
+        <SectionTitle right={<span className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(sum(group))}</span>}>{title}</SectionTitle>
+        <div className="px-4"><Card>
+          {rows.length === 0 && empty}
+          {children}
+        </Card></div>
+      </>
+    );
+  };
+
+  const setRole = (rid, patch) => {
+    const roles = { ...(cfg.recurringRoles || {}) };
+    const next = { ...(roles[rid] || {}), ...patch };
+    if (!next.role) delete roles[rid]; else roles[rid] = next;
+    save({ recurringRoles: roles });
+  };
+
+  return (
+    <Screen>
+      <div className="px-4 pt-6">
+        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Zakat</div>
+      </div>
+
+      {/* hero */}
+      <div className="px-4 mt-3">
+        <div className="rounded-3xl p-5" style={{ background: t.hero, color: t.heroText }}>
+          <div className="text-[12px] opacity-80">1 {HIJRI_MONTHS[cfg.hijriMonth - 1]} {Z.hijriYear} · {fmtDateLong(Z.iso)}</div>
+          <div className="text-[34px] font-medium mt-1" style={{ fontFamily: FONT_DISPLAY }}>{fmtNum(res.zakat)} <span className="text-[14px] opacity-80">{cur}</span></div>
+          <div className="text-[12px] opacity-80 mt-0.5">
+            2.5% of {fmtNum(Math.max(0, res.base))}{res.stocks ? ` + ${fmtNum(res.stocks)} on stocks` : ""}
+          </div>
+          <div className="mt-3 text-[12px] font-medium">
+            {paid ? `Paid ${fmtNum(paid.amount)} on ${fmtDateLong(paid.date)}` : days > 0 ? `${days} days to go — figures update until then` : days === 0 ? "Due today" : "Due — not marked paid yet"}
+          </div>
+        </div>
+      </div>
+
+      {/* gold price */}
+      <SectionTitle>Gold price on the day</SectionTitle>
+      <div className="px-4"><Card className="p-4">
+        <FieldLabel>24k, per gram ({cur})</FieldLabel>
+        <NumField key={`g${cfg.goldPrice24}`} value={cfg.goldPrice24} placeholder="e.g. 6743"
+          onCommit={(v) => save({ goldPrice24: v, goldPriceDate: v ? todayISO() : null })} />
+        <div className="mt-1.5 text-[11px]" style={{ color: res.goldMissing ? t.red : t.textFaint }}>
+          {res.goldMissing ? "Type the price to value your gold by weight." :
+            `21k ${fmtNum(p24 * 21 / 24)} · 18k ${fmtNum(p24 * 18 / 24)}${cfg.goldPriceDate ? ` · entered ${fmtDateLong(cfg.goldPriceDate)}` : ""}`}
+        </div>
+      </Card></div>
+
+      <Section title="Banks & cash" group="cash">
+        {by("cash").map((l, i, a) => (
+          <LineRow key={l.id} label={l.label} sub={l.sub} amount={l.amount} last={i === a.length - 1}
+            toggle={<Toggle on={l.included} onChange={(on) => toggleIn("accountsExcluded", l.id, on)} />} />
+        ))}
+      </Section>
+
+      <Section title="Gold" group="gold">
+        {by("gold").map((l, i, a) => (
+          <LineRow key={l.id} label={l.label} sub={l.sub} amount={l.amount} last={i === a.length - 1}
+            toggle={<Toggle on={l.included} onChange={(on) => save({ assetModes: { ...cfg.assetModes, [l.id]: on ? "gold" : "skip" } })} />} />
+        ))}
+      </Section>
+
+      {by("assets").length > 0 && (
+        <>
+          <SectionTitle right={<span className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(sum("assets"))}</span>}>Assets for sale</SectionTitle>
+          <div className="px-4"><Card>
+            {by("assets").map((l, i, a) => (
+              <LineRow key={l.id} label={l.label} sub={l.included ? "For sale — counted at this value" : "Kept / for use — not counted"} amount={l.included ? l.amount : 0} last={i === a.length - 1}
+                toggle={<Toggle on={l.included} onChange={(on) => save({ assetModes: { ...cfg.assetModes, [l.id]: on ? "forSale" : "skip" } })} />}>
+                {l.included && (
+                  <div className="mt-2">
+                    <NumField key={`a${l.id}${cfg.assetValues[l.id]}`} value={cfg.assetValues[l.id] ?? l.amount} placeholder="Value"
+                      onCommit={(v) => save({ assetValues: { ...cfg.assetValues, [l.id]: v } })} />
+                    <div className="mt-1 text-[11px]" style={{ color: t.textFaint }}>What a buyer would pay you on the day.</div>
+                  </div>
+                )}
+              </LineRow>
+            ))}
+          </Card></div>
+          <div className="px-5 mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Only switch on what you bought to sell. Your home, car and rented-out property stay off.</div>
+        </>
+      )}
+
+      <Section title="Money owed to you" group="owed">
+        {by("owed").map((l, i, a) => (
+          <LineRow key={l.id} label={l.label} sub={l.sub} amount={l.amount} last={i === a.length - 1}
+            toggle={<Toggle on={l.included} onChange={(on) => toggleIn("debtsExcluded", l.id, on)} />} />
+        ))}
+      </Section>
+
+      {/* jamʿiyat & loans */}
+      <SectionTitle right={<span className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(sum("jamiya"))}</span>}>Jamʿiyat & loans</SectionTitle>
+      <div className="px-4"><Card>
+        {recurring.filter((r) => r.active !== false).map((r, i, a) => {
+          const role = cfg.recurringRoles?.[r.id] || {};
+          const line = res.lines.find((l) => l.id === r.id);
+          const cover = res.lines.find((l) => l.id === `${r.id}:cov`);
+          return (
+            <div key={r.id} className="px-4 py-3" style={{ borderBottom: i === a.length - 1 ? "none" : `1px solid ${t.line}` }}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium truncate">{r.name}</div>
+                  <div className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(r.amount)} · {r.frequency}{r.endDate ? ` · until ${fmtDateLong(r.endDate)}` : ""}</div>
+                </div>
+                {line && <Amount value={Math.abs(line.amount)} size="sm" tone={line.amount < 0 ? "neg" : undefined} prefix={line.amount < 0 ? "-" : ""} />}
+              </div>
+              <div className="mt-2"><Pills value={role.role || ""} onChange={(v) => setRole(r.id, { role: v || null })}
+                options={[{ id: "", label: "Not counted" }, { id: "jamiya", label: "Jamʿiya" }, { id: "loan", label: "Loan" }]} /></div>
+              {line && <div className="mt-1.5 text-[11px]" style={{ color: line.sub?.startsWith("Set") || line.sub?.includes("set its") ? t.red : t.textSoft }}>{line.sub}</div>}
+              {role.role === "jamiya" && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Payout date</div>
+                    <input type="date" value={role.payout || ""} onChange={(e) => setRole(r.id, { payout: e.target.value || null })}
+                      className="w-full px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
+                  </div>
+                  <div>
+                    <div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Already received</div>
+                    <NumField key={`r${r.id}${role.received}`} value={role.received} placeholder="0" onCommit={(v) => setRole(r.id, { received: v })} />
+                  </div>
+                  <div className="col-span-2">
+                    <div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Saving it to pay</div>
+                    <select value={role.covers || ""} onChange={(e) => setRole(r.id, { covers: e.target.value || null })}
+                      className="w-full px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }}>
+                      <option value="">Nothing in particular</option>
+                      {recurring.filter((x) => x.id !== r.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                    {cover && <div className="mt-1.5 text-[11px]" style={{ color: t.textSoft }}>{cover.label}: −{fmtNum(Math.abs(cover.amount))} · {cover.sub}</div>}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </Card></div>
+      <div className="px-5 mt-1.5 text-[11px]" style={{ color: t.textFaint }}>
+        Jamʿiya: before payout, what you've paid in is money owed to you; after payout, what's left to pay is deducted. Loan: unpaid installments left are deducted.
+      </div>
+
+      <Section title="Deducted" group="deduct">
+        {by("deduct").map((l, i, a) => (
+          <LineRow key={l.id} label={l.label} sub={l.sub} amount={l.amount} last={i === a.length - 1}
+            toggle={l.kind === "account"
+              ? <Toggle on={l.included} onChange={(on) => toggleIn("accountsExcluded", l.id, on)} />
+              : l.kind === "debt" ? <Toggle on={l.included} onChange={(on) => toggleIn("debtsExcluded", l.id, on)} /> : null} />
+        ))}
+      </Section>
+
+      {/* stocks */}
+      <SectionTitle>Stocks</SectionTitle>
+      <div className="px-4"><Card className="p-4">
+        <FieldLabel>Zakat on your stocks ({cur})</FieldLabel>
+        <NumField key={`s${cfg.stocksZakat}`} value={cfg.stocksZakat || ""} placeholder="e.g. 749.41" onCommit={(v) => save({ stocksZakat: v || 0 })} />
+        <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>The total from Borsa Halal for your shares on the day — added to your zakat as is.</div>
+      </Card></div>
+
+      {/* extras */}
+      <SectionTitle right={<button onClick={() => save({ extras: [...(cfg.extras || []), { id: uid(), label: "", amount: 0 }] })} className="flex items-center gap-1 text-[12px] font-medium" style={{ color: t.ink }}><Plus size={13} /> Add</button>}>
+        Other
+      </SectionTitle>
+      <div className="px-4"><Card className={(cfg.extras || []).length ? "" : "p-4"}>
+        {(cfg.extras || []).length === 0 && <div className="text-[12px]" style={{ color: t.textSoft }}>Anything else to add (e.g. a savings fund) or take off (a minus amount).</div>}
+        {(cfg.extras || []).map((e, i, a) => (
+          <div key={e.id} className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: i === a.length - 1 ? "none" : `1px solid ${t.line}` }}>
+            <input defaultValue={e.label} placeholder="What" onBlur={(ev) => save({ extras: cfg.extras.map((x) => (x.id === e.id ? { ...x, label: ev.target.value } : x)) })}
+              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
+            <input type="number" inputMode="decimal" defaultValue={e.amount || ""} placeholder="Amount" onBlur={(ev) => save({ extras: cfg.extras.map((x) => (x.id === e.id ? { ...x, amount: parseFloat(ev.target.value) || 0 } : x)) })}
+              className="w-28 px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
+            <button onClick={() => save({ extras: cfg.extras.filter((x) => x.id !== e.id) })} className="p-1.5"><Trash2 size={15} color={t.textFaint} /></button>
+          </div>
+        ))}
+      </Card></div>
+
+      {/* total */}
+      <div className="px-4 mt-6">
+        <Card className="p-4">
+          <div className="flex justify-between text-[13px]"><span style={{ color: t.textSoft }}>Counted</span><span>{fmtNum(res.base)}</span></div>
+          <div className="flex justify-between text-[13px] mt-1"><span style={{ color: t.textSoft }}>2.5%</span><span>{fmtNum(Math.max(0, res.base) * 0.025)}</span></div>
+          {res.stocks > 0 && <div className="flex justify-between text-[13px] mt-1"><span style={{ color: t.textSoft }}>Stocks</span><span>{fmtNum(res.stocks)}</span></div>}
+          <div className="flex justify-between text-[16px] font-medium mt-2 pt-2" style={{ borderTop: `1px solid ${t.line}` }}><span>Zakat</span><span>{fmtNum(res.zakat)} {cur}</span></div>
+        </Card>
+        <div className="mt-3 pb-8">
+          {paid
+            ? <GhostButton full onClick={() => { const p = { ...cfg.paid }; delete p[Z.hijriYear]; save({ paid: p }); }}>Undo “paid”</GhostButton>
+            : <PrimaryButton full onClick={() => { save({ paid: { ...cfg.paid, [Z.hijriYear]: { amount: res.zakat, date: todayISO() } } }); onPay(res.zakat, Z.hijriYear); }}>
+                <span className="inline-flex items-center gap-1.5"><Check size={15} /> I paid it — record it</span>
+              </PrimaryButton>}
+        </div>
+      </div>
+    </Screen>
+  );
+}
