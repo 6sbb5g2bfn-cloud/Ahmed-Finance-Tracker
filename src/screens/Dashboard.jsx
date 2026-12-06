@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { ZakatCard } from "./Zakat";
 import {
   Wallet, Gem, Sparkles, ArrowDownRight, ArrowUpRight, Repeat, CreditCard, Copy,
-  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon,
+  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon, Eye, EyeOff,
 } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
@@ -24,7 +24,7 @@ function InsightIcon({ kind, color }) {
   return <Sparkles size={15} color={color} />;
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney }) {
   const t = useTheme();
   const key = thisMonthKey();
   const frequent = useMemo(() => frequentTransactions(state, 3), [state]);
@@ -91,10 +91,16 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           <div className="text-[13px]" style={{ color: t.textSoft }}>{fmtDateLong(todayISO())}</div>
           <div className="text-[22px] font-bold mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>Your money</div>
         </div>
-        <button onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center active:opacity-60"
-          style={{ width: 44, height: 44, background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
-          <SettingsIcon size={18} color={t.text} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={onToggleMoney} aria-label={moneyHidden ? "Show amounts" : "Hide amounts"} className="rounded-full flex items-center justify-center active:opacity-60"
+            style={{ width: 44, height: 44, background: moneyHidden ? t.ink : t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+            {moneyHidden ? <EyeOff size={18} color="#FFFFFF" /> : <Eye size={18} color={t.text} />}
+          </button>
+          <button onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center active:opacity-60"
+            style={{ width: 44, height: 44, background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+            <SettingsIcon size={18} color={t.text} />
+          </button>
+        </div>
       </div>
 
       {/* HERO */}

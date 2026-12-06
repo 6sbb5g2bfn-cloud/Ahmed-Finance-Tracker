@@ -1,5 +1,5 @@
 import { accountBalance, debtRemaining } from "./calculations";
-import { addDaysISO, todayISO, parseISO, generateOccurrences, occurrencesInRange, postedAmountForDate } from "./utils";
+import { addDaysISO, todayISO, parseISO, generateOccurrences, occurrencesInRange, postedAmountForDate, fmtNum } from "./utils";
 
 /* =========================================================================
    ZAKAT — yearly zakat on the user's own rules, saved in user_settings.zakat:
@@ -29,7 +29,7 @@ export const DEFAULT_ZAKAT_CONFIG = {
   debtsExcluded: [],
   recurringRoles: {},  // recurringId -> { role: "jamiya"|"loan", payout, received, covers }
   extras: [],          // { id, label, amount }
-  paid: {},            // hijriYear -> { amount, date }
+  paid: {},            // hijriYear -> { due, payments: [{ id, amount, date }], done }
 };
 
 export function zakatConfig(state) {
@@ -58,15 +58,29 @@ export function hijriOf(iso) {
 }
 export const HIJRI_MONTHS = ["Muharram", "Safar", "Rabi' I", "Rabi' II", "Jumada I", "Jumada II", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"];
 
-// The zakat date to work towards: the next one, or a recent one (last 30 days)
-// that hasn't been marked paid yet.
+// Payments made for one Hijri year (older saves kept a single {amount, date}).
+export function paidInfo(cfg, year) {
+  const p = cfg.paid?.[year];
+  if (!p) return null;
+  if (!Array.isArray(p.payments)) return { due: Number(p.amount) || 0, payments: [{ id: "legacy", amount: Number(p.amount) || 0, date: p.date }], done: true, total: Number(p.amount) || 0 };
+  const total = Math.round(p.payments.reduce((s, x) => s + (Number(x.amount) || 0), 0) * 100) / 100;
+  return { due: Number(p.due) || 0, payments: p.payments, done: !!p.done, total };
+}
+
+// The zakat date to work towards: a past one that's partly paid, a recent one
+// (last 30 days) not paid yet, otherwise the next one.
 export function zakatDate(cfg, today = todayISO()) {
-  let d = addDaysISO(today, -30);
-  for (let i = 0; i < 420; i++, d = addDaysISO(d, 1)) {
+  let d = addDaysISO(today, -360);
+  const recent = addDaysISO(today, -30);
+  for (let i = 0; i < 760; i++, d = addDaysISO(d, 1)) {
     const h = hijriOf(d);
     if (!h) return null;
     if (h.m === cfg.hijriMonth && h.d === cfg.hijriDay) {
-      if (d < today && cfg.paid?.[h.y]) continue;
+      if (d < today) {
+        const p = paidInfo(cfg, h.y);
+        if (p?.done) continue;
+        if (!(p && p.total > 0) && d < recent) continue;
+      }
       return { iso: d, hijriYear: h.y };
     }
   }
@@ -135,7 +149,7 @@ export function computeZakat(state, fxRates = {}, cfg = zakatConfig(state), Z) {
     if (Math.abs(bal) < 1) continue;
     push({
       group: bal >= 0 ? "cash" : "deduct", kind: "account", id: a.id, label: a.name,
-      sub: a.currency && a.currency !== state.meta.currency ? `${r2(accountBalance(state, a.id)).toLocaleString()} ${a.currency}` : null,
+      sub: a.currency && a.currency !== state.meta.currency ? `${fmtNum(accountBalance(state, a.id))} ${a.currency}` : null,
       amount: r2(bal), included: !cfg.accountsExcluded.includes(a.id),
     });
   }
@@ -183,7 +197,7 @@ export function computeZakat(state, fxRates = {}, cfg = zakatConfig(state), Z) {
           amount: -(st.owe || 0) });
       } else {
         push({ group: "jamiya", kind: "jamiya", id: rid, label: rec.name, status: st,
-          sub: `Paid in ${st.paidIn} × ${Math.round(st.per).toLocaleString()}${Number(role.received) ? ` − ${Number(role.received).toLocaleString()} received` : ""}`,
+          sub: `Paid in ${st.paidIn} × ${fmtNum(Math.round(st.per))}${Number(role.received) ? ` − ${fmtNum(Number(role.received))} received` : ""}`,
           amount: st.receivable });
         const cov = role.covers && recById[role.covers];
         if (cov && st.receivable > 0) {

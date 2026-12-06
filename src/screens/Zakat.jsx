@@ -3,7 +3,7 @@ import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
-import { zakatConfig, zakatDate, computeZakat, defaultAssetMode, HIJRI_MONTHS } from "../lib/zakat";
+import { zakatConfig, zakatDate, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
 import { Screen, SectionTitle, Card, Amount, IconBadge, FieldLabel, TextInput, PrimaryButton, GhostButton } from "../components/ui";
 
 function Toggle({ on, onChange }) {
@@ -53,6 +53,53 @@ function LineRow({ label, sub, amount, toggle, last, children }) {
   );
 }
 
+/* ---------- payments (whole or in parts) ---------- */
+function PaymentsBox({ paid, due, remaining, liveZakat, cur, onRecord, onRemove, onRecalc }) {
+  const t = useTheme();
+  const [amt, setAmt] = useState("");
+  const started = paid && paid.total > 0;
+  return (
+    <div className="mt-3 pb-8">
+      {started && (
+        <Card className="mb-3">
+          <div className="px-4 pt-3 pb-2 flex justify-between text-[13px]">
+            <span style={{ color: t.textSoft }}>Due (fixed when you started paying)</span><span>{fmtNum(due)}</span>
+          </div>
+          {paid.payments.map((p) => (
+            <div key={p.id} className="px-4 py-2 flex items-center justify-between text-[13px]" style={{ borderTop: `1px solid ${t.line}` }}>
+              <span>{p.date ? fmtDateLong(p.date) : "Paid"}</span>
+              <span className="flex items-center gap-2">{fmtNum(p.amount)}
+                {p.id !== "legacy" && <button onClick={() => onRemove(p.id)} aria-label="Remove payment" className="p-1"><Trash2 size={14} color={t.textFaint} /></button>}</span>
+            </div>
+          ))}
+          <div className="px-4 py-3 flex justify-between text-[14px] font-medium" style={{ borderTop: `1px solid ${t.line}` }}>
+            <span>{paid.done ? "Paid in full" : "Left to pay"}</span><span>{fmtNum(remaining)} {cur}</span>
+          </div>
+          {Math.abs(liveZakat - due) >= 1 && (
+            <button onClick={onRecalc} className="w-full px-4 pb-3 text-left text-[12px]" style={{ color: t.ink }}>
+              Today's figures give {fmtNum(liveZakat)} — use that as the amount due
+            </button>
+          )}
+        </Card>
+      )}
+      {!paid?.done && (
+        <>
+          <div className="flex gap-2">
+            <div className="flex-1"><TextInput type="number" inputMode="decimal" value={amt} onChange={setAmt} placeholder={`Amount (${fmtNum(remaining)} left)`} /></div>
+            <button onClick={() => setAmt(String(remaining))} className="px-3 rounded-2xl text-[12px] font-medium" style={{ background: t.bgAlt, color: t.text }}>All</button>
+          </div>
+          <div className="mt-2">
+            <PrimaryButton full disabled={!(parseFloat(amt) > 0)} onClick={() => { onRecord(Math.round(parseFloat(amt) * 100) / 100); setAmt(""); }}>
+              <span className="inline-flex items-center gap-1.5"><Check size={15} /> Record a payment</span>
+            </PrimaryButton>
+          </div>
+          <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Pay it all at once or in parts — each payment is saved as an expense under صدقة وزكاة.</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ---------- dashboard card ---------- */
 export function ZakatCard({ state, fxRates, onOpen }) {
   const t = useTheme();
@@ -62,6 +109,9 @@ export function ZakatCard({ state, fxRates, onOpen }) {
   if (!Z || !res) return null;
   const days = daysBetween(todayISO(), Z.iso);
   if (days > 60) return null;
+  const paid = paidInfo(cfg, Z.hijriYear);
+  if (paid?.done) return null;
+  const shown = paid?.total > 0 ? Math.max(0, paid.due - paid.total) : res.zakat;
   return (
     <div className="px-4 mt-3">
       <Card className="p-4" onClick={onOpen}>
@@ -70,8 +120,8 @@ export function ZakatCard({ state, fxRates, onOpen }) {
           <ChevronRight size={15} color={t.textSoft} />
         </div>
         <div className="flex items-baseline justify-between mt-1">
-          <Amount value={res.zakat} size="lg" />
-          <div className="text-[12px] font-medium" style={{ color: t.gold }}>{days > 0 ? `in ${days} days` : days === 0 ? "today" : "due"}</div>
+          <Amount value={shown} size="lg" />
+          <div className="text-[12px] font-medium" style={{ color: t.gold }}>{paid?.total > 0 ? "left to pay" : days > 0 ? `in ${days} days` : days === 0 ? "today" : "due"}</div>
         </div>
       </Card>
     </div>
@@ -98,7 +148,23 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
   const days = daysBetween(todayISO(), Z.iso);
   const by = (g) => res.lines.filter((l) => l.group === g);
   const sum = (g) => by(g).filter((l) => l.included).reduce((s, l) => s + l.amount, 0);
-  const paid = cfg.paid?.[Z.hijriYear];
+  const paid = paidInfo(cfg, Z.hijriYear);
+  const due = paid && paid.total > 0 ? paid.due : res.zakat;      // fixed once you start paying
+  const remaining = Math.max(0, Math.round((due - (paid?.total || 0)) * 100) / 100);
+  const savePaid = (p) => save({ paid: { ...cfg.paid, [Z.hijriYear]: p } });
+  const recordPayment = (amount) => {
+    if (!(amount > 0)) return;
+    const payments = [...(paid?.payments || []), { id: uid(), amount, date: todayISO() }];
+    const total = payments.reduce((s, x) => s + x.amount, 0);
+    savePaid({ due, payments, done: total >= due - 0.5 });
+    onPay(amount, Z.hijriYear);
+  };
+  const removePayment = (pid) => {
+    const payments = (paid?.payments || []).filter((x) => x.id !== pid);
+    const total = payments.reduce((s, x) => s + x.amount, 0);
+    if (!payments.length) { const p = { ...cfg.paid }; delete p[Z.hijriYear]; save({ paid: p }); }
+    else savePaid({ due, payments, done: total >= due - 0.5 });
+  };
   const recurring = state.recurringPayments;
   const p24 = Number(cfg.goldPrice24) || 0;
 
@@ -138,7 +204,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
             2.5% of {fmtNum(Math.max(0, res.base))}{res.stocks ? ` + ${fmtNum(res.stocks)} on stocks` : ""}
           </div>
           <div className="mt-3 text-[12px] font-medium">
-            {paid ? `Paid ${fmtNum(paid.amount)} on ${fmtDateLong(paid.date)}` : days > 0 ? `${days} days to go — figures update until then` : days === 0 ? "Due today" : "Due — not marked paid yet"}
+            {paid?.done ? `Paid in full · ${fmtNum(paid.total)}` : paid?.total > 0 ? `Paid ${fmtNum(paid.total)} · ${fmtNum(remaining)} left` : days > 0 ? `${days} days to go — figures update until then` : days === 0 ? "Due today" : "Due — not marked paid yet"}
           </div>
         </div>
       </div>
@@ -288,13 +354,9 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
           {res.stocks > 0 && <div className="flex justify-between text-[13px] mt-1"><span style={{ color: t.textSoft }}>Stocks</span><span>{fmtNum(res.stocks)}</span></div>}
           <div className="flex justify-between text-[16px] font-medium mt-2 pt-2" style={{ borderTop: `1px solid ${t.line}` }}><span>Zakat</span><span>{fmtNum(res.zakat)} {cur}</span></div>
         </Card>
-        <div className="mt-3 pb-8">
-          {paid
-            ? <GhostButton full onClick={() => { const p = { ...cfg.paid }; delete p[Z.hijriYear]; save({ paid: p }); }}>Undo “paid”</GhostButton>
-            : <PrimaryButton full onClick={() => { save({ paid: { ...cfg.paid, [Z.hijriYear]: { amount: res.zakat, date: todayISO() } } }); onPay(res.zakat, Z.hijriYear); }}>
-                <span className="inline-flex items-center gap-1.5"><Check size={15} /> I paid it — record it</span>
-              </PrimaryButton>}
-        </div>
+        <PaymentsBox paid={paid} due={due} remaining={remaining} liveZakat={res.zakat} cur={cur}
+          onRecord={recordPayment} onRemove={removePayment}
+          onRecalc={() => savePaid({ ...paid, due: res.zakat, done: paid.total >= res.zakat - 0.5 })} />
       </div>
     </Screen>
   );

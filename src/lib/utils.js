@@ -55,7 +55,16 @@ export const monthLabel = (key) => {
   return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "2-digit" });
 };
 
-export const fmtNum = (n) =>
+// "Hide amounts" (for showing the app to someone): every formatted amount
+// becomes dots. Kept per device.
+let _moneyHidden = (() => { try { return localStorage.getItem("ml-hide-money") === "1"; } catch { return false; } })();
+export const isMoneyHidden = () => _moneyHidden;
+export function setMoneyHidden(v) {
+  _moneyHidden = !!v;
+  try { localStorage.setItem("ml-hide-money", v ? "1" : "0"); } catch { /* private mode */ }
+}
+
+export const fmtNum = (n) => _moneyHidden ? "•••••" :
   new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(
     Math.round(((n || 0) + Number.EPSILON) * 100) / 100
   );

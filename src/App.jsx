@@ -3,7 +3,7 @@ import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI } from "./lib/constants";
 import { debtRemaining, goalRequiredMonthly, installmentRemaining } from "./lib/calculations";
-import { todayISO, postedAmountForDate } from "./lib/utils";
+import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
 import { Sheet, Toast } from "./components/ui";
@@ -153,6 +153,8 @@ function FinanceApp({ userId, userEmail }) {
   }, [appState?.meta?.faceIdEnabled]);
 
   const darkMode = appState?.meta?.theme === "dark";
+  const [moneyHidden, setMoneyHiddenState] = useState(isMoneyHidden());
+  const toggleMoneyHidden = () => { setMoneyHidden(!moneyHidden); setMoneyHiddenState(!moneyHidden); };
   const theme = darkMode ? DARK : LIGHT;
 
   const replaceIn = (key, row) => setAppState((prev) => {
@@ -602,7 +604,7 @@ function FinanceApp({ userId, userEmail }) {
     <ThemeCtx.Provider value={theme}>
       <div className={darkMode ? "dark-scheme" : ""} style={{ minHeight: "100vh", background: theme.bg }}>
         <div className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.bg }}>
-          {activeTab === "dashboard" && <Dashboard state={appState} onNav={setActiveTab} fxRates={fxRates}
+          {activeTab === "dashboard" && <Dashboard state={appState} onNav={setActiveTab} fxRates={fxRates} moneyHidden={moneyHidden} onToggleMoney={toggleMoneyHidden}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }}
             onRepeat={handleRepeat} currency={cur} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}

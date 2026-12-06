@@ -456,7 +456,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
                           </IconBadge>
                           <div className="min-w-0">
                             <div className="text-[14px] font-medium truncate">{isTransfer ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
-                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}{r.splitTotal ? ` · part of ${r.splitTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ""}</div>
+                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}{r.splitTotal ? ` · part of ${fmtNum(r.splitTotal)}` : ""}</div>
                           </div>
                         </div>
                       }
