@@ -211,13 +211,15 @@ export async function deleteRecurring(userId, id) {
   must(res, "Deleting recurring payment");
 }
 // Marks one occurrence as posted AND records the real transaction it produced.
-export async function markRecurringPaid(userId, recurring, occurrenceDate, amount, date, accountId) {
-  const nextPosted = [...(recurring.postedDates || []), { date: occurrenceDate, amount }];
+// `takenOff`: part of the occurrence settled by money someone owed you (e.g. an
+// allowance minus what she owes) — it counts as paid but no money moves for it.
+export async function markRecurringPaid(userId, recurring, occurrenceDate, amount, date, accountId, takenOff = 0) {
+  const nextPosted = [...(recurring.postedDates || []), { date: occurrenceDate, amount: Math.round((amount + takenOff) * 100) / 100 }];
   const [updated, tx] = await Promise.all([
     supabase.from("recurring_payments").update({ posted_dates: nextPosted }).eq("id", recurring.id).eq("user_id", userId).select().single(),
     supabase.from("transactions").insert({
       user_id: userId, type: "expense", amount, category_id: recurring.categoryId, account_id: accountId,
-      to_account_id: null, date, notes: `${recurring.name} (recurring)`,
+      to_account_id: null, date, notes: `${recurring.name} (recurring)${takenOff ? ` — ${Math.round(takenOff * 100) / 100} taken off (owed)` : ""}`,
     }).select().single(),
   ]);
   return { recurring: mapRecurring(must(updated, "Marking recurring as paid")), transaction: mapTransaction(must(tx, "Recording payment transaction")) };
