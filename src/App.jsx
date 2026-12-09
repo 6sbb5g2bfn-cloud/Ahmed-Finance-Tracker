@@ -360,9 +360,18 @@ function FinanceApp({ userId, userEmail }) {
       toast("Debt deleted");
     } catch (e) { errorToast(e); }
   };
-  const handlePayDebt = async (amount, date, accountId) => {
+  const handlePayDebt = async (amount, date, accountId, opts = {}) => {
     const debt = payDebtTarget;
     const isOwe = debt.direction === "owe";
+    if (opts.offset) {
+      try {
+        const saved = await db.offsetDebt(userId, debt, amount, date);
+        replaceIn("debts", saved);
+        setPayDebtTarget(null);
+        toast("Settled — no money recorded");
+      } catch (e) { errorToast(e); }
+      return;
+    }
     const fallbackCat = appState.categories.find((c) => c.name === (isOwe ? "Debt Payment" : "Other Income"));
     try {
       const { debt: saved, transaction } = await db.payDebt(userId, debt, amount, date, accountId, fallbackCat?.id || null);
@@ -686,7 +695,8 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
 
           <Sheet open={!!payDebtTarget} onClose={() => setPayDebtTarget(null)} title={payDebtTarget ? `${payDebtTarget.direction === "owe" ? "Pay" : "Collect from"} ${payDebtTarget.person}` : ""}>
-            {payDebtTarget && <RecordPaymentForm state={appState} defaultAmount={debtRemaining(payDebtTarget)} forceCurrency={payDebtTarget.currency || appState.meta.currency} label="Amount" onSave={handlePayDebt} />}
+            {payDebtTarget && <RecordPaymentForm state={appState} defaultAmount={debtRemaining(payDebtTarget)} forceCurrency={payDebtTarget.currency || appState.meta.currency} label="Amount" onSave={handlePayDebt}
+              offsetOption={payDebtTarget.direction === "owe" ? "Offset — no money changed hands" : `Taken off what I give ${payDebtTarget.person} — no money came in`} />}
           </Sheet>
 
           <Sheet open={!!contributeTarget} onClose={() => setContributeTarget(null)} title={contributeTarget ? `Contribute to ${contributeTarget.name}` : ""}>
