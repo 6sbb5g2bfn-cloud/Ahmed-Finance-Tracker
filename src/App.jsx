@@ -16,7 +16,7 @@ import AccountsScreen, { AccountForm } from "./screens/Accounts";
 import AssetsScreen, { AssetForm, SellAssetForm } from "./screens/Assets";
 import BudgetsScreen, { BudgetForm } from "./screens/Budgets";
 import RecurringScreen, { RecurringForm } from "./screens/Recurring";
-import InstallmentsDebtsScreen, { InstallmentForm, DebtForm, RecordPaymentForm } from "./screens/InstallmentsDebts";
+import InstallmentsDebtsScreen, { InstallmentForm, DebtForm, RecordPaymentForm, RecurringPayForm } from "./screens/InstallmentsDebts";
 import SavingsGoalsScreen, { SavingsGoalForm } from "./screens/SavingsGoals";
 import ReportsScreen from "./screens/Reports";
 import SettingsScreen from "./screens/Settings";
@@ -301,14 +301,19 @@ function FinanceApp({ userId, userEmail }) {
       toast("Recurring payment deleted");
     } catch (e) { errorToast(e); }
   };
-  const handleMarkRecurringPaid = async (amount, date, accountId) => {
+  const handleMarkRecurringPaid = async (amount, date, accountId, opts = {}) => {
     const { item, occurrenceDate } = payRecurringTarget;
+    const takenOff = opts.takenOff || 0;
     try {
-      const { recurring, transaction } = await db.markRecurringPaid(userId, item, occurrenceDate, amount, date, accountId);
+      const { recurring, transaction } = await db.markRecurringPaid(userId, item, occurrenceDate, amount, date, accountId, takenOff);
       replaceIn("recurringPayments", recurring);
       replaceIn("transactions", transaction);
+      for (const d of opts.debts || []) {
+        const saved = await db.offsetDebt(userId, d, debtRemaining(d), date);
+        replaceIn("debts", saved);
+      }
       setPayRecurringTarget(null);
-      toast("Marked as paid");
+      toast(takenOff ? "Paid — and the debts taken off are settled" : "Marked as paid");
     } catch (e) { errorToast(e); }
   };
 
@@ -686,8 +691,9 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
 
           <Sheet open={!!payRecurringTarget} onClose={() => setPayRecurringTarget(null)} title={payRecurringTarget ? `Mark "${payRecurringTarget.item.name}" as paid` : ""}>
-            {payRecurringTarget && <RecordPaymentForm state={appState} defaultAmount={Math.max(0, Math.round((payRecurringTarget.item.amount - postedAmountForDate(payRecurringTarget.item.postedDates, payRecurringTarget.occurrenceDate).sum) * 100) / 100)} defaultAccountId={payRecurringTarget.item.accountId}
-              defaultDate={payRecurringTarget.occurrenceDate} label="Amount paid" onSave={handleMarkRecurringPaid} />}
+            {payRecurringTarget && <RecurringPayForm state={appState} fxRates={fxRates} item={payRecurringTarget.item} occurrenceDate={payRecurringTarget.occurrenceDate}
+              due={Math.max(0, Math.round((payRecurringTarget.item.amount - postedAmountForDate(payRecurringTarget.item.postedDates, payRecurringTarget.occurrenceDate).sum) * 100) / 100)}
+              onSave={handleMarkRecurringPaid} />}
           </Sheet>
 
           <Sheet open={!!payInstTarget} onClose={() => setPayInstTarget(null)} title={payInstTarget ? `Record payment — ${payInstTarget.name}` : ""}>
