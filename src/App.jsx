@@ -308,12 +308,12 @@ function FinanceApp({ userId, userEmail }) {
       const { recurring, transaction } = await db.markRecurringPaid(userId, item, occurrenceDate, amount, date, accountId, takenOff);
       replaceIn("recurringPayments", recurring);
       replaceIn("transactions", transaction);
-      for (const d of opts.debts || []) {
-        const saved = await db.offsetDebt(userId, d, debtRemaining(d), date);
+      for (const { debt: d, amount: off } of opts.debts || []) {
+        const saved = await db.offsetDebt(userId, d, off, date);
         replaceIn("debts", saved);
       }
       setPayRecurringTarget(null);
-      toast(takenOff ? "Paid — and the debts taken off are settled" : "Marked as paid");
+      toast(takenOff ? "Paid — and what you took off came off her debts" : "Marked as paid");
     } catch (e) { errorToast(e); }
   };
 
