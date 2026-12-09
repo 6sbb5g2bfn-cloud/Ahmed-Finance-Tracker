@@ -142,18 +142,21 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
   const owed = state.debts.filter((d) => d.direction === "owed" && _debtRemaining(d) > 0);
   const key = `ml-deduct-${item.id}`;
   const remembered = (() => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } })();
-  const [picked, setPicked] = useState(() => owed.filter((d) => remembered.includes(d.person)).map((d) => d.id));
-  // owed amount in this item's currency
-  const inAcc = (d) => {
+  // debt id -> amount to take off now (in the debt's own currency; full by default, can be part)
+  const [picked, setPicked] = useState(() => Object.fromEntries(owed.filter((d) => remembered.includes(d.person)).map((d) => [d.id, String(_debtRemaining(d))])));
+  const takeOf = (d) => Math.min(_debtRemaining(d), Math.max(0, parseFloat(picked[d.id]) || 0));
+  // an amount owed, in this item's currency
+  const inAcc = (d, amt = _debtRemaining(d)) => {
     const cur = d.currency || main;
-    const r = _debtRemaining(d);
+    const r = amt;
     if (cur === accCur) return r;
     const toMain = cur === main ? r : r * (fxRates[cur] || 1);
     return accCur === main ? toMain : toMain / (fxRates[accCur] || 1);
   };
-  const takenOff = useMemo(() => Math.round(owed.filter((d) => picked.includes(d.id)).reduce((s, d) => s + inAcc(d), 0) * 100) / 100, [picked]); // eslint-disable-line
+  const chosen = owed.filter((d) => picked[d.id] != null);
+  const takenOff = useMemo(() => Math.round(chosen.reduce((s, d) => s + inAcc(d, takeOf(d)), 0) * 100) / 100, [picked]); // eslint-disable-line
   const net = Math.max(0, Math.round((due - takenOff) * 100) / 100);
-  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggle = (d) => setPicked((p) => { const n = { ...p }; if (n[d.id] != null) delete n[d.id]; else n[d.id] = String(_debtRemaining(d)); return n; });
   return (
     <div>
       {owed.length > 0 && (
@@ -161,27 +164,37 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
           <FieldLabel>Take off what they owe you</FieldLabel>
           <div className="mt-1 space-y-2">
             {owed.map((d) => {
-              const on = picked.includes(d.id);
+              const on = picked[d.id] != null;
               return (
-                <button key={d.id} onClick={() => toggle(d.id)} className="w-full flex items-center gap-3 text-left p-3 rounded-2xl"
+                <div key={d.id}>
+                <button onClick={() => toggle(d)} className="w-full flex items-center gap-3 text-left p-3 rounded-2xl"
                   style={{ background: on ? "rgba(91,75,219,0.10)" : "transparent", border: `1px solid ${on ? "#5B4BDB" : "rgba(128,128,128,0.25)"}` }}>
                   <span className="rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: on ? "#5B4BDB" : "transparent", border: on ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{on ? "✓" : ""}</span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-[14px] font-medium truncate">{d.person}{d.notes ? ` · ${d.notes}` : ""}</span>
-                    <span className="block text-[11px]" style={{ color: "#8A9289" }}>{fmtNum(_debtRemaining(d))} {d.currency || main}{(d.currency || main) !== accCur ? ` ≈ ${fmtNum(inAcc(d))} ${accCur}` : ""}</span>
+                    <span className="block text-[11px]" style={{ color: "#8A9289" }}>owes {fmtNum(_debtRemaining(d))} {d.currency || main}{(d.currency || main) !== accCur ? ` ≈ ${fmtNum(inAcc(d))} ${accCur}` : ""}</span>
                   </span>
                 </button>
+                {on && (
+                  <div className="mt-1.5 ml-9 flex items-center gap-2">
+                    <span className="text-[12px] shrink-0" style={{ color: "#8A9289" }}>Take off</span>
+                    <input type="number" inputMode="decimal" value={picked[d.id]} onChange={(e) => setPicked((p) => ({ ...p, [d.id]: e.target.value }))}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl text-[14px] outline-none" style={{ border: "1px solid rgba(128,128,128,0.3)", background: "transparent", color: "inherit" }} />
+                    <span className="text-[12px] shrink-0" style={{ color: "#8A9289" }}>{d.currency || main}</span>
+                  </div>
+                )}
+                </div>
               );
             })}
           </div>
-          {takenOff > 0 && <div className="mt-2 text-[12px]" style={{ color: "#8A9289" }}>{fmtNum(due)} − {fmtNum(takenOff)} taken off = {fmtNum(net)} to pay. Those debts close automatically.</div>}
+          {takenOff > 0 && <div className="mt-2 text-[12px]" style={{ color: "#8A9289" }}>{fmtNum(due)} − {fmtNum(takenOff)} taken off = {fmtNum(net)} to pay. What you take off comes off those debts; anything left stays owed.</div>}
         </div>
       )}
       <RecordPaymentForm key={net} state={state} defaultAmount={net} defaultAccountId={item.accountId} defaultDate={occurrenceDate} label="Amount paid"
         onSave={(amount, date, accountId) => {
-          const persons = owed.filter((d) => picked.includes(d.id)).map((d) => d.person);
+          const persons = chosen.map((d) => d.person);
           try { localStorage.setItem(key, JSON.stringify([...new Set(persons)])); } catch { /* ignore */ }
-          onSave(amount, date, accountId, { takenOff, debts: owed.filter((d) => picked.includes(d.id)) });
+          onSave(amount, date, accountId, { takenOff, debts: chosen.filter((d) => takeOf(d) > 0).map((d) => ({ debt: d, amount: takeOf(d) })) });
         }} />
     </div>
   );
