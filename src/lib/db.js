@@ -279,6 +279,13 @@ export async function deleteDebt(userId, id) {
   const res = await supabase.from("debts").delete().eq("id", id).eq("user_id", userId);
   must(res, "Deleting debt");
 }
+// Settle (part of) a debt with no money moving — e.g. taken off an allowance.
+export async function offsetDebt(userId, debt, amount, date) {
+  const nextPayments = [...debt.payments, { id: uid(), date, amount, accountId: null, offset: true }];
+  const res = await supabase.from("debts").update({ payments: nextPayments }).eq("id", debt.id).eq("user_id", userId).select().single();
+  return mapDebt(must(res, "Recording debt settlement"));
+}
+
 export async function payDebt(userId, debt, amount, date, accountId, fallbackCategoryId) {
   const isOwe = debt.direction === "owe";
   const nextPayments = [...debt.payments, { id: uid(), date, amount, accountId }];

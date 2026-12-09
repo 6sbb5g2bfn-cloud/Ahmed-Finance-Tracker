@@ -94,7 +94,7 @@ export function DebtForm({ state, initial, onSave, onCancel, onDelete }) {
   );
 }
 
-export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defaultDate, label, accountLabel, forceCurrency, onSave, onCancel }) {
+export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defaultDate, label, accountLabel, forceCurrency, onSave, onCancel, offsetOption }) {
   const [amount, setAmount] = useState(defaultAmount ? String(defaultAmount) : "");
   const [date, setDate] = useState(defaultDate || todayISO());
   const activeAccounts = state.accounts.filter((a) => a.status === "active");
@@ -105,20 +105,31 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
   );
   const selectedAccount = state.accounts.find((a) => a.id === accountId);
   const currency = forceCurrency || selectedAccount?.currency || state.meta.currency;
-  const canSave = parseFloat(amount) > 0 && accountId;
+  const [offset, setOffset] = useState(false);   // settled without money moving (e.g. taken off an allowance)
+  const canSave = parseFloat(amount) > 0 && (accountId || offset);
   return (
     <div>
       <FieldLabel>{label || "Amount"} ({currency})</FieldLabel>
       <TextInput type="number" inputMode="decimal" step="0.01" value={amount} onChange={setAmount} autoFocus />
       <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>Paying a different amount, including partial? Just edit the number above.</div>
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
-      <div className="mt-5"><FieldLabel>{accountLabel || "Account"}</FieldLabel>
+      {offsetOption && (
+        <button onClick={() => setOffset(!offset)} className="mt-5 w-full flex items-start gap-3 text-left p-3 rounded-2xl"
+          style={{ background: offset ? "rgba(91,75,219,0.10)" : "transparent", border: `1px solid ${offset ? "#5B4BDB" : "rgba(128,128,128,0.25)"}` }}>
+          <span className="mt-0.5 rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: offset ? "#5B4BDB" : "transparent", border: offset ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{offset ? "✓" : ""}</span>
+          <span>
+            <span className="block text-[14px] font-medium">{offsetOption}</span>
+            <span className="block text-[11px] mt-0.5" style={{ color: "#8A9289" }}>Closes the debt without recording any money in or out.</span>
+          </span>
+        </button>
+      )}
+      {!offset && <div className="mt-5"><FieldLabel>{accountLabel || "Account"}</FieldLabel>
         <SelectPills options={accountOptions} value={accountId} onChange={setAccountId} getLabel={(a) => a.name} />
         {forceCurrency && matchingAccounts.length === 0 && (
           <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>No {forceCurrency} account yet — picking one below will record this in that account's own currency instead.</div>
         )}
-      </div>
-      <div className="mt-6"><PrimaryButton full disabled={!canSave} onClick={() => onSave(parseFloat(amount), date, accountId)}>Confirm</PrimaryButton></div>
+      </div>}
+      <div className="mt-6"><PrimaryButton full disabled={!canSave} onClick={() => onSave(parseFloat(amount), date, offset ? null : accountId, { offset })}>Confirm</PrimaryButton></div>
     </div>
   );
 }
