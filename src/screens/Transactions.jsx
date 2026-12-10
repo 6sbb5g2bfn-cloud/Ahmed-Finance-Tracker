@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
-import { topLevel, childrenOf, rootOf, categoryPath } from "../lib/categories";
+import { topLevel, childrenOf, rootOf, categoryPath, categoryHue } from "../lib/categories";
 import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
 import * as db from "../lib/db";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
-import { fmtDate, fmtNum, todayISO, uid } from "../lib/utils";
+import { fmtDate, fmtNum, todayISO, uid, addMonthsISO, addDaysISO, thisMonthKey } from "../lib/utils";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
   GhostButton, PrimaryButton, TextInput, ConfirmDialog,
@@ -370,7 +370,10 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [fType, setFType] = useState("all");
   const [fAccount, setFAccount] = useState("all");
-  const [fCategory, setFCategory] = useState("all");
+  const [fCats, setFCats] = useState([]); // picked categories/groups (a group includes everything under it)
+  const [fRange, setFRange] = useState("all");
+  const [fFrom, setFFrom] = useState("");
+  const [fTo, setFTo] = useState("");
 
   const catName = (id) => state.categories.find((c) => c.id === id)?.name || "";
   const accName = (id) => state.accounts.find((a) => a.id === id)?.name || "";
@@ -387,7 +390,13 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
     }
     if (fType !== "all") rows = rows.filter((r) => r.type === fType);
     if (fAccount !== "all") rows = rows.filter((r) => r.accountId === fAccount || r.toAccountId === fAccount);
-    if (fCategory !== "all") rows = rows.filter((r) => r.categoryId === fCategory);
+    if (fCats.length) {
+      const pick = new Set(fCats);
+      rows = rows.filter((r) => { if (r.type === "transfer") return false; const c = state.categories.find((x) => x.id === r.categoryId); return pick.has(r.categoryId) || (c?.parentId && pick.has(c.parentId)); });
+    }
+    const [from, to] = rangeDates(fRange, fFrom, fTo);
+    if (from) rows = rows.filter((r) => r.date >= from);
+    if (to) rows = rows.filter((r) => r.date <= to);
     if (q.trim()) {
       const s = q.trim().toLowerCase();
       rows = rows.filter((r) => (r.notes || "").toLowerCase().includes(s) || catName(r.categoryId).toLowerCase().includes(s) || accName(r.accountId).toLowerCase().includes(s));
@@ -399,7 +408,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
       default: rows.sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || "").localeCompare(a.createdAt || ""));
     }
     return rows;
-  }, [state, q, sort, fType, fAccount, fCategory]);
+  }, [state, q, sort, fType, fAccount, fCats, fRange, fFrom, fTo]);
 
   const groups = useMemo(() => {
     const map = {};
@@ -407,7 +416,27 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
     return Object.entries(map).sort((a, b) => sort === "oldest" ? a[0].localeCompare(b[0]) : b[0].localeCompare(a[0]));
   }, [filtered, sort]);
 
-  const activeFilters = (fType !== "all" ? 1 : 0) + (fAccount !== "all" ? 1 : 0) + (fCategory !== "all" ? 1 : 0);
+  const activeFilters = (fType !== "all" ? 1 : 0) + (fAccount !== "all" ? 1 : 0) + (fCats.length ? 1 : 0) + (fRange !== "all" ? 1 : 0);
+
+  // Totals for what's on screen, split by month — e.g. Home last month vs this month.
+  const summary = useMemo(() => {
+    if (!activeFilters && !q.trim()) return null;
+    let spent = 0, earned = 0; const byMonth = {};
+    for (const r of filtered) {
+      if (r.type === "transfer") continue;
+      const m = r.date.slice(0, 7);
+      byMonth[m] = byMonth[m] || { spent: 0, earned: 0 };
+      if (r.type === "expense") { spent += r.amount; byMonth[m].spent += r.amount; } else { earned += r.amount; byMonth[m].earned += r.amount; }
+    }
+    return { spent, earned, count: filtered.length, months: Object.entries(byMonth).sort((a, b) => b[0].localeCompare(a[0])) };
+  }, [filtered, activeFilters, q]);
+  const [from, to] = rangeDates(fRange, fFrom, fTo);
+  const chips = [
+    fRange !== "all" && { k: "range", l: RANGES.find((x) => x.id === fRange)?.label === "Custom" ? `${from ? fmtDate(from) : "…"} – ${to ? fmtDate(to) : "…"}` : RANGES.find((x) => x.id === fRange)?.label, clear: () => setFRange("all") },
+    ...fCats.map((id) => ({ k: id, l: state.categories.find((c) => c.id === id)?.name || "?", clear: () => setFCats(fCats.filter((x) => x !== id)) })),
+    fType !== "all" && { k: "type", l: fType, clear: () => setFType("all") },
+    fAccount !== "all" && { k: "acc", l: accName(fAccount), clear: () => setFAccount("all") },
+  ].filter(Boolean);
 
   return (
     <Screen>
@@ -434,6 +463,29 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
             </button>
           ))}
         </div>
+        {chips.length > 0 && <div className="flex gap-1.5 mt-2.5 flex-wrap">
+          {chips.map((c) => <button key={c.k} onClick={c.clear} className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px]" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }}>{c.l}<X size={12} /></button>)}
+        </div>}
+        {summary && (
+          <Card className="p-3.5 mt-3">
+            <div className="flex justify-between items-end">
+              <div><div className="text-[12px]" style={{ color: t.textSoft }}>Spent</div><div className="text-[22px] font-bold" style={{ color: t.red }}>{fmtNum(summary.spent)}</div></div>
+              <div className="text-end">{summary.earned > 0 && <div className="text-[13px]" style={{ color: t.green }}>+{fmtNum(summary.earned)}</div>}<div className="text-[12px]" style={{ color: t.textSoft }}>{summary.count} transactions</div></div>
+            </div>
+            {summary.months.length > 1 && <div className="mt-2.5 pt-2.5 flex flex-col gap-1.5" style={{ borderTop: `1px solid ${t.line}` }}>
+              {summary.months.map(([m, v]) => {
+                const max = Math.max(...summary.months.map(([, x]) => x.spent)) || 1;
+                return (
+                  <div key={m} className="flex items-center gap-2 text-[12px]">
+                    <span className="w-16 shrink-0" style={{ color: t.textSoft }}>{new Date(m + "-01T12:00:00").toLocaleDateString("en-GB", { month: "short", year: "2-digit" })}</span>
+                    <div className="flex-1 rounded-full" style={{ height: 7, background: t.bgAlt }}><div className="rounded-full h-full" style={{ width: `${(v.spent / max) * 100}%`, background: t.ink }} /></div>
+                    <span className="w-20 text-end font-semibold">{fmtNum(v.spent)}</span>
+                  </div>
+                );
+              })}
+            </div>}
+          </Card>
+        )}
       </div>
 
       {groups.length === 0 ? (
@@ -472,7 +524,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
 
       <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filter transactions"
         footer={<div className="flex gap-2">
-          <GhostButton full onClick={() => { setFType("all"); setFAccount("all"); setFCategory("all"); }}>Reset</GhostButton>
+          <GhostButton full onClick={() => { setFType("all"); setFAccount("all"); setFCats([]); setFRange("all"); setFFrom(""); setFTo(""); }}>Reset</GhostButton>
           <PrimaryButton full onClick={() => setFilterOpen(false)}>Apply</PrimaryButton>
         </div>}>
         <FieldLabel>Type</FieldLabel>
@@ -480,10 +532,60 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
         <div className="mt-5"><FieldLabel>Account</FieldLabel>
           <SelectPills value={fAccount} onChange={setFAccount} options={[{ id: "all", label: "All" }, ...state.accounts]} getLabel={(a) => a.name || a.label} />
         </div>
-        <div className="mt-5"><FieldLabel>Category</FieldLabel>
-          <SelectPills value={fCategory} onChange={setFCategory} options={[{ id: "all", label: "All" }, ...state.categories]} getLabel={(a) => a.name || a.label} />
+        <div className="mt-5"><FieldLabel>Date</FieldLabel>
+          <SelectPills value={fRange} onChange={setFRange} options={RANGES} getLabel={(a) => a.label} />
+          {fRange === "custom" && <div className="grid grid-cols-2 gap-2 mt-2">
+            <div><div className="text-[11px] mb-1" style={{ color: t.textSoft }}>From</div><TextInput type="date" value={fFrom} onChange={setFFrom} /></div>
+            <div><div className="text-[11px] mb-1" style={{ color: t.textSoft }}>To</div><TextInput type="date" value={fTo} onChange={setFTo} /></div>
+          </div>}
+        </div>
+        <div className="mt-5"><FieldLabel>Categories</FieldLabel>
+          <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Pick a whole group or single categories — you can pick more than one.</div>
+          {["expense", "income"].map((ty) => (
+            <div key={ty}>
+              <div className="text-[11px] font-semibold uppercase mt-2 mb-1.5" style={{ color: t.textFaint }}>{ty === "expense" ? "Expenses" : "Income"}</div>
+              {state.categories.filter((g) => !g.parentId && (g.type === ty || (ty === "expense" && g.type === "both"))).map((g) => {
+                const kids = childrenOf(state.categories, g.id);
+                const hue = categoryHue(state.categories, g.id);
+                const gOn = fCats.includes(g.id);
+                const tog = (id) => setFCats(fCats.includes(id) ? fCats.filter((x) => x !== id) : [...fCats, id]);
+                return (
+                  <div key={g.id} className="rounded-2xl p-2.5 mb-2" style={{ border: `1px solid ${gOn ? hue : t.line}` }}>
+                    <button onClick={() => setFCats(gOn ? fCats.filter((x) => x !== g.id) : [...fCats.filter((x) => !kids.some((k) => k.id === x)), g.id])} className="flex items-center justify-between w-full text-[13px] font-semibold">
+                      <span style={{ color: hue }}>{g.name}</span>
+                      <span className="text-[11px] px-2 py-1 rounded-full" style={{ background: gOn ? hue : t.bgAlt, color: gOn ? "#fff" : t.textSoft }}>{gOn ? "✓ Whole group" : "Whole group"}</span>
+                    </button>
+                    {kids.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">
+                      {kids.map((k) => {
+                        const on = gOn || fCats.includes(k.id);
+                        return <button key={k.id} disabled={gOn} onClick={() => tog(k.id)} className="px-2.5 py-1.5 rounded-full text-[12px]"
+                          style={{ background: on ? hue : "transparent", color: on ? "#fff" : t.text, border: `1px solid ${on ? hue : t.line}`, opacity: gOn ? 0.6 : 1 }}>{k.name}</button>;
+                      })}
+                    </div>}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </Sheet>
     </Screen>
   );
+}
+
+const RANGES = [
+  { id: "all", label: "All time" }, { id: "this", label: "This month" }, { id: "last", label: "Last month" },
+  { id: "last2", label: "Last + this month" }, { id: "3m", label: "Last 3 months" }, { id: "year", label: "This year" }, { id: "custom", label: "Custom" },
+];
+function rangeDates(range, from, to) {
+  const m0 = `${thisMonthKey()}-01`;
+  switch (range) {
+    case "this": return [m0, null];
+    case "last": return [addMonthsISO(m0, -1), addDaysISO(m0, -1)];
+    case "last2": return [addMonthsISO(m0, -1), null];
+    case "3m": return [addMonthsISO(m0, -2), null];
+    case "year": return [`${todayISO().slice(0, 4)}-01-01`, null];
+    case "custom": return [from || null, to || null];
+    default: return [null, null];
+  }
 }
