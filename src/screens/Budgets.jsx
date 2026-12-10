@@ -4,19 +4,45 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { uid, thisMonthKey, fmtNum } from "../lib/utils";
 import { categorySpend } from "../lib/calculations";
-import { spendIncludingChildren } from "../lib/categories";
+import { spendIncludingChildren, categoryHue } from "../lib/categories";
 import { Screen, Card, ProgressBar, EmptyState, IconBadge, CategoryIcon, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 export function BudgetForm({ state, initial, onSave, onCancel, onDelete, usedCategoryIds }) {
   const expenseCats = state.categories.filter((c) => c.type === "expense" && (!usedCategoryIds.includes(c.id) || c.id === initial?.categoryId));
-  const [categoryId, setCategoryId] = useState(initial?.categoryId || expenseCats[0]?.id || null);
+  const [categoryId, setCategoryId] = useState(initial?.categoryId || null);
   const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
   const canSave = categoryId && parseFloat(amount) > 0;
   const t = useTheme();
   return (
     <div>
       <FieldLabel>Category</FieldLabel>
-      <SelectPills options={expenseCats} value={categoryId} onChange={setCategoryId} getLabel={(c) => c.name} />
+      <div className="text-[11px] -mt-1 mb-2" style={{ color: t.textSoft }}>Pick a whole group, or one item inside it.</div>
+      <div className="flex flex-col gap-2.5">
+        {expenseCats.filter((g) => !g.parentId && !g.excludeFromSpending).map((g) => {
+          const kids = expenseCats.filter((c) => c.parentId === g.id);
+          const hue = categoryHue(state.categories, g.id);
+          const groupOn = categoryId === g.id;
+          return (
+            <div key={g.id} className="rounded-2xl p-2.5" style={{ background: t.card, border: `1px solid ${groupOn ? hue : t.line}` }}>
+              <button onClick={() => setCategoryId(g.id)} className="w-full flex items-center justify-between text-left">
+                <span className="flex items-center gap-2 text-[14px] font-semibold"><span className="rounded-full" style={{ width: 9, height: 9, background: hue }} />{g.name}</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: groupOn ? hue : t.bgAlt, color: groupOn ? "#fff" : t.textSoft }}>{groupOn ? "Whole group ✓" : "Whole group"}</span>
+              </button>
+              {kids.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {kids.map((k) => {
+                    const on = categoryId === k.id;
+                    return (
+                      <button key={k.id} onClick={() => setCategoryId(k.id)} className="px-2.5 py-1.5 rounded-full text-[12.5px]"
+                        style={{ background: on ? hue : t.bgAlt, color: on ? "#fff" : t.text }}>{k.name}</button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
       <div className="mt-5">
         <FieldLabel>Monthly limit ({state.meta.currency})</FieldLabel>
         <TextInput type="number" inputMode="decimal" step="0.01" value={amount} onChange={setAmount} placeholder="0.00" autoFocus />
