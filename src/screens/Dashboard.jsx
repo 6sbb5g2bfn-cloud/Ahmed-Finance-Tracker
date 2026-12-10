@@ -407,7 +407,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
 
 /* Month card settings: your own monthly limit, and which categories are
    commitments (not counted). Starts with your recurring payments and installments. */
-function MonthCardSheet({ open, onClose, state, currency, spent, skipped, onSave }) {
+export function MonthCardSheet({ open, onClose, state, currency, spent, skipped, onSave, hideTotals }) {
   const t = useTheme();
   const cfg = monthCardConfig(state);
   const [limit, setLimit] = useState("");
@@ -423,7 +423,7 @@ function MonthCardSheet({ open, onClose, state, currency, spent, skipped, onSave
           className="flex-1 px-3 py-2.5 rounded-xl text-[15px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
         <button onClick={() => { onSave({ limit: Number(limit) || 0, exclude: cfg.exclude }); onClose(); }} className="px-4 rounded-xl text-[14px] font-semibold" style={{ background: t.ink, color: "#fff" }}>حفظ</button>
       </div>
-      <div className="text-[12px] mt-2" style={{ color: t.textSoft }}>الشهر ده: صرفت {fmtNum(spent)} · ومش محسوب {fmtNum(skipped)} التزامات</div>
+      {!hideTotals && <div className="text-[12px] mt-2" style={{ color: t.textSoft }}>الشهر ده: صرفت {fmtNum(spent)} · ومش محسوب {fmtNum(skipped)} التزامات</div>}
 
       <div className="text-[13px] font-semibold mt-5">الالتزامات (مش بتتحسب في الكارت)</div>
       <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>دوس على أي فئة تشيلها أو تضيفها. الغامق = مش محسوب.</div>
