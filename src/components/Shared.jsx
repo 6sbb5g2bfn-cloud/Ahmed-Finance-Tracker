@@ -59,6 +59,20 @@ export function houseMonth(shared, ownerId, key) {
   return { accs, opening, moneyIn, spent, out, pot, balance, groups: list, rows, ins, cur: accs[0]?.currency || null };
 }
 
+// The same view for the person who shares: her own shared accounts, from her own data.
+export function ownerHousehold(state, shared) {
+  const mine = shared?.mine || [];
+  if (!mine.length) return null;
+  const ids = new Set(mine.map((s) => s.account_id));
+  const me = "me";
+  const who = [...new Set(mine.map((s) => (s.viewer_email || "").split("@")[0]).filter(Boolean))].join(" و ");
+  return {
+    mine, withMe: [{ id: "self", owner_id: me, owner_name: who || "Shared", account_id: [...ids][0] }],
+    accounts: state.accounts.filter((a) => ids.has(a.id)).map((a) => ({ ...a, ownerId: me })),
+    categories: state.categories, transactions: state.transactions, self: true,
+  };
+}
+
 export function sharedOwners(shared) {
   if (!shared?.withMe?.length) return [];
   const m = {};
@@ -194,7 +208,7 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
           </div>
           <div className="mt-3 h-[10px] rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct}%`, background: t.ink, transition: "width .6s" }} /></div>
           <div className="grid grid-cols-3 gap-2 mt-3 text-[11.5px]">
-            <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>كان معاها أول الشهر</div><b className="tabular-nums text-[13px]">{fr(m.opening)}</b></div>
+            <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>كان في الحساب أول الشهر</div><b className="tabular-nums text-[13px]">{fr(m.opening)}</b></div>
             <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>دخل الشهر ده</div><b className="tabular-nums text-[13px]" style={{ color: t.green }}>+{fr(m.moneyIn)}</b></div>
             <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>عدد المصاريف</div><b className="tabular-nums text-[13px]">{m.rows.length}</b></div>
           </div>
