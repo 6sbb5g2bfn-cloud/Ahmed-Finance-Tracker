@@ -13,8 +13,22 @@ import { rollUp, categoryHue, childrenOf, spendIncludingChildren, categoryPath }
 import { receiptItemStats } from "../lib/receipts";
 import { monthCardConfig } from "../lib/home";
 import { MonthCardSheet } from "./Dashboard";
+import { salaryFlow, defaultFlowMonth, dailySpending } from "../lib/flow";
+import { SalaryFlowChart, SpendCalendar } from "../components/SalaryFlow";
 
-export default function ReportsScreen({ state, fxRates, onSaveMonthCard, currency = "EGP" }) {
+export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP" }) {
+  const [flowKey, setFlowKey] = useState(() => defaultFlowMonth(state, fxRates));
+  const flow = useMemo(() => salaryFlow(state, flowKey, fxRates), [state, flowKey, fxRates]);
+  const [calKey, setCalKey] = useState(thisMonthKey());
+  const calDays = useMemo(() => dailySpending(state, calKey, fxRates), [state, calKey, fxRates]);
+  const shiftKey = (key, n) => addMonthsISO(`${key}-01`, n).slice(0, 7);
+  const MonthNav = ({ value, onChange }) => (
+    <div className="flex items-center gap-1">
+      <button onClick={() => onChange(shiftKey(value, -1))} className="px-2 py-1 rounded-full text-[13px]" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month">‹</button>
+      <span className="text-[12px] font-semibold w-[64px] text-center">{new Date(value + "-01T12:00:00").toLocaleDateString("en-US", { month: "short", year: "2-digit" })}</span>
+      <button disabled={value >= thisMonthKey()} onClick={() => onChange(shiftKey(value, 1))} className="px-2 py-1 rounded-full text-[13px]" style={{ border: `1px solid ${t.line}`, opacity: value >= thisMonthKey() ? 0.35 : 1 }} aria-label="Next month">›</button>
+    </div>
+  );
   const [ffOpen, setFfOpen] = useState(null); // "fixed" | "flex" breakdown shown
   const [mcOpen, setMcOpen] = useState(false);
   const t = useTheme();
@@ -161,6 +175,22 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, currenc
       })()}
       {onSaveMonthCard && <MonthCardSheet open={mcOpen} onClose={() => setMcOpen(false)} state={state} currency={currency}
         spent={0} skipped={0} hideTotals onSave={onSaveMonthCard} />}
+
+      <SectionTitle right={<MonthNav value={flowKey} onChange={setFlowKey} />}>Where the income went</SectionTitle>
+      <div className="px-4">
+        <Card className="p-3">
+          <SalaryFlowChart flow={flow} />
+          <div className="flex items-center justify-between px-1 pt-1 text-[11px]" style={{ color: t.textFaint }}>
+            <span>Tap a group to highlight it</span>
+            {onReviewMonth && flowKey < thisMonthKey() && <button onClick={() => onReviewMonth(flowKey)} className="font-semibold" style={{ color: t.ink }}>Review this month →</button>}
+          </div>
+        </Card>
+      </div>
+
+      <SectionTitle right={<MonthNav value={calKey} onChange={setCalKey} />}>Spending calendar</SectionTitle>
+      <div className="px-4">
+        <Card className="p-4"><SpendCalendar key={calKey} state={state} monthKey={calKey} days={calDays} onOpenTx={onOpenTx} /></Card>
+      </div>
 
       {(state.assets || []).length > 0 && (
         <>

@@ -13,6 +13,8 @@ import Auth from "./screens/Auth";
 import Dashboard from "./screens/Dashboard";
 import TransactionsScreen, { TransactionForm } from "./screens/Transactions";
 import AccountsScreen, { AccountForm, AccountDetail } from "./screens/Accounts";
+import { MonthClose } from "./components/SalaryFlow";
+import { monthReview } from "./lib/flow";
 import AssetsScreen, { AssetForm, SellAssetForm } from "./screens/Assets";
 import BudgetsScreen, { BudgetForm } from "./screens/Budgets";
 import RecurringScreen, { RecurringForm } from "./screens/Recurring";
@@ -77,6 +79,7 @@ function FinanceApp({ userId, userEmail }) {
   const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
+  const [monthCloseKey, setMonthCloseKey] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
   const [assetSheet, setAssetSheet] = useState(null);
   const [budgetSheet, setBudgetSheet] = useState(null);
@@ -757,6 +760,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
+            onReviewMonth={setMonthCloseKey}
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
@@ -772,7 +776,7 @@ function FinanceApp({ userId, userEmail }) {
             onAddInstallment={() => setInstSheet({ mode: "add", data: null })} onEditInstallment={(i) => setInstSheet({ mode: "edit", data: i })} onPayInstallment={(i) => setPayInstTarget(i)}
             onAddDebt={() => setDebtSheet({ mode: "add", data: null })} onEditDebt={(d) => setDebtSheet({ mode: "edit", data: d })} onPayDebt={(d) => setPayDebtTarget(d)} />}
           {activeTab === "goals" && <SavingsGoalsScreen state={appState} onAdd={() => setGoalSheet({ mode: "add", data: null })} onEdit={(g) => setGoalSheet({ mode: "edit", data: g })} onContribute={(g) => setContributeTarget(g)} />}
-          {activeTab === "reports" && <ReportsScreen state={appState} fxRates={fxRates} currency={cur} onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)} />}
+          {activeTab === "reports" && <ReportsScreen state={appState} fxRates={fxRates} currency={cur} onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)} onOpenTx={openEditTx} onReviewMonth={setMonthCloseKey} />}
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
@@ -795,6 +799,11 @@ function FinanceApp({ userId, userEmail }) {
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
           {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
 
+          <Sheet open={!!monthCloseKey} onClose={() => setMonthCloseKey(null)} title="Close the month">
+            {monthCloseKey && <MonthClose key={monthCloseKey} review={monthReview(appState, monthCloseKey, fxRates)} currency={cur}
+              closed={(appState.meta.extras?.closedMonths || []).includes(monthCloseKey)}
+              onClose={(k) => handleSaveExtras({ closedMonths: [...new Set([...(appState.meta.extras?.closedMonths || []), k])] }, true)} />}
+          </Sheet>
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
