@@ -5,7 +5,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, thisMonthKey, monthKeyOf, addMonthsISO, todayISO, monthLabel } from "../lib/utils";
 import {
-  monthIncome, monthExpense, last6Months, categorySpend, allTimeCategorySpend, chartPalette,
+  monthIncome, monthExpense, last6Months, categorySpend, categorySaved, allTimeCategorySpend, chartPalette,
   totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, totalBalance,
 } from "../lib/calculations";
 import { Screen, SectionTitle, Card, Amount, ProgressBar, SelectPills } from "../components/ui";
@@ -125,6 +125,34 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, currenc
                     </div>
                   ))}
                   {onSaveMonthCard && <button onClick={() => setMcOpen(true)} className="mt-2 text-[13px] font-medium" style={{ color: t.ink }}>Change what counts as fixed →</button>}
+                </div>
+              )}
+            </Card>
+          </div>
+        );
+      })()}
+      {(() => {
+        // Third bucket: savings, jamʿiyas and installments on assets — money that
+        // left your accounts this month but wasn't spent.
+        const saved = Object.entries(categorySaved(state, key, fxRates)).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
+        const total = saved.reduce((s2, [, v]) => s2 + v, 0);
+        if (!total) return null;
+        return (
+          <div className="px-4 mt-3">
+            <Card className="p-4">
+              <button onClick={() => setFfOpen(ffOpen === "saved" ? null : "saved")} className="w-full text-start">
+                <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Savings & installments</div><div className="text-[11px]" style={{ color: t.textSoft }}>this month · not counted as spending</div></div>
+                <div className="text-[20px] font-semibold mt-1 flex items-center gap-1" style={{ color: t.green }}>{fmtNum(total)}<ChevronDown size={15} style={{ transform: ffOpen === "saved" ? "rotate(180deg)" : "none", transition: "transform .2s" }} /></div>
+                <div className="text-[11px]" style={{ color: t.textFaint }}>jamʿiyas, apartment installments, investing</div>
+              </button>
+              {ffOpen === "saved" && (
+                <div className="mt-3 pt-2" style={{ borderTop: `1px solid ${t.line}` }}>
+                  {saved.map(([cid, v]) => (
+                    <div key={cid} className="flex items-center justify-between py-1.5 text-[13px]">
+                      <span className="flex items-center gap-2 min-w-0"><span className="rounded-full shrink-0" style={{ width: 8, height: 8, background: categoryHue(state.categories, cid) }} /><span className="truncate">{categoryPath(state.categories, cid)}</span></span>
+                      <span className="font-semibold shrink-0 ms-2">{fmtNum(v)}</span>
+                    </div>
+                  ))}
                 </div>
               )}
             </Card>
