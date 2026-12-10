@@ -7,6 +7,8 @@ import * as db from "../lib/db";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { fmtDate, fmtNum, todayISO, uid, addMonthsISO, addDaysISO, thisMonthKey } from "../lib/utils";
+import { BRANDS, brandOf, usedBrands, lastCategoryFor } from "../lib/brands";
+import BrandLogo from "../components/BrandLogo";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
   GhostButton, PrimaryButton, TextInput, ConfirmDialog, SwipeRow, QuickMenu,
@@ -304,6 +306,31 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         </div>
       )}
 
+      {type === "expense" && (() => {
+        const cur = brandOf({ notes });
+        const used = usedBrands(state);
+        const list = [...used, ...BRANDS.filter((b) => !used.includes(b))];
+        const pick = (b) => {
+          if (cur?.id === b.id) { setNotes(notes.replace(cur.match, "").replace(/^\s*[·-]\s*|\s*[·-]\s*$/g, "").trim()); return; }
+          const rest = cur ? notes.replace(cur.match, "").replace(/^\s*[·-]\s*|\s*[·-]\s*$/g, "").trim() : notes.trim();
+          setNotes(rest ? `${b.name} · ${rest}` : b.name);
+          if (!categoryId) { const c = lastCategoryFor(state, b); if (c) { setCategoryId(c); setOpenParent(rootOf(state.categories, c)); } }
+        };
+        return (
+          <div className="mt-5">
+            <FieldLabel>Where (optional)</FieldLabel>
+            <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: "none" }}>
+              {list.map((b) => (
+                <button key={b.id} onClick={() => pick(b)} className="flex flex-col items-center gap-1 shrink-0" style={{ width: 54 }}>
+                  <span className="rounded-[14px] p-[2px]" style={{ border: `2px solid ${cur?.id === b.id ? t.ink : "transparent"}` }}><BrandLogo brand={b} size={40} radius={12} /></span>
+                  <span className="text-[10.5px] truncate w-full text-center" style={{ color: cur?.id === b.id ? t.text : t.textSoft, fontWeight: cur?.id === b.id ? 700 : 500 }}>{b.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {type !== "transfer" && (() => {
         const tops = topLevel(state.categories, type);
         const selRoot = categoryId ? rootOf(state.categories, categoryId) : null;
@@ -508,9 +535,10 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
                     <Row noBorder={i === rows.length - 1} onClick={() => onEdit(r.tx)}
                       left={
                         <div className="flex items-center gap-3 min-w-0">
+                          {!isTransfer && brandOf(r.tx || r) ? <BrandLogo brand={brandOf(r.tx || r)} size={34} /> : (
                           <IconBadge bg={isTransfer ? t.blueSoft : r.type === "income" ? t.greenSoft : t.bgAlt}>
                             {isTransfer ? <ArrowLeftRight size={15} color={t.blue} /> : <CategoryIcon category={cat} color={r.type === "income" ? t.green : t.text} />}
-                          </IconBadge>
+                          </IconBadge>)}
                           <div className="min-w-0">
                             <div className="text-[14px] font-medium truncate">{isTransfer ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
                             <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}{r.splitTotal ? ` · part of ${fmtNum(r.splitTotal)}` : ""}</div>

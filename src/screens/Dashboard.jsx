@@ -9,6 +9,8 @@ import { categoryHue, categoryPath } from "../lib/categories";
 import { fmtNum, fmtDate, todayISO, daysBetween, addMonthsISO, thisMonthKey } from "../lib/utils";
 import { totalBalance, totalAssetsValue, accountBalance, accountValue, frequentTransactions, upcomingPayments } from "../lib/calculations";
 import { LiquidGlass, Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
+import BrandLogo from "../components/BrandLogo";
+import { brandOf } from "../lib/brands";
 import { streaks } from "../lib/achievements";
 import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
 import { cardStyle, cardSkin } from "../lib/cardStyles";
@@ -276,11 +278,11 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   // ---- sections ----
   const today = todayISO();
   const tabRows = tab === "today"
-    ? state.transactions.filter((x) => x.date === today).slice(0, 6).map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: x.notes || "", amount: x.type === "income" ? x.amount : -x.amount, tap: () => onOpenTx(x) }))
+    ? state.transactions.filter((x) => x.date === today).slice(0, 6).map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: x.notes || "", brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : -x.amount, tap: () => onOpenTx(x) }))
     : tab === "upcoming"
       ? upcomingPayments(state, 30).slice(0, 5).map((u, i) => ({ key: `u${i}`, title: u.name, sub: fmtDate(u.date) + (u.date < today ? " · overdue" : ""), amount: u.amount, upcoming: true, tap: () => onOpenOccurrence(u) }))
       : [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, 5)
-          .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
+          .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
 
   const SECTION = {
     cards: <div data-tour="hero"><CardStack cards={cards} onOpen={onNav} look={look} /></div>,
@@ -305,7 +307,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
               const hue = categoryHue(state.categories, f.categoryId);
               return (
                 <button key={f.id} onClick={() => onRepeat(f)} className="flex flex-col items-center py-2 px-1 rounded-2xl active:opacity-70" style={{ background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
-                  <span className="rounded-xl flex items-center justify-center" style={{ width: 30, height: 30, background: hue + "22" }}><CategoryIcon category={cat} color={hue} size={16} /></span>
+                  {brandOf(f) ? <BrandLogo brand={brandOf(f)} size={30} radius={10} /> : <span className="rounded-xl flex items-center justify-center" style={{ width: 30, height: 30, background: hue + "22" }}><CategoryIcon category={cat} color={hue} size={16} /></span>}
                   <span className="text-[11px] mt-1 truncate w-full text-center">{cat?.name || "—"}</span>
                   <span className="text-[12px] font-bold">{fmtNum(f.amount)}</span>
                 </button>
@@ -345,7 +347,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           {tabRows.length === 0 && <div className="py-5 text-center text-[13px]" style={{ color: t.textFaint }}>{tab === "today" ? "مفيش معاملات النهارده لسه" : tab === "upcoming" ? "مفيش حاجة مستحقة الشهر ده" : "مفيش معاملات لسه"}</div>}
           {tabRows.map((r, i) => (
             <button key={r.key} onClick={r.tap} className="w-full flex items-center justify-between px-2 py-2.5 text-left" style={{ borderBottom: i === tabRows.length - 1 ? "none" : `1px solid ${t.line}` }}>
-              <div className="min-w-0"><div className="text-[13px] font-semibold truncate">{r.title}</div>{r.sub && <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{r.sub}</div>}</div>
+              <div className="flex items-center gap-2.5 min-w-0">{r.brand && <BrandLogo brand={r.brand} size={30} radius={9} />}<div className="min-w-0"><div className="text-[13px] font-semibold truncate">{r.title}</div>{r.sub && <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{r.sub}</div>}</div></div>
               <span className="text-[13px] font-bold shrink-0 ml-3" style={{ color: r.upcoming ? t.text : r.amount < 0 ? t.red : t.green, fontVariantNumeric: "tabular-nums" }}>{r.upcoming ? "" : r.amount < 0 ? "−" : "+"}{fmtNum(Math.abs(r.amount))}</span>
             </button>
           ))}
