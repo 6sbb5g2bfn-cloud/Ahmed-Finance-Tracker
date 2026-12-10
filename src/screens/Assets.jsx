@@ -261,7 +261,7 @@ export function SellAssetForm({ state, asset, onSave, onCancel }) {
   );
 }
 
-export default function AssetsScreen({ state, onAdd, onEdit, onSell }) {
+export default function AssetsScreen({ state, onAdd, onEdit, onSell, onToggleGoldAuto }) {
   const t = useTheme();
   const assets = state.assets || [];
   const value = totalAssetsValue(state);
@@ -292,6 +292,26 @@ export default function AssetsScreen({ state, onAdd, onEdit, onSell }) {
               <span>{gain >= 0 ? "+" : ""}{fmtNum(gain)} {state.meta.currency} {gainPct !== null ? `(${gain >= 0 ? "+" : ""}${Math.round(gainPct)}%)` : ""} vs. {fmtNum(cost)} invested</span>
             </div>
           </div>
+
+          {(() => {
+            const hasGold = assets.some((a) => a.type === "gold" && a.weightGrams > 0);
+            if (!hasGold || !onToggleGoldAuto) return null;
+            const ga = state.meta.extras?.goldAuto || {};
+            const on = !ga.off;
+            return (
+              <div className="px-4 mt-3">
+                <button onClick={() => onToggleGoldAuto(!on)} className="w-full flex items-center justify-between rounded-2xl px-3.5 py-3 text-start" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+                  <span>
+                    <span className="block text-[13.5px] font-medium">Update gold value every morning</span>
+                    <span className="block text-[11.5px]" style={{ color: t.textSoft }}>{ga.p24 ? `Today 24K ${fmtNum(ga.p24)} / g${ga.p21 ? ` · 21K ${fmtNum(ga.p21)}` : ""} · spot price, without shop margin` : "Uses today's spot price per gram for gold with a weight"}</span>
+                  </span>
+                  <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}>
+                    <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} />
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
 
           {breakdown.length > 1 && (
             <div className="px-4 mt-4">

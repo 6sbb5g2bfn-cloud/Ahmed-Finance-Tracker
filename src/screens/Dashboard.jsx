@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
   Settings as SettingsIcon, Eye, EyeOff, Flame, ScanLine, Plus, ArrowLeftRight, ChevronRight, CalendarClock,
-  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, RefreshCw, ChevronUp, ChevronDown, Moon, ShieldCheck,
+  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, RefreshCw, ChevronUp, ChevronDown, Moon, ShieldCheck, Sparkles,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
@@ -125,7 +125,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -224,6 +224,35 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <LiquidGlass pct={pct} width={84} height={130} top={months != null ? months.toFixed(1) : null} bottom={months != null ? "months" : null}
           color={look.accent2 || "#7FB8CC"} color2={look.ring} glass={look.chip} stroke={look.track} ink={look.text} />
       </div>) });
+  }
+  {
+    // Gold: today's price per gram updates the value every morning (App.jsx).
+    const golds = (state.assets || []).filter((a) => a.type === "gold" && a.weightGrams > 0);
+    const ga = state.meta.extras?.goldAuto;
+    if (golds.length && ga?.p24) {
+      const grams = golds.reduce((s2, a) => s2 + a.weightGrams, 0);
+      const val = golds.reduce((s2, a) => s2 + (a.currentValue || 0), 0);
+      const cost = golds.reduce((s2, a) => s2 + (a.costBasis || 0), 0);
+      const hist = Object.entries(state.meta.extras?.goldHistory || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, v]) => v.p24).filter((v) => v > 0);
+      const prev = hist.length > 1 ? hist[hist.length - 2] : null;
+      const chPct = prev ? (ga.p24 - prev) / prev : null;
+      const ch = chPct != null ? val - val / (1 + chPct) : null;
+      const W = 260, H = 34, mn = Math.min(...hist), mx = Math.max(...hist);
+      const spark = hist.length > 1 ? hist.map((v, i) => `${(i * W) / (hist.length - 1)},${H - 3 - ((v - mn) / Math.max(1, mx - mn)) * (H - 6)}`).join(" ") : null;
+      cards.push({ id: "gold", nav: "assets", label: "Gold", bg: "#8A6414", body: (
+        <div>
+          <div className="flex justify-between items-center text-[12px]" style={{ color: look.sub }}>
+            <span>الدهب · {fmtNum(grams)} جرام</span>
+            {chPct != null && <span className="px-2 py-0.5 rounded-full font-bold" style={{ background: look.chip, color: chPct >= 0 ? look.ring : look.neg }}>{chPct >= 0 ? "▲" : "▼"} {Math.abs(chPct * 100).toFixed(1)}%</span>}
+          </div>
+          <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 30, lineHeight: 1.1 }}><Odometer value={val} /> <span className="text-[13px] opacity-80">{currency}</span></div>
+          <div className="text-[12px] mt-1" style={{ color: look.sub }}>{ch != null ? `${ch >= 0 ? "+" : "−"}${fmtNum(Math.abs(ch))} من امبارح · ` : ""}{cost > 0 ? `${val - cost >= 0 ? "+" : "−"}${fmtNum(Math.abs(val - cost))} من الشرا` : ""}</div>
+          {spark && <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="mt-2" preserveAspectRatio="none"><polyline points={spark} fill="none" stroke={look.ring} strokeWidth="2" strokeLinejoin="round" /></svg>}
+          <div className="flex justify-between text-[11.5px] mt-1.5" style={{ color: look.sub }}>
+            <span>24 · {fmtNum(ga.p24)}/ج</span>{ga.p21 ? <span>21 · {fmtNum(ga.p21)}/ج</span> : null}<span>{new Date(ga.at || Date.now()).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}</span>
+          </div>
+        </div>) });
+    }
   }
   {
     const zc = zakatConfig(state);
@@ -345,6 +374,8 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           <div className="text-[21px] font-bold mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>{greeting()}{state.meta.extras?.displayName ? ` يا ${state.meta.extras.displayName}` : ""}</div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          {onAsk && <button onClick={onAsk} aria-label="Ask" className="flex items-center gap-1 px-2.5 rounded-full text-[12px] font-bold"
+            style={{ height: 36, background: `linear-gradient(135deg, ${t.ink}, ${t.ink}bb)`, color: "#fff" }}><Sparkles size={14} />اسأل</button>}
           <button onClick={() => onNav("achievements")} className="flex items-center gap-1 px-2.5 rounded-full text-[12px] font-bold" style={{ height: 36, background: st.current ? "rgba(242,166,0,0.15)" : t.card, color: st.current ? t.gold : t.textSoft }}>
             <Flame size={14} />{st.current}
           </button>
