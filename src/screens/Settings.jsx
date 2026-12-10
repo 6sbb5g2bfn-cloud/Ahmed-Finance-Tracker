@@ -258,7 +258,7 @@ export default function SettingsScreen({
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
   hasApiToken, onCreateApiToken, onReplayTour,
-  appearance, onSetAppearance,
+  appearance, onSetAppearance, shareSection,
 }) {
   const t = useTheme();
   const [catOpen, setCatOpen] = useState(false);
@@ -343,6 +343,8 @@ export default function SettingsScreen({
       <Sheet open={autoOpen} onClose={() => setAutoOpen(false)} title="Log bank SMS automatically">
         {autoOpen && <AutoLogSetup hasApiToken={hasApiToken} onCreateApiToken={onCreateApiToken} />}
       </Sheet>
+
+      {shareSection && <><SectionTitle>Share an account</SectionTitle><div className="px-4"><Card className="p-4">{shareSection}</Card></div></>}
 
       <SectionTitle>Manage</SectionTitle>
       <div className="px-4"><Card>

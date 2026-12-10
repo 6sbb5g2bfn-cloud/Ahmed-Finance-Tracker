@@ -20,6 +20,7 @@ import FxWatch from "./screens/FxWatch";
 import WhatIf from "./screens/WhatIf";
 import { PaydayPlan, FreedomScreen } from "./components/Plan";
 import MonthlyReport from "./components/MonthlyReport";
+import { HouseholdScreen, ShareSettings } from "./components/Shared";
 import { widgetSnapshot } from "./lib/widget";
 import { sounds, setSoundsEnabled } from "./lib/sound";
 import { MonthClose } from "./components/SalaryFlow";
@@ -91,6 +92,20 @@ function FinanceApp({ userId, userEmail }) {
   const [askOpen, setAskOpen] = useState(false);
   const [paydayOpen, setPaydayOpen] = useState(false);
   const [reportKey, setReportKey] = useState(null);
+  const [shared, setShared] = useState(undefined); // accounts others share with you (and yours you share)
+  const loadShared = useCallback(async () => { try { setShared(await db.fetchShared(userId)); } catch { /* keep the last one */ } }, [userId]);
+  useEffect(() => {
+    if (!appState) return;
+    loadShared();
+    const onVis = () => { if (document.visibilityState === "visible") loadShared(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [!!appState]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // keep the home money fresh while you're looking at it
+    if (!shared?.withMe?.length || !["dashboard", "household"].includes(activeTab)) return;
+    const id = setInterval(loadShared, 60000);
+    return () => clearInterval(id);
+  }, [activeTab, shared?.withMe?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [monthCloseKey, setMonthCloseKey] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
   const [assetSheet, setAssetSheet] = useState(null);
@@ -271,9 +286,17 @@ function FinanceApp({ userId, userEmail }) {
         } catch (e) { errorToast(e); }
       }
       setTxSheet(null);
-      if (!isEdit) sounds.added();
+      if (!isEdit) { sounds.added(); notifyShared(saved); }
       toast(isEdit ? "Transaction updated" : "Transaction added");
     } catch (e) { errorToast(e); }
+  };
+  // Tell whoever you share this account with (push on their phone). Never blocks anything.
+  const notifyShared = async (tx) => {
+    if (!tx || !shared?.mine?.some((s) => s.account_id === tx.accountId || s.account_id === tx.toAccountId)) return;
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      if (token) fetch("/api/share-notify", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ txId: tx.id }) }).catch(() => {});
+    } catch { /* offline */ }
   };
   const handleDeleteTransaction = async (id) => {
     try {
@@ -291,6 +314,7 @@ function FinanceApp({ userId, userEmail }) {
         toAccountId: null, date: todayISO(), notes: sample.notes || "",
       });
       replaceIn("transactions", saved);
+      notifyShared(saved);
       toast("Added");
     } catch (e) { errorToast(e); }
   };
@@ -299,7 +323,7 @@ function FinanceApp({ userId, userEmail }) {
   const handleAddMany = async (list) => {
     let n = 0;
     for (const tx of list) {
-      try { replaceIn("transactions", await db.createTransaction(userId, tx)); n++; } catch (e) { errorToast(e); break; }
+      try { const saved = await db.createTransaction(userId, tx); replaceIn("transactions", saved); notifyShared(saved); n++; } catch (e) { errorToast(e); break; }
     }
     if (n) { sounds.added(); toast(`${n} transactions added`); }
     return n;
@@ -857,6 +881,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
             onAsk={() => setAskOpen(true)}
             onPayday={() => setPaydayOpen(true)}
+            shared={shared} onOpenHousehold={() => setActiveTab("household")}
             onReviewMonth={setMonthCloseKey}
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} motion={appearance.motion !== false} />}
@@ -884,6 +909,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
           {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "freedom" && <FreedomScreen state={appState} fxRates={fxRates} />}
+          {activeTab === "household" && <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} />}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
@@ -894,6 +920,9 @@ function FinanceApp({ userId, userEmail }) {
             pushEnabled={!!appState.meta.pushEnabled} setPushEnabled={handleSetPushEnabled}
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
             hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour}
+            shareSection={<ShareSettings state={appState} shared={shared}
+              onShare={async (acc, email) => { try { await db.shareAccount(acc, email, appState.meta.extras?.displayName || userEmail.split("@")[0]); await loadShared(); toast("Shared ✓"); return true; } catch (e) { errorToast(e); return false; } }}
+              onUnshare={async (id) => { try { await db.unshareAccount(id); await loadShared(); toast("Stopped sharing"); } catch (e) { errorToast(e); } }} />}
             appearance={appearance} onSetAppearance={(patch) => { const a = { ...appearance, ...patch }; setAppearance(a); saveAppearanceLocal(a); handleSaveExtras({ appearance: a }, true); }} />}
 
           <BottomNav active={activeTab} onNav={setActiveTab} onAdd={openAddTx} onMore={() => setMoreOpen(true)} />

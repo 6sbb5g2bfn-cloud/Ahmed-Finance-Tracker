@@ -16,6 +16,7 @@ import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts,
 import { cardStyle, cardSkin } from "../lib/cardStyles";
 import { salaryFlow, defaultFlowMonth } from "../lib/flow";
 import { lastSalary } from "../lib/plan";
+import { HouseholdCard } from "../components/Shared";
 import { SalaryBar } from "../components/SalaryFlow";
 import { isNotSpending } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
@@ -147,7 +148,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, motion = true }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, motion = true }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -412,6 +413,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         </div>
       </div>
 
+      {shared?.withMe?.length > 0 && <div className="px-4 mt-3"><HouseholdCard shared={shared} onOpen={onOpenHousehold} /></div>}
       {(() => {
         const sal = onPayday && lastSalary(state);
         if (!sal || state.meta.extras?.payday?.done?.[sal.id] || daysBetween(sal.date, todayISO()) > 7) return null;

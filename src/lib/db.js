@@ -50,18 +50,20 @@ export async function fetchAllData(userId) {
   const settings = await ensureUserSettings(userId);
 
   const [accounts, categories, transactions, recurring, installments, debts, budgets, goals, assets] = await Promise.all([
-    supabase.from("accounts").select("*").order("created_at"),
-    supabase.from("categories").select("*").order("created_at"),
-    supabase.from("transactions").select("*").order("date", { ascending: false }),
-    supabase.from("recurring_payments").select("*").order("created_at"),
-    supabase.from("installments").select("*").order("created_at"),
-    supabase.from("debts").select("*").order("created_at"),
-    supabase.from("budgets").select("*").order("created_at"),
-    supabase.from("savings_goals").select("*").order("created_at"),
-    supabase.from("assets").select("*").order("created_at"),
+    supabase.from("accounts").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("categories").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("transactions").select("*").eq("user_id", userId).order("date", { ascending: false }),
+    supabase.from("recurring_payments").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("installments").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("debts").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("budgets").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("savings_goals").select("*").eq("user_id", userId).order("created_at"),
+    supabase.from("assets").select("*").eq("user_id", userId).order("created_at"),
   ]);
+  // Every query is filtered to your own rows: once someone shares an account
+  // with you, the database also lets you read theirs — those load separately.
   // receipt_items only exists after the Dec 2026 migration — never let it block loading.
-  const receiptItems = await supabase.from("receipt_items").select("*").order("created_at");
+  const receiptItems = await supabase.from("receipt_items").select("*").eq("user_id", userId).order("created_at");
 
   return {
     meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {}, hasApiToken: !!settings.api_token },
@@ -681,4 +683,37 @@ export async function replaceAllData(userId, parsed) {
   if (parsed.meta?.currency) await setCurrency(userId, parsed.meta.currency);
 
   return fetchAllData(userId);
+}
+/* =========================================================================
+   SHARED ACCOUNTS — e.g. Israa shares her "home money" accounts with Ahmed.
+   He can only read them. Needs supabase/2026-12-shared-accounts.sql.
+   ========================================================================= */
+export async function shareAccount(accountId, email, ownerName) {
+  const res = await supabase.rpc("share_account_with", { p_account: accountId, p_email: email, p_name: ownerName || null });
+  if (res.error) throw new Error(/function|schema cache/i.test(res.error.message) ? "Run the shared-accounts SQL in Supabase first." : res.error.message);
+  return res.data;
+}
+export async function unshareAccount(shareId) {
+  must(await supabase.from("account_shares").delete().eq("id", shareId), "Stopping the share");
+}
+// { mine: shares I made, withMe: shares to me, accounts, categories, transactions } — null if the SQL isn't run yet.
+export async function fetchShared(userId) {
+  const sh = await supabase.from("account_shares").select("*").order("created_at");
+  if (sh.error) return null;
+  const mine = sh.data.filter((x) => x.owner_id === userId);
+  const withMe = sh.data.filter((x) => x.viewer_id === userId);
+  if (!withMe.length) return { mine, withMe, accounts: [], categories: [], transactions: [] };
+  const ids = withMe.map((x) => x.account_id), owners = [...new Set(withMe.map((x) => x.owner_id))];
+  const list = ids.map((i) => `"${i}"`).join(",");
+  const [acc, cats, txs] = await Promise.all([
+    supabase.from("accounts").select("*").in("id", ids),
+    supabase.from("categories").select("*").in("user_id", owners),
+    supabase.from("transactions").select("*").or(`account_id.in.(${list}),to_account_id.in.(${list})`).order("date", { ascending: false }).limit(1000),
+  ]);
+  return {
+    mine, withMe,
+    accounts: (acc.data || []).map((r) => ({ ...mapAccount(r), ownerId: r.user_id })),
+    categories: (cats.data || []).map(mapCategory),
+    transactions: (txs.data || []).map(mapTransaction),
+  };
 }
