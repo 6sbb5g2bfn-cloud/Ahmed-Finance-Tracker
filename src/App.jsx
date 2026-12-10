@@ -20,7 +20,7 @@ import FxWatch from "./screens/FxWatch";
 import WhatIf from "./screens/WhatIf";
 import { PaydayPlan, FreedomScreen } from "./components/Plan";
 import MonthlyReport from "./components/MonthlyReport";
-import { HouseholdScreen, ShareSettings } from "./components/Shared";
+import { HouseholdScreen, ShareSettings, ownerHousehold } from "./components/Shared";
 import { widgetSnapshot } from "./lib/widget";
 import { sounds, setSoundsEnabled } from "./lib/sound";
 import { MonthClose } from "./components/SalaryFlow";
@@ -898,7 +898,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
             onAsk={() => setAskOpen(true)}
             onPayday={() => setPaydayOpen(true)}
-            shared={shared} onOpenHousehold={() => setActiveTab("household")}
+            shared={shared?.withMe?.length ? shared : ownerHousehold(appState, shared)} onOpenHousehold={() => setActiveTab("household")}
             onSaveCardOrder={(o) => handleSaveExtras({ cardOrder: o }, true)}
             onReviewMonth={setMonthCloseKey}
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
@@ -927,8 +927,9 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
           {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "freedom" && <FreedomScreen state={appState} fxRates={fxRates} />}
-          {activeTab === "household" && <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared}
-            myState={appState} fxRates={fxRates} onSend={handleSendHome} />}
+          {activeTab === "household" && (shared?.withMe?.length || !ownerHousehold(appState, shared)
+            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} />
+            : <HouseholdScreen key="own" shared={ownerHousehold(appState, shared)} onRefresh={loadShared} />)}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
