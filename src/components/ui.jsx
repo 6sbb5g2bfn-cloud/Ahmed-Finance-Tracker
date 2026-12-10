@@ -1,6 +1,7 @@
 import { Plus, X, Tag } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY, FONT_UI, ICONS } from "../lib/constants";
+import { useEffect, useRef, useState } from "react";
+import { FONT_DISPLAY, FONT_UI, FONT_NUM, ICONS } from "../lib/constants";
 import { fmtNum, clamp } from "../lib/utils";
 
 export function CategoryIcon({ category, size = 16, color }) {
@@ -56,13 +57,31 @@ export function Row({ left, right, onClick, className = "", noBorder }) {
   );
 }
 
+// A number that glides to its new value (and counts up the first time it shows).
+export function CountUp({ value, duration = 900 }) {
+  const [v, setV] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    let raf; const start = from.current, t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / duration), e = 1 - Math.pow(1 - p, 3);
+      const cur = start + (value - start) * e; setV(cur); from.current = cur;
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+  return <>{fmtNum(v)}</>;
+}
+
 export function Amount({ value, size = "base", tone, prefix = "" }) {
   const t = useTheme();
   const color = tone === "pos" ? t.green : tone === "neg" ? t.red : tone === "gold" ? t.gold : t.text;
   const sizeClass = { xs: "text-xs", sm: "text-sm", base: "text-base", lg: "text-xl", xl: "text-3xl", xxl: "text-4xl" }[size];
+  const hero = size === "xl" || size === "xxl";
   return (
-    <span className={sizeClass} style={{ fontFamily: FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: 700 }}>
-      {prefix}{fmtNum(value)}
+    <span className={sizeClass} style={{ fontFamily: hero ? FONT_NUM : FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: hero ? 400 : 700, ...(hero ? { fontSize: size === "xxl" ? 42 : 34, letterSpacing: -0.5 } : {}) }}>
+      {prefix}{hero ? <CountUp value={value} /> : fmtNum(value)}
     </span>
   );
 }

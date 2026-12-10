@@ -1,4 +1,4 @@
-import { Moon, Wallet, Gem, Repeat, CreditCard, Target, ShieldCheck, PieChart as PieIcon, Settings as SettingsIcon } from "lucide-react";
+import { Sparkles, Moon, Wallet, Gem, Repeat, CreditCard, Target, ShieldCheck, PieChart as PieIcon, Settings as SettingsIcon } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { Sheet } from "./ui";
 import { IconBadge } from "./ui";
@@ -7,6 +7,7 @@ export default function MoreSheet({ open, onClose, onNav }) {
   const t = useTheme();
   const items = [
     { id: "emergency", label: "Emergency fund", icon: ShieldCheck, desc: "Your safety net & how long it lasts" },
+    { id: "wrapped", label: "Monthly recap", icon: Sparkles, desc: "Last month, as a story" },
     { id: "zakat", label: "Zakat", icon: Moon, desc: "Yearly zakat, worked out your way" },
     { id: "accounts", label: "Accounts", icon: Wallet, desc: "Balances across banks, cash & cards" },
     { id: "debts", label: "Installments & debts", icon: CreditCard, desc: "Payment plans & money owed" },

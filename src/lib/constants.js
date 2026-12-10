@@ -34,6 +34,8 @@ export const DARK = {
 export const CATEGORY_HUES = ["#FF8A3D", "#2EB8A6", "#F25C8A", "#F6B93B", "#5B4BDB", "#3BA3F6", "#8BC34A", "#B06CE0", "#EF6B4A", "#14A3A3", "#9AA0B8"];
 
 export const FONT_DISPLAY = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif";
+// Big money figures: an elegant serif (Arabic text still falls back to Plex Arabic)
+export const FONT_NUM = "'Instrument Serif', 'IBM Plex Sans Arabic', Georgia, serif";
 export const FONT_UI = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif";
 
 export const CURRENCIES = ["EGP", "SAR", "USD", "EUR", "GBP", "AED", "KWD"];

@@ -68,7 +68,7 @@ export function txInMonth(state, key) {
 // Converts a transaction's amount from its account's own currency into the
 // main currency, using the resolved fxRates map. Falls back to the raw amount
 // if no rate is available yet (better than hiding data while a rate loads).
-function txAmountConverted(state, t, fxRates) {
+export function txAmountConverted(state, t, fxRates) {
   const account = state.accounts.find((a) => a.id === t.accountId);
   const currency = account?.currency || state.meta.currency;
   if (currency === state.meta.currency) return t.amount;
