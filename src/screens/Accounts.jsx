@@ -1,3 +1,4 @@
+import { PotsSection } from "../components/Plan";
 import { useState } from "react";
 import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock, TrendingUp } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
@@ -148,7 +149,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
 }
 
 /* One account: its billing cycle (cards) and a monthly statement. */
-export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue }) {
+export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots }) {
   const t = useTheme();
   const inv = isInvestAccount(state, account.id);
   const [newVal, setNewVal] = useState("");
@@ -191,6 +192,8 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue 
           </div>
         );
       })()}
+
+      {account.type !== "credit" && onSavePots && <PotsSection state={state} account={account} onSave={onSavePots} />}
 
       {account.type === "credit" && (
         <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>

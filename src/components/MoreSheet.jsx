@@ -1,4 +1,4 @@
-import { Trophy, Sparkles, Moon, Wallet, Gem, Repeat, CreditCard, Target, ShieldCheck, SlidersHorizontal, TrendingUp, FileUp, PieChart as PieIcon, Settings as SettingsIcon } from "lucide-react";
+import { CalendarRange, Hourglass, FileText, Trophy, Sparkles, Moon, Wallet, Gem, Repeat, CreditCard, Target, ShieldCheck, SlidersHorizontal, TrendingUp, FileUp, PieChart as PieIcon, Settings as SettingsIcon } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { Sheet } from "./ui";
 import { IconBadge } from "./ui";
@@ -6,6 +6,9 @@ import { IconBadge } from "./ui";
 export default function MoreSheet({ open, onClose, onNav }) {
   const t = useTheme();
   const items = [
+    { id: "payday", label: "Payday plan", icon: CalendarRange, desc: "Split the salary into its parts in one tap" },
+    { id: "freedom", label: "Freedom timeline", icon: Hourglass, desc: "When each commitment ends, and what it frees" },
+    { id: "report", label: "Monthly report", icon: FileText, desc: "Last month on two pages — save as PDF or share" },
     { id: "emergency", label: "Emergency fund", icon: ShieldCheck, desc: "Your safety net & how long it lasts" },
     { id: "whatif", label: "What if…", icon: SlidersHorizontal, desc: "Try cuts and savings, see the effect" },
     { id: "fx", label: "Rate watch", icon: TrendingUp, desc: "Your salary's currency, alerts & transfers" },

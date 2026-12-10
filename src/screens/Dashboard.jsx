@@ -15,6 +15,7 @@ import { streaks } from "../lib/achievements";
 import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
 import { cardStyle, cardSkin } from "../lib/cardStyles";
 import { salaryFlow, defaultFlowMonth } from "../lib/flow";
+import { lastSalary } from "../lib/plan";
 import { SalaryBar } from "../components/SalaryFlow";
 import { isNotSpending } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
@@ -146,7 +147,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, motion = true }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, motion = true }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -411,6 +412,19 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         </div>
       </div>
 
+      {(() => {
+        const sal = onPayday && lastSalary(state);
+        if (!sal || state.meta.extras?.payday?.done?.[sal.id] || daysBetween(sal.date, todayISO()) > 7) return null;
+        return (
+          <div className="px-4 mt-3">
+            <button onClick={onPayday} className="w-full flex items-center justify-between rounded-2xl px-4 py-3 text-start"
+              style={{ background: "linear-gradient(135deg, #0F8A63, #2E9E78)", color: "#fff", boxShadow: "0 10px 24px -14px rgba(10,80,60,.6)" }}>
+              <span><span className="block text-[14px] font-bold">المرتب نزل 🎉 قسّمه</span><span className="block text-[12px] opacity-85">كل جزء يروح مكانه في لمسة واحدة</span></span>
+              <span className="text-[18px]">›</span>
+            </button>
+          </div>
+        );
+      })()}
       {(() => {
         const prev = addMonthsISO(`${thisMonthKey()}-01`, -1).slice(0, 7);
         const day = Number(todayISO().slice(8, 10));
