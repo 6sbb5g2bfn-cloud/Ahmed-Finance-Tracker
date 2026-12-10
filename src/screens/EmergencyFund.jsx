@@ -9,7 +9,7 @@ import {
   emergencyConfig, isEmergencyConfigured, fundAccounts, fundBalance, fundMovements, fundEta,
   fundCoverageMonths, jobLossRunway, accountBalanceMain,
 } from "../lib/emergency";
-import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, EmptyState, FieldLabel, TextInput, PrimaryButton } from "../components/ui";
+import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, EmptyState, FieldLabel, TextInput, PrimaryButton, LiquidGlass } from "../components/ui";
 
 const fmtMonths = (m) => (m == null ? "—" : m >= 10 ? String(Math.round(m)) : String(Math.round(m * 10) / 10));
 
@@ -184,13 +184,16 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
       {/* HERO */}
       <div className="px-4 mt-4">
         <div className="rounded-3xl px-5 py-6" style={{ background: t.hero, color: t.heroText }}>
+          <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
           <div className="text-[12px] tracking-wide opacity-70">In the fund</div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 38, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{fmtNum(bal)}</span>
+          <div className="mt-1 flex items-baseline gap-x-2 flex-wrap">
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{fmtNum(bal)}</span>
             <span className="text-[14px] opacity-70">/ {fmtNum(cfg.target)} {cur}</span>
           </div>
-          <div className="mt-3 w-full rounded-full overflow-hidden" style={{ height: 8, background: t.heroText + "33" }}>
-            <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, pct))}%`, background: t.gold }} />
+          </div>
+          <LiquidGlass pct={pct / 100} width={96} height={124} top={cover != null ? (cover >= 10 ? Math.round(cover) : cover.toFixed(1)) : `${Math.round(pct)}%`} bottom={cover != null ? "months" : "of target"}
+            color="#F2C46B" color2={t.gold} glass="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.3)" ink={t.heroText} />
           </div>
           <div className="flex items-center justify-between mt-2 text-[12px] opacity-80">
             <span>{Math.round(pct)}% of target</span>
