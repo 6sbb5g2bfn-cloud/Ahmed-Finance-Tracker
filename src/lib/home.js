@@ -98,6 +98,7 @@ export const HOME_SECTIONS = [
   { id: "alerts", label: "Alerts strip" },
   { id: "quick", label: "Quick actions" },
   { id: "groups", label: "Top 4 categories" },
+  { id: "flow", label: "Where the income went (bar)" },
   { id: "tabs", label: "Today · Upcoming · Recent" },
 ];
 export const DEFAULT_LAYOUT = HOME_SECTIONS.map((s) => ({ id: s.id, on: true }));

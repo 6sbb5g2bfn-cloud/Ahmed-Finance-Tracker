@@ -13,6 +13,9 @@ import Auth from "./screens/Auth";
 import Dashboard from "./screens/Dashboard";
 import TransactionsScreen, { TransactionForm } from "./screens/Transactions";
 import AccountsScreen, { AccountForm, AccountDetail } from "./screens/Accounts";
+import AskPanel from "./components/Ask";
+import { MonthClose } from "./components/SalaryFlow";
+import { monthReview } from "./lib/flow";
 import AssetsScreen, { AssetForm, SellAssetForm } from "./screens/Assets";
 import BudgetsScreen, { BudgetForm } from "./screens/Budgets";
 import RecurringScreen, { RecurringForm } from "./screens/Recurring";
@@ -77,6 +80,8 @@ function FinanceApp({ userId, userEmail }) {
   const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
+  const [askOpen, setAskOpen] = useState(false);
+  const [monthCloseKey, setMonthCloseKey] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
   const [assetSheet, setAssetSheet] = useState(null);
   const [budgetSheet, setBudgetSheet] = useState(null);
@@ -509,6 +514,34 @@ function FinanceApp({ userId, userEmail }) {
     setAppState((p) => ({ ...p, meta: { ...p.meta, extras: next } }));
     try { await db.setExtras(userId, next); } catch (e) { if (!silent && !patch.tourDone) errorToast(e); }
   };
+  // Gold values itself: once a day, today's price per gram → every gold asset that has a weight.
+  const goldTried = useRef(false);
+  useEffect(() => {
+    if (!appState || !userId || goldTried.current) return;
+    const ex = appState.meta.extras || {};
+    const golds = (appState.assets || []).filter((a) => a.type === "gold" && a.weightGrams > 0);
+    const today = todayISO();
+    if (ex.goldAuto?.off || !golds.length || ex.goldAuto?.date === today) return;
+    goldTried.current = true;
+    (async () => {
+      try {
+        const resp = await fetch(`/api/gold-price?currency=${encodeURIComponent(appState.meta.currency)}`);
+        const p = await resp.json();
+        const p24 = Number(p.price_gram_24k);
+        if (!resp.ok || !(p24 > 0)) return;
+        for (const a of golds) {
+          const per = Number(p[`price_gram_${a.karat || "24k"}`]);
+          if (!(per > 0)) continue;
+          const v = Math.round(per * a.weightGrams);
+          if (Math.abs(v - (a.currentValue || 0)) >= 1) replaceIn("assets", await db.updateAsset(userId, { ...a, currentValue: v }));
+        }
+        const hist = { ...(ex.goldHistory || {}), [today]: { p24, p21: Number(p.price_gram_21k) || null } };
+        const keep = Object.keys(hist).sort().slice(-45);
+        handleSaveExtras({ goldAuto: { date: today, p24, p21: Number(p.price_gram_21k) || null, at: new Date().toISOString() }, goldHistory: Object.fromEntries(keep.map((k) => [k, hist[k]])) }, true);
+      } catch { /* offline or the price service is down: try again next time */ }
+    })();
+  }, [appState, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const finishTour = () => {
     setTourOpen(false);
     try { localStorage.setItem("ml-tour-done", "1"); } catch { /* private mode */ }
@@ -757,6 +790,8 @@ function FinanceApp({ userId, userEmail }) {
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
+            onAsk={() => setAskOpen(true)}
+            onReviewMonth={setMonthCloseKey}
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
@@ -765,14 +800,14 @@ function FinanceApp({ userId, userEmail }) {
             {accDetail && <AccountDetail state={appState} account={accDetail}
               onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}
           </Sheet>
-          {activeTab === "assets" && <AssetsScreen state={appState} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
+          {activeTab === "assets" && <AssetsScreen state={appState} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}
           {activeTab === "recurring" && <RecurringScreen state={appState} onAdd={() => setRecSheet({ mode: "add", data: null })} onEdit={(r) => setRecSheet({ mode: "edit", data: r })} onMarkPaid={(item, date) => setPayRecurringTarget({ item, occurrenceDate: date })} />}
           {activeTab === "debts" && <InstallmentsDebtsScreen state={appState}
             onAddInstallment={() => setInstSheet({ mode: "add", data: null })} onEditInstallment={(i) => setInstSheet({ mode: "edit", data: i })} onPayInstallment={(i) => setPayInstTarget(i)}
             onAddDebt={() => setDebtSheet({ mode: "add", data: null })} onEditDebt={(d) => setDebtSheet({ mode: "edit", data: d })} onPayDebt={(d) => setPayDebtTarget(d)} />}
           {activeTab === "goals" && <SavingsGoalsScreen state={appState} onAdd={() => setGoalSheet({ mode: "add", data: null })} onEdit={(g) => setGoalSheet({ mode: "edit", data: g })} onContribute={(g) => setContributeTarget(g)} />}
-          {activeTab === "reports" && <ReportsScreen state={appState} fxRates={fxRates} currency={cur} onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)} />}
+          {activeTab === "reports" && <ReportsScreen state={appState} fxRates={fxRates} currency={cur} onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)} onOpenTx={openEditTx} onReviewMonth={setMonthCloseKey} />}
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
@@ -795,6 +830,13 @@ function FinanceApp({ userId, userEmail }) {
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
           {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
 
+          <Sheet open={askOpen} onClose={() => setAskOpen(false)} title="اسأل Mega Ledger">
+            {askOpen && <AskPanel state={appState} fxRates={fxRates} />}
+          <Sheet open={!!monthCloseKey} onClose={() => setMonthCloseKey(null)} title="Close the month">
+            {monthCloseKey && <MonthClose key={monthCloseKey} review={monthReview(appState, monthCloseKey, fxRates)} currency={cur}
+              closed={(appState.meta.extras?.closedMonths || []).includes(monthCloseKey)}
+              onClose={(k) => handleSaveExtras({ closedMonths: [...new Set([...(appState.meta.extras?.closedMonths || []), k])] }, true)} />}
+          </Sheet>
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
