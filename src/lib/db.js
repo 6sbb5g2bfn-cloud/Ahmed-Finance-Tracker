@@ -64,7 +64,7 @@ export async function fetchAllData(userId) {
   const receiptItems = await supabase.from("receipt_items").select("*").order("created_at");
 
   return {
-    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null },
+    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {}, hasApiToken: !!settings.api_token },
     accounts: must(accounts, "Loading accounts").map(mapAccount),
     categories: must(categories, "Loading categories").map(mapCategory),
     transactions: must(transactions, "Loading transactions").map(mapTransaction),
@@ -431,6 +431,28 @@ export async function setPushEnabled(userId, enabled) {
   const res = await supabase.from("user_settings").update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", userId);
   must(res, "Updating push notification preference");
 }
+// Small per-user settings kept together: card billing cycles, tour/achievement state.
+export async function setExtras(userId, extras) {
+  const res = await supabase.from("user_settings").update({ extras, updated_at: new Date().toISOString() }).eq("user_id", userId);
+  if (res.error && /extras/.test(res.error.message || "")) {
+    throw new Error("Run supabase/2026-12-upgrade.sql in Supabase first, then try again.");
+  }
+  must(res, "Saving settings");
+}
+
+// Personal key for the iPhone Shortcut that logs bank SMS. Only its hash-free value
+// is shown once; a new one replaces the old.
+export async function createApiToken(userId) {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const token = "ml_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const res = await supabase.from("user_settings").update({ api_token: token, updated_at: new Date().toISOString() }).eq("user_id", userId);
+  if (res.error && /api_token/.test(res.error.message || "")) {
+    throw new Error("Run supabase/2026-12-upgrade.sql in Supabase first, then try again.");
+  }
+  must(res, "Creating your key");
+  return token;
+}
+
 export async function setZakat(userId, config) {
   const res = await supabase.from("user_settings").update({ zakat: config, updated_at: new Date().toISOString() }).eq("user_id", userId);
   if (res.error && /zakat/.test(res.error.message || "")) {

@@ -23,6 +23,7 @@ import SettingsScreen from "./screens/Settings";
 import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
 import ZakatScreen from "./screens/Zakat";
 import WrappedStory from "./components/WrappedStory";
+import Tour from "./components/Tour";
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
@@ -67,6 +68,7 @@ function FinanceApp({ userId, userEmail }) {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
   const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
+  const [tourOpen, setTourOpen] = useState(false);
 
   const [txSheet, setTxSheet] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
@@ -111,9 +113,31 @@ function FinanceApp({ userId, userEmail }) {
   }, [userId]);
 
   // Determine the initial lock state exactly once, the moment data is available.
-  // first week of a month: show last month's recap once
+  // first run: the guided tour (once per person, remembered on the account)
+  const tourDone = () => {
+    if (appState?.meta?.extras?.tourDone) return true;
+    try { return localStorage.getItem("ml-tour-done") === "1"; } catch { return false; }
+  };
+  useEffect(() => {
+    if (!appState || locked || tourDone()) return;
+    setActiveTab("dashboard");
+    const id = setTimeout(() => setTourOpen(true), 900);
+    return () => clearTimeout(id);
+  }, [!!appState, locked]); // eslint-disable-line
+
+  // opened from a shortcut (Back Tap): /?add=expense → straight to the add sheet
   useEffect(() => {
     if (!appState || locked) return;
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("add")) {
+      setTxSheet({ mode: "add", data: null });
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [!!appState, locked]); // eslint-disable-line
+
+  // first week of a month: show last month's recap once
+  useEffect(() => {
+    if (!appState || locked || !tourDone()) return;
     if (Number(todayISO().slice(8, 10)) > 7) return;
     let seen = true;
     try { seen = localStorage.getItem(`ml-wrapped-${lastMonthKey()}`) === "1"; } catch { /* private mode */ }
@@ -428,6 +452,26 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
+  /* ---- small settings: tour, card cycles, achievements ---- */
+  const handleSaveExtras = async (patch) => {
+    const next = { ...(appState.meta.extras || {}), ...patch };
+    setAppState((p) => ({ ...p, meta: { ...p.meta, extras: next } }));
+    try { await db.setExtras(userId, next); } catch (e) { if (!patch.tourDone) errorToast(e); }
+  };
+  const finishTour = () => {
+    setTourOpen(false);
+    try { localStorage.setItem("ml-tour-done", "1"); } catch { /* private mode */ }
+    handleSaveExtras({ tourDone: true });
+  };
+  const replayTour = () => { setActiveTab("dashboard"); setTimeout(() => setTourOpen(true), 350); };
+  const handleCreateApiToken = async () => {
+    try {
+      const token = await db.createApiToken(userId);
+      setAppState((p) => ({ ...p, meta: { ...p.meta, hasApiToken: true } }));
+      return token;
+    } catch (e) { errorToast(e); return null; }
+  };
+
   /* ---- monthly recap ---- */
   const openWrapped = (auto) => {
     const key = lastMonthKey();
@@ -663,11 +707,13 @@ function FinanceApp({ userId, userEmail }) {
             onManageAccounts={() => setActiveTab("accounts")} userEmail={userEmail} onSignOut={handleSignOut}
             remindersEnabled={!!appState.meta.remindersEnabled} setRemindersEnabled={handleSetRemindersEnabled}
             pushEnabled={!!appState.meta.pushEnabled} setPushEnabled={handleSetPushEnabled}
-            faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled} />}
+            faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
+            hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour} />}
 
           <BottomNav active={activeTab} onNav={setActiveTab} onAdd={openAddTx} onMore={() => setMoreOpen(true)} />
           <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={(id) => (id === "wrapped" ? openWrapped(false) : setActiveTab(id))} />
           {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
+          {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
 
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
