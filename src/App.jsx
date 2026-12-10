@@ -12,7 +12,7 @@ import MoreSheet from "./components/MoreSheet";
 import Auth from "./screens/Auth";
 import Dashboard from "./screens/Dashboard";
 import TransactionsScreen, { TransactionForm } from "./screens/Transactions";
-import AccountsScreen, { AccountForm } from "./screens/Accounts";
+import AccountsScreen, { AccountForm, AccountDetail } from "./screens/Accounts";
 import AssetsScreen, { AssetForm, SellAssetForm } from "./screens/Assets";
 import BudgetsScreen, { BudgetForm } from "./screens/Budgets";
 import RecurringScreen, { RecurringForm } from "./screens/Recurring";
@@ -69,6 +69,7 @@ function FinanceApp({ userId, userEmail }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
   const [tourOpen, setTourOpen] = useState(false);
+  const [accDetail, setAccDetail] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
@@ -244,8 +245,12 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- accounts ---- */
-  const handleSaveAccount = async (acc) => {
+  const handleSaveAccount = async (acc, cycle) => {
     const isEdit = appState.accounts.some((a) => a.id === acc.id);
+    const cycles = { ...(appState.meta.extras?.cardCycles || {}) };
+    const had = !!cycles[acc.id];
+    if (cycle) cycles[acc.id] = cycle; else delete cycles[acc.id];
+    if (cycle || had) handleSaveExtras({ cardCycles: cycles });
     try {
       const saved = isEdit ? await db.updateAccount(userId, acc) : await db.createAccount(userId, acc);
       replaceIn("accounts", saved);
@@ -687,7 +692,10 @@ function FinanceApp({ userId, userEmail }) {
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }}
             onRepeat={handleRepeat} currency={cur} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
-          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} />}
+          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} />}
+          <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
+            {accDetail && <AccountDetail state={appState} account={accDetail} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}
+          </Sheet>
           {activeTab === "assets" && <AssetsScreen state={appState} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}
           {activeTab === "recurring" && <RecurringScreen state={appState} onAdd={() => setRecSheet({ mode: "add", data: null })} onEdit={(r) => setRecSheet({ mode: "edit", data: r })} onMarkPaid={(item, date) => setPayRecurringTarget({ item, occurrenceDate: date })} />}
@@ -720,7 +728,7 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
 
           <Sheet open={!!accSheet} onClose={() => setAccSheet(null)} title={accSheet?.mode === "edit" ? "Edit account" : "Add account"}>
-            {accSheet && <AccountForm state={appState} initial={accSheet.data} onSave={handleSaveAccount} onCancel={() => setAccSheet(null)} onArchive={accSheet.mode === "edit" ? () => handleArchiveAccount(accSheet.data.id) : null} />}
+            {accSheet && <AccountForm state={appState} initial={accSheet.data} cycle={accSheet.data ? appState.meta.extras?.cardCycles?.[accSheet.data.id] : null} onSave={handleSaveAccount} onCancel={() => setAccSheet(null)} onArchive={accSheet.mode === "edit" ? () => handleArchiveAccount(accSheet.data.id) : null} />}
           </Sheet>
 
           <Sheet open={!!assetSheet} onClose={() => setAssetSheet(null)} title={assetSheet?.mode === "edit" ? "Edit asset" : "Add asset"}>
