@@ -257,12 +257,19 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- accounts ---- */
-  const handleSaveAccount = async (acc, cycle) => {
+  const handleSaveAccount = async (acc, cycle, invest = false) => {
     const isEdit = appState.accounts.some((a) => a.id === acc.id);
     const cycles = { ...(appState.meta.extras?.cardCycles || {}) };
     const had = !!cycles[acc.id];
     if (cycle) cycles[acc.id] = cycle; else delete cycles[acc.id];
-    if (cycle || had) handleSaveExtras({ cardCycles: cycles });
+    const invs = { ...(appState.meta.extras?.investAccounts || {}) };
+    const wasInv = !!invs[acc.id];
+    if (invest && !wasInv) invs[acc.id] = { value: null };
+    if (!invest && wasInv) delete invs[acc.id];
+    const patch = {};
+    if (cycle || had) patch.cardCycles = cycles;
+    if (invest !== wasInv) patch.investAccounts = invs;
+    if (Object.keys(patch).length) handleSaveExtras(patch, true);
     try {
       const saved = isEdit ? await db.updateAccount(userId, acc) : await db.createAccount(userId, acc);
       replaceIn("accounts", saved);
@@ -282,8 +289,14 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- assets ---- */
-  const handleSaveAsset = async (a) => {
+  const handleSaveAsset = async (a, links) => {
     const isEdit = appState.assets.some((x) => x.id === a.id);
+    if (links) {
+      const cur = { ...(appState.meta.extras?.assetLinks || {}) };
+      for (const [pid, aid] of Object.entries(cur)) if (aid === a.id && !links.includes(pid)) delete cur[pid];
+      for (const pid of links) cur[pid] = a.id;
+      if (JSON.stringify(cur) !== JSON.stringify(appState.meta.extras?.assetLinks || {})) handleSaveExtras({ assetLinks: cur }, true);
+    }
     try {
       const saved = isEdit ? await db.updateAsset(userId, a) : await db.createAsset(userId, a);
       replaceIn("assets", saved);
@@ -354,6 +367,16 @@ function FinanceApp({ userId, userEmail }) {
       toast("Recurring payment deleted");
     } catch (e) { errorToast(e); }
   };
+  // A payment linked to an asset (its installments) adds to that asset's cost and value.
+  const growLinkedAsset = async (paymentId, amt) => {
+    const amount = Number(amt);
+    const aid = appState.meta.extras?.assetLinks?.[paymentId];
+    const asset = aid && appState.assets.find((x) => x.id === aid);
+    if (!asset || !(amount > 0)) return false;
+    const saved = await db.updateAsset(userId, { ...asset, costBasis: (asset.costBasis || 0) + amount, currentValue: (asset.currentValue || 0) + amount });
+    replaceIn("assets", saved);
+    return asset.name;
+  };
   const handleMarkRecurringPaid = async (amount, date, accountId, opts = {}) => {
     const { item, occurrenceDate } = payRecurringTarget;
     const takenOff = opts.takenOff || 0;
@@ -365,8 +388,9 @@ function FinanceApp({ userId, userEmail }) {
         const saved = await db.offsetDebt(userId, d, off, date);
         replaceIn("debts", saved);
       }
+      const grew = await growLinkedAsset(item.id, amount);
       setPayRecurringTarget(null);
-      toast(takenOff ? "Paid — and what you took off came off her debts" : "Marked as paid");
+      toast(takenOff ? "Paid — and what you took off came off her debts" : grew ? `Paid — ${grew} went up by ${amount.toLocaleString()}` : "Marked as paid");
     } catch (e) { errorToast(e); }
   };
 
@@ -394,8 +418,9 @@ function FinanceApp({ userId, userEmail }) {
       const { installment, transaction } = await db.payInstallment(userId, payInstTarget, amount, date, accountId);
       replaceIn("installments", installment);
       replaceIn("transactions", transaction);
+      const grew = await growLinkedAsset(payInstTarget.id, amount);
       setPayInstTarget(null);
-      toast("Payment recorded");
+      toast(grew ? `Payment recorded — ${grew} went up by ${amount.toLocaleString()}` : "Payment recorded");
     } catch (e) { errorToast(e); }
   };
 
@@ -728,7 +753,8 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} />}
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
-            {accDetail && <AccountDetail state={appState} account={accDetail} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}
+            {accDetail && <AccountDetail state={appState} account={accDetail}
+              onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}
           </Sheet>
           {activeTab === "assets" && <AssetsScreen state={appState} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}

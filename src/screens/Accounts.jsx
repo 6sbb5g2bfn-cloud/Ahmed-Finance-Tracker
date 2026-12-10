@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock } from "lucide-react";
+import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock, TrendingUp } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ACCOUNT_TYPES, CURRENCIES } from "../lib/constants";
 import { todayISO, uid, fmtNum, fmtDate, fmtDateLong, addMonthsISO, daysBetween } from "../lib/utils";
 import { monthStatement, cardCycle } from "../lib/statements";
 import { categoryPath } from "../lib/categories";
-import { accountBalance, totalBalance } from "../lib/calculations";
+import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle }) {
@@ -16,6 +16,7 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
   const [currency, setCurrency] = useState(initial?.currency || state.meta.currency);
   const [stmtDay, setStmtDay] = useState(cycle?.statementDay ? String(cycle.statementDay) : "");
   const [dueDay, setDueDay] = useState(cycle?.dueDay ? String(cycle.dueDay) : "");
+  const [invest, setInvest] = useState(initial ? isInvestAccount(state, initial.id) : false);
   const canSave = name.trim().length > 0;
   return (
     <div>
@@ -36,6 +37,17 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
         <FieldLabel>{initial ? "Initial balance" : "Starting balance"}</FieldLabel>
         <TextInput type="number" inputMode="decimal" step="0.01" value={initialBalance} onChange={setInitialBalance} placeholder="0.00" />
       </div>
+      {type !== "credit" && (
+        <button onClick={() => setInvest(!invest)} className="mt-5 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+          <span>
+            <span className="block text-[14px] font-medium">Investment account</span>
+            <span className="block text-[11px]" style={{ color: t.textSoft }}>Funds like Thndr Clouds or Darahim: keep moving money in and out here, and update its value to see your gain like an asset.</span>
+          </span>
+          <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: invest ? t.ink : t.line, transition: "background .2s" }}>
+            <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: invest ? 21 : 3, transition: "left .2s" }} />
+          </span>
+        </button>
+      )}
       {type === "credit" && (
         <div className="mt-5">
           <FieldLabel>Billing cycle (optional)</FieldLabel>
@@ -55,7 +67,7 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
         <PrimaryButton full disabled={!canSave} onClick={() => onSave({
           id: initial?.id || uid(), name: name.trim(), type, initialBalance: parseFloat(initialBalance || "0"),
           status: initial?.status || "active", currency, createdAt: initial?.createdAt || todayISO(),
-        }, type === "credit" && parseInt(stmtDay) && parseInt(dueDay) ? { statementDay: parseInt(stmtDay), dueDay: parseInt(dueDay) } : null)}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
+        }, type === "credit" && parseInt(stmtDay) && parseInt(dueDay) ? { statementDay: parseInt(stmtDay), dueDay: parseInt(dueDay) } : null, type !== "credit" && invest)}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
       </div>
     </div>
   );
@@ -85,7 +97,9 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, fxRates }
           {active.map((a) => {
             const meta = ACCOUNT_TYPES.find((tp) => tp.id === a.type) || ACCOUNT_TYPES[0];
             const Icon = meta.icon;
-            const bal = accountBalance(state, a.id);
+            const bal = accountValue(state, a.id);
+            const inv = isInvestAccount(state, a.id);
+            const gain = inv ? accountGain(state, a.id) : 0;
             return (
               <Card key={a.id} className="p-4 flex items-center justify-between" onClick={() => (onOpen ? onOpen(a) : onEdit(a))}>
                 <div className="flex items-center gap-3">
@@ -100,6 +114,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, fxRates }
                 </div>
                 <div className="text-right">
                   <Amount value={bal} size="base" tone={bal < 0 ? "neg" : undefined} />
+                  {inv && Math.abs(gain) >= 0.5 && <div className="text-[11px] font-medium" style={{ color: gain >= 0 ? t.green : t.red }}>{gain >= 0 ? "+" : "−"}{fmtNum(Math.abs(gain))} gain</div>}
                   {a.currency && a.currency !== state.meta.currency && (
                     <div className="text-[11px]" style={{ color: t.textFaint }}>{a.currency}</div>
                   )}
@@ -114,8 +129,10 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, fxRates }
 }
 
 /* One account: its billing cycle (cards) and a monthly statement. */
-export function AccountDetail({ state, account, onEdit, onOpenTx }) {
+export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue }) {
   const t = useTheme();
+  const inv = isInvestAccount(state, account.id);
+  const [newVal, setNewVal] = useState("");
   const [key, setKey] = useState(todayISO().slice(0, 7));
   const cur = account.currency || state.meta.currency;
   const st = monthStatement(state, account.id, key);
@@ -130,9 +147,31 @@ export function AccountDetail({ state, account, onEdit, onOpenTx }) {
   return (
     <div className="pb-2">
       <div className="flex items-center justify-between">
-        <div><div className="text-[12px]" style={{ color: t.textSoft }}>Balance now</div><Amount value={monthStatement(state, account.id, todayISO().slice(0, 7)).closing} size="xl" /> <span className="text-[12px]" style={{ color: t.textSoft }}>{cur}</span></div>
+        <div><div className="text-[12px]" style={{ color: t.textSoft }}>{inv ? "Value now" : "Balance now"}</div><Amount value={inv ? accountValue(state, account.id) : monthStatement(state, account.id, todayISO().slice(0, 7)).closing} size="xl" /> <span className="text-[12px]" style={{ color: t.textSoft }}>{cur}</span></div>
         <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-medium" style={{ border: `1px solid ${t.line}` }}><Pencil size={14} /> Edit</button>
       </div>
+
+      {inv && (() => {
+        const put = accountBalance(state, account.id), val = accountValue(state, account.id), g = val - put;
+        const pct = put > 0 ? (g / put) * 100 : 0;
+        const at = state.meta.extras?.investAccounts?.[account.id]?.date;
+        return (
+          <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold"><TrendingUp size={15} /> Investment</div>
+            <Line k="You put in (net)" v={`${fmtNum(put)} ${cur}`} />
+            <Line k={`Value${at ? ` (updated ${fmtDate(at)})` : ""}`} v={`${fmtNum(val)} ${cur}`} />
+            <Line k="Gain" v={`${g >= 0 ? "+" : "−"}${fmtNum(Math.abs(g))} (${g >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(1)}%)`} strong tone={g >= 0 ? t.green : t.red} />
+            {onUpdateValue && (
+              <div className="flex gap-2 mt-3">
+                <TextInput type="number" inputMode="decimal" step="0.01" value={newVal} onChange={setNewVal} placeholder="Value today" />
+                <button disabled={!(parseFloat(newVal) >= 0)} onClick={() => { onUpdateValue(account.id, parseFloat(newVal), put); setNewVal(""); }}
+                  className="px-4 rounded-xl text-[14px] font-semibold shrink-0" style={{ background: t.ink, color: "#fff", opacity: parseFloat(newVal) >= 0 ? 1 : 0.5 }}>Update</button>
+              </div>
+            )}
+            <div className="text-[11px] mt-1.5" style={{ color: t.textFaint }}>Copy the value from the app it lives in. Deposits and withdrawals you record here move it automatically.</div>
+          </div>
+        );
+      })()}
 
       {account.type === "credit" && (
         <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>

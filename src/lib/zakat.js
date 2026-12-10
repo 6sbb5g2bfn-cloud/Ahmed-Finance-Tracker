@@ -1,4 +1,4 @@
-import { accountBalance, debtRemaining } from "./calculations";
+import { accountBalance, accountValue, debtRemaining } from "./calculations";
 import { addDaysISO, todayISO, parseISO, generateOccurrences, occurrencesInRange, postedAmountForDate, fmtNum } from "./utils";
 
 /* =========================================================================
@@ -145,11 +145,11 @@ export function computeZakat(state, fxRates = {}, cfg = zakatConfig(state), Z) {
 
   // banks & cash
   for (const a of state.accounts.filter((x) => x.status === "active")) {
-    const bal = convert(state, accountBalance(state, a.id), a.currency, fxRates);
+    const bal = convert(state, accountValue(state, a.id), a.currency, fxRates);
     if (Math.abs(bal) < 1) continue;
     push({
       group: bal >= 0 ? "cash" : "deduct", kind: "account", id: a.id, label: a.name,
-      sub: a.currency && a.currency !== state.meta.currency ? `${fmtNum(accountBalance(state, a.id))} ${a.currency}` : null,
+      sub: a.currency && a.currency !== state.meta.currency ? `${fmtNum(accountValue(state, a.id))} ${a.currency}` : null,
       amount: r2(bal), included: !cfg.accountsExcluded.includes(a.id),
     });
   }

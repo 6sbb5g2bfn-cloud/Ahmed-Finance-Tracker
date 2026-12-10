@@ -4,7 +4,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ASSET_TYPES } from "../lib/constants";
 import { todayISO, fmtNum, uid } from "../lib/utils";
-import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, chartPalette } from "../lib/calculations";
+import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 const KARATS = [
@@ -16,6 +16,7 @@ const KARATS = [
 
 export function AssetForm({ state, initial, onSave, onCancel, onDelete }) {
   const t = useTheme();
+  const [links, setLinks] = useState(() => Object.entries(state.meta.extras?.assetLinks || {}).filter(([, aid]) => initial && aid === initial.id).map(([pid]) => pid));
   const [name, setName] = useState(initial?.name || "");
   const [type, setType] = useState(initial?.type || "gold");
   const [currentValue, setCurrentValue] = useState(initial ? String(initial.currentValue) : "");
@@ -142,6 +143,28 @@ export function AssetForm({ state, initial, onSave, onCancel, onDelete }) {
         <FieldLabel>Purchase date</FieldLabel>
         <TextInput type="date" value={purchaseDate} onChange={setPurchaseDate} />
       </div>
+      {(() => {
+        // Payments that build this asset: each payment adds to what you paid
+        // (cost) and to its value. Saved in extras.assetLinks { paymentId: assetId }.
+        const pays = [...(state.recurringPayments || []).filter((r) => r.active !== false), ...(state.installments || [])];
+        if (!pays.length) return null;
+        return (
+          <div className="mt-5">
+            <FieldLabel>Payments that add to this asset</FieldLabel>
+            <div className="text-[11px] mb-2" style={{ color: t.textFaint }}>Pick its installments. Every time you mark one paid, the amount is added to this asset's cost and value.</div>
+            <div className="flex flex-wrap gap-1.5">
+              {pays.map((p) => {
+                const on = links.includes(p.id);
+                const other = !on && state.meta.extras?.assetLinks?.[p.id] && state.meta.extras.assetLinks[p.id] !== initial?.id;
+                return (
+                  <button key={p.id} onClick={() => setLinks(on ? links.filter((x) => x !== p.id) : [...links, p.id])} className="px-3 py-1.5 rounded-full text-[12px]"
+                    style={{ background: on ? t.ink : "transparent", color: on ? "#fff" : t.text, border: `1px solid ${on ? t.ink : t.line}`, opacity: other ? 0.5 : 1 }}>{p.name}</button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
       <div className="mt-5">
         <FieldLabel>Notes (optional)</FieldLabel>
         <TextInput value={notes} onChange={setNotes} placeholder="e.g. location, certificate #, broker" />
@@ -154,7 +177,7 @@ export function AssetForm({ state, initial, onSave, onCancel, onDelete }) {
           weightGrams: isGold && grams > 0 ? grams : null,
           karat: isGold ? karat : null,
           notes: notes.trim(), createdAt: initial?.createdAt || todayISO(),
-        })}>{initial ? "Save changes" : "Add asset"}</PrimaryButton>
+        }, links)}>{initial ? "Save changes" : "Add asset"}</PrimaryButton>
       </div>
     </div>
   );
@@ -330,6 +353,28 @@ export default function AssetsScreen({ state, onAdd, onEdit, onSell }) {
               );
             })}
           </div>
+          {(() => {
+            // Investment accounts (Thndr Clouds, Darahim…) live in Accounts; their gain shows here too.
+            const inv = state.accounts.filter((a) => a.status === "active" && isInvestAccount(state, a.id));
+            if (!inv.length) return null;
+            return (
+              <div className="px-4 mt-5">
+                <div className="text-[13px] font-semibold mb-2">Investment accounts</div>
+                <Card className="p-4 flex flex-col gap-2.5">
+                  {inv.map((a) => {
+                    const put = accountBalance(state, a.id), val = accountValue(state, a.id), g = val - put;
+                    return (
+                      <div key={a.id} className="flex items-center justify-between text-[13px]">
+                        <div><div className="font-medium">{a.name}</div><div className="text-[11px]" style={{ color: t.textSoft }}>put in {fmtNum(put)} {a.currency || state.meta.currency}</div></div>
+                        <div className="text-right"><Amount value={val} size="base" /><div className="text-[11px]" style={{ color: g >= 0 ? t.green : t.red }}>{g >= 0 ? "+" : ""}{fmtNum(g)}{put > 0 ? ` (${g >= 0 ? "+" : ""}${((g / put) * 100).toFixed(1)}%)` : ""}</div></div>
+                      </div>
+                    );
+                  })}
+                  <div className="text-[11px]" style={{ color: t.textFaint }}>Update their value from the account page.</div>
+                </Card>
+              </div>
+            );
+          })()}
         </>
       )}
       <div className="h-6" />
