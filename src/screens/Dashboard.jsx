@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
   Settings as SettingsIcon, Eye, EyeOff, Flame, ScanLine, Plus, ArrowLeftRight, ChevronRight, CalendarClock,
-  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, RefreshCw, ChevronUp, ChevronDown, Moon, ShieldCheck,
+  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, RefreshCw, ChevronUp, ChevronDown, Moon, ShieldCheck, Sparkles,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
