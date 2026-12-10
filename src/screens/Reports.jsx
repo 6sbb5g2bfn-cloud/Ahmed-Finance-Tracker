@@ -9,10 +9,14 @@ import {
   totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, totalBalance,
 } from "../lib/calculations";
 import { Screen, SectionTitle, Card, Amount, ProgressBar, SelectPills } from "../components/ui";
-import { rollUp, categoryHue, childrenOf, spendIncludingChildren } from "../lib/categories";
+import { rollUp, categoryHue, childrenOf, spendIncludingChildren, categoryPath } from "../lib/categories";
 import { receiptItemStats } from "../lib/receipts";
+import { monthCardConfig } from "../lib/home";
+import { MonthCardSheet } from "./Dashboard";
 
-export default function ReportsScreen({ state, fxRates }) {
+export default function ReportsScreen({ state, fxRates, onSaveMonthCard, currency = "EGP" }) {
+  const [ffOpen, setFfOpen] = useState(null); // "fixed" | "flex" breakdown shown
+  const [mcOpen, setMcOpen] = useState(false);
   const t = useTheme();
   const [catRange, setCatRange] = useState("month"); // "month" | "all"
   const key = thisMonthKey();
@@ -81,28 +85,54 @@ export default function ReportsScreen({ state, fxRates }) {
       </div>
 
       {(() => {
-        // Fixed = categories you pay on a schedule (any recurring payment's category); the rest is flexible.
-        const fixedCats = new Set(state.recurringPayments.filter((r) => r.active !== false && r.categoryId).map((r) => r.categoryId));
-        let fixed = 0, flex = 0;
-        for (const [cid, v] of Object.entries(monthCatSpend)) { if (fixedCats.has(cid)) fixed += v; else flex += v; }
+        // Fixed = your commitments — the same list the home month card leaves out
+        // (recurring payments + installments by default, editable). The rest is flexible.
+        const cfg = monthCardConfig(state);
+        const ex = new Set(cfg.exclude);
+        const isFixed = (cid) => { const c = state.categories.find((x) => x.id === cid); return ex.has(cid) || !!(c?.parentId && ex.has(c.parentId)); };
+        const rowsF = [], rowsX = [];
+        for (const [cid, v] of Object.entries(monthCatSpend)) (isFixed(cid) ? rowsF : rowsX).push({ cid, v });
+        rowsF.sort((x, y) => y.v - x.v); rowsX.sort((x, y) => y.v - x.v);
+        const fixed = rowsF.reduce((s2, r) => s2 + r.v, 0), flex = rowsX.reduce((s2, r) => s2 + r.v, 0);
         const tot = fixed + flex;
         if (tot <= 0) return null;
         const pf = Math.round((fixed / tot) * 100);
+        const list = ffOpen === "fixed" ? rowsF : ffOpen === "flex" ? rowsX : null;
+        const side = (k, label, pct, val, color, note) => (
+          <button onClick={() => setFfOpen(ffOpen === k ? null : k)} className="text-start rounded-xl p-2 -m-2" style={{ background: ffOpen === k ? t.bgAlt : "transparent" }}>
+            <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: color }} />{label} · {pct}%</div>
+            <div className="text-[15px] font-semibold mt-0.5 flex items-center gap-1">{fmtNum(val)}<ChevronDown size={14} style={{ transform: ffOpen === k ? "rotate(180deg)" : "none", transition: "transform .2s" }} /></div>
+            <div className="text-[11px]" style={{ color: t.textFaint }}>{note}</div>
+          </button>
+        );
         return (
           <div className="px-4 mt-3">
             <Card className="p-4">
-              <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Fixed vs flexible</div><div className="text-[11px]" style={{ color: t.textSoft }}>this month</div></div>
+              <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Fixed vs flexible</div><div className="text-[11px]" style={{ color: t.textSoft }}>this month · tap to see what's in each</div></div>
               <div className="flex h-3 rounded-full overflow-hidden mt-3 gap-[2px]">
                 <div style={{ flex: fixed, background: t.ink }} /><div style={{ flex: flex, background: t.gold }} />
               </div>
               <div className="grid grid-cols-2 gap-3 mt-3">
-                <div><div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: t.ink }} />Fixed · {pf}%</div><div className="text-[15px] font-semibold mt-0.5">{fmtNum(fixed)}</div><div className="text-[11px]" style={{ color: t.textFaint }}>bills, rent, installments, subscriptions</div></div>
-                <div><div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: t.gold }} />Flexible · {100 - pf}%</div><div className="text-[15px] font-semibold mt-0.5">{fmtNum(flex)}</div><div className="text-[11px]" style={{ color: t.textFaint }}>what you can cut back on</div></div>
+                {side("fixed", "Fixed", pf, fixed, t.ink, "commitments: bills, rent, installments, allowances")}
+                {side("flex", "Flexible", 100 - pf, flex, t.gold, "what you can cut back on · the home card's number")}
               </div>
+              {list && (
+                <div className="mt-3 pt-2" style={{ borderTop: `1px solid ${t.line}` }}>
+                  {list.map((r) => (
+                    <div key={r.cid} className="flex items-center justify-between py-1.5 text-[13px]">
+                      <span className="flex items-center gap-2 min-w-0"><span className="rounded-full shrink-0" style={{ width: 8, height: 8, background: categoryHue(state.categories, r.cid) }} /><span className="truncate">{categoryPath(state.categories, r.cid)}</span></span>
+                      <span className="font-semibold shrink-0 ms-2">{fmtNum(r.v)}</span>
+                    </div>
+                  ))}
+                  {onSaveMonthCard && <button onClick={() => setMcOpen(true)} className="mt-2 text-[13px] font-medium" style={{ color: t.ink }}>Change what counts as fixed →</button>}
+                </div>
+              )}
             </Card>
           </div>
         );
       })()}
+      {onSaveMonthCard && <MonthCardSheet open={mcOpen} onClose={() => setMcOpen(false)} state={state} currency={currency}
+        spent={0} skipped={0} hideTotals onSave={onSaveMonthCard} />}
 
       {(state.assets || []).length > 0 && (
         <>
