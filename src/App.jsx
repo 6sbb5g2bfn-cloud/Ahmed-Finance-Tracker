@@ -288,6 +288,15 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
+  const handleRestoreAccount = async (id) => {
+    try {
+      const acc = appState.accounts.find((a) => a.id === id);
+      const saved = await db.updateAccount(userId, { ...acc, status: "active" });
+      replaceIn("accounts", saved);
+      toast("Account restored");
+    } catch (e) { errorToast(e); }
+  };
+
   /* ---- assets ---- */
   const handleSaveAsset = async (a, links) => {
     const isEdit = appState.assets.some((x) => x.id === a.id);
@@ -751,7 +760,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
-          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} />}
+          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} onRestore={handleRestoreAccount} />}
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
             {accDetail && <AccountDetail state={appState} account={accDetail}
               onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}

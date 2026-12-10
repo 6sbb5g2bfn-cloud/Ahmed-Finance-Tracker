@@ -73,9 +73,11 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
   );
 }
 
-export default function AccountsScreen({ state, onAdd, onEdit, onOpen, fxRates }) {
+export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore, fxRates }) {
   const t = useTheme();
   const active = state.accounts.filter((a) => a.status === "active");
+  const archived = state.accounts.filter((a) => a.status === "archived");
+  const [showArchived, setShowArchived] = useState(false);
   const total = totalBalance(state, fxRates);
   return (
     <Screen>
@@ -122,6 +124,23 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, fxRates }
               </Card>
             );
           })}
+        </div>
+      )}
+      {archived.length > 0 && onRestore && (
+        <div className="px-4 mt-6">
+          <button onClick={() => setShowArchived(!showArchived)} className="text-[13px] font-medium" style={{ color: t.textSoft }}>
+            Archived ({archived.length}) {showArchived ? "▴" : "▾"}
+          </button>
+          {showArchived && (
+            <div className="mt-2 flex flex-col gap-2">
+              {archived.map((a) => (
+                <Card key={a.id} className="p-3.5 flex items-center justify-between">
+                  <div><div className="text-[14px] font-medium" style={{ color: t.textSoft }}>{a.name}</div><div className="text-[11px]" style={{ color: t.textFaint }}>{fmtNum(accountBalance(state, a.id))} {a.currency || state.meta.currency}</div></div>
+                  <button onClick={() => onRestore(a.id)} className="px-3 py-1.5 rounded-full text-[12px] font-semibold" style={{ border: `1px solid ${t.line}`, color: t.ink }}>Restore</button>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </Screen>
