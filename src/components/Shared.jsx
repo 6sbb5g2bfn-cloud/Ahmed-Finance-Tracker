@@ -1,0 +1,221 @@
+import { useMemo, useState } from "react";
+import { RefreshCw, ChevronLeft, ChevronRight, Users, X } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
+import { FONT_DISPLAY, CATEGORY_HUES } from "../lib/constants";
+import { fmtNum, fmtDate, thisMonthKey, addMonthsISO } from "../lib/utils";
+import { categoryPath, rootOf } from "../lib/categories";
+import { Screen, Card } from "./ui";
+
+/* Accounts someone shares with you (e.g. Israa's home money, cash + card):
+   what came in, what's left and where every pound went, by her categories. */
+
+const fr = (n) => fmtNum(Math.round(n || 0));
+const shift = (k, n) => addMonthsISO(`${k}-01`, n).slice(0, 7);
+
+// Effect of a transaction on a set of accounts (moves between two of them don't count).
+function effect(t, ids) {
+  const from = ids.has(t.accountId), to = t.toAccountId && ids.has(t.toAccountId);
+  if (t.type === "income") return from ? { in: t.amount } : null;
+  if (t.type === "expense") return from ? { spent: t.amount } : null;
+  if (t.type === "transfer") {
+    if (from && to) return null;
+    if (to) return { in: t.toAmount != null ? t.toAmount : t.amount };
+    if (from) return { out: t.amount };
+  }
+  return null;
+}
+
+// One owner's shared accounts, one month.
+export function houseMonth(shared, ownerId, key) {
+  const accs = shared.accounts.filter((a) => a.ownerId === ownerId);
+  const ids = new Set(accs.map((a) => a.id));
+  const cats = shared.categories;
+  let opening = accs.reduce((s, a) => s + (a.initialBalance || 0), 0), balance = opening;
+  let moneyIn = 0, spent = 0, out = 0;
+  const groups = {}, rows = [], ins = [];
+  for (const t of shared.transactions) {
+    const e = effect(t, ids);
+    if (!e) continue;
+    const v = (e.in || 0) - (e.spent || 0) - (e.out || 0);
+    balance += v;
+    const k = t.date.slice(0, 7);
+    if (k < key) opening += v;
+    if (k !== key) continue;
+    if (e.in) { moneyIn += e.in; ins.push({ t, v: e.in }); }
+    if (e.out) out += e.out;
+    if (e.spent) {
+      spent += e.spent;
+      const root = rootOf(cats, t.categoryId) || "none";
+      const g = (groups[root] = groups[root] || { id: root, name: cats.find((c) => c.id === root)?.name || "Other", v: 0, subs: {} });
+      g.v += e.spent;
+      const sub = t.categoryId && t.categoryId !== root ? cats.find((c) => c.id === t.categoryId)?.name : null;
+      if (sub) g.subs[sub] = (g.subs[sub] || 0) + e.spent;
+      rows.push({ t, v: e.spent, path: categoryPath(cats, t.categoryId) || "Uncategorized", acc: accs.find((a) => a.id === t.accountId)?.name });
+    }
+  }
+  const list = Object.values(groups).sort((a, b) => b.v - a.v).map((g, i) => ({ ...g, color: CATEGORY_HUES[i % CATEGORY_HUES.length], subs: Object.entries(g.subs).sort((a, b) => b[1] - a[1]) }));
+  rows.sort((a, b) => (a.t.date < b.t.date ? 1 : a.t.date > b.t.date ? -1 : (b.t.createdAt || "").localeCompare(a.t.createdAt || "")));
+  const pot = opening + moneyIn;
+  return { accs, opening, moneyIn, spent, out, pot, balance, groups: list, rows, ins, cur: accs[0]?.currency || null };
+}
+
+export function sharedOwners(shared) {
+  if (!shared?.withMe?.length) return [];
+  const m = {};
+  for (const s of shared.withMe) m[s.owner_id] = m[s.owner_id] || { id: s.owner_id, name: s.owner_name || s.viewer_email || "Shared" };
+  return Object.values(m).filter((o) => shared.accounts.some((a) => a.ownerId === o.id));
+}
+
+function SplitBar({ groups, total, h = 10 }) {
+  const t = useTheme();
+  return (
+    <div className="flex rounded-full overflow-hidden gap-[2px]" style={{ height: h, background: t.bgAlt }}>
+      {groups.map((g) => <div key={g.id} style={{ flex: g.v / Math.max(1, total), background: g.color }} />)}
+    </div>
+  );
+}
+
+/* Small card for the home page. */
+export function HouseholdCard({ shared, onOpen }) {
+  const t = useTheme();
+  const owners = sharedOwners(shared);
+  if (!owners.length) return null;
+  const key = thisMonthKey();
+  return owners.map((o) => {
+    const m = houseMonth(shared, o.id, key);
+    const last = m.rows[0];
+    return (
+      <Card key={o.id} className="p-4" onClick={onOpen} style={{ direction: "rtl" }}>
+        <div className="flex items-center justify-between">
+          <div className="text-[13px] font-semibold flex items-center gap-1.5"><Users size={15} /> مصروف البيت مع {o.name}</div>
+          <span className="text-[12px]" style={{ color: t.textSoft }}>{m.accs.length > 1 ? `${m.accs.length} حسابات` : m.accs[0]?.name}</span>
+        </div>
+        <div className="flex items-end justify-between mt-2">
+          <div><div className="text-[11.5px]" style={{ color: t.textSoft }}>اتصرف الشهر ده</div><div className="text-[22px] font-extrabold tabular-nums">{fr(m.spent)} <span className="text-[12px] font-semibold" style={{ color: t.textSoft }}>من {fr(m.pot)}</span></div></div>
+          <div className="text-end"><div className="text-[11.5px]" style={{ color: t.textSoft }}>فاضل</div><div className="text-[17px] font-bold tabular-nums" style={{ color: m.balance >= 0 ? t.green : t.red }}>{fr(m.balance)}</div></div>
+        </div>
+        <div className="mt-2"><SplitBar groups={m.groups} total={m.spent} /></div>
+        {last && <div className="text-[12px] mt-2 truncate" style={{ color: t.textSoft }}>آخر حاجة: {last.path}{last.t.notes ? ` · ${last.t.notes}` : ""} · <b className="tabular-nums" style={{ color: t.text }}>{fr(last.v)}</b> · {fmtDate(last.t.date)}</div>}
+      </Card>
+    );
+  });
+}
+
+/* Full page. */
+export function HouseholdScreen({ shared, onRefresh }) {
+  const t = useTheme();
+  const owners = sharedOwners(shared);
+  const [owner, setOwner] = useState(owners[0]?.id || null);
+  const [key, setKey] = useState(thisMonthKey());
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const m = useMemo(() => (owner ? houseMonth(shared, owner, key) : null), [shared, owner, key]);
+  const label = new Date(`${key}-01T12:00:00`).toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
+
+  if (!owners.length) {
+    return (
+      <Screen>
+        <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>مصروف البيت</div>
+        <div className="px-4 mt-3"><Card className="p-4 text-[13px] leading-relaxed" style={{ color: t.textSoft }}>
+          مفيش حسابات متشاركة معاك لسه. من موبايل إسراء: الإعدادات ← "شارك حساب" ← تختار حسابات مصروف البيت وتكتب إيميلك. بعدها كل مصروف تسجله يظهر هنا.
+        </Card></div>
+      </Screen>
+    );
+  }
+  const pct = m.pot > 0 ? Math.min(100, (m.spent / m.pot) * 100) : 0;
+  return (
+    <Screen>
+      <div className="px-4 pt-6 flex items-center justify-between">
+        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>مصروف البيت</div>
+        <button onClick={async () => { setBusy(true); await onRefresh(); setBusy(false); }} aria-label="Refresh" className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }}><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
+      </div>
+      {owners.length > 1 && (
+        <div className="px-4 mt-2 flex gap-2">{owners.map((o) => <button key={o.id} onClick={() => setOwner(o.id)} className="px-3 py-1.5 rounded-full text-[12.5px] font-semibold" style={{ background: owner === o.id ? t.ink : t.card, color: owner === o.id ? "#fff" : t.text }}>{o.name}</button>)}</div>
+      )}
+      <div className="px-4 mt-3 flex items-center justify-between" dir="rtl">
+        <button onClick={() => setKey(shift(key, -1))} className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month"><ChevronRight size={16} /></button>
+        <div className="text-[14px] font-semibold">{label}</div>
+        <button disabled={key >= thisMonthKey()} onClick={() => setKey(shift(key, 1))} className="p-2 rounded-full" style={{ border: `1px solid ${t.line}`, opacity: key >= thisMonthKey() ? 0.35 : 1 }} aria-label="Next month"><ChevronLeft size={16} /></button>
+      </div>
+
+      <div className="px-4 mt-3" dir="rtl">
+        <Card className="p-4">
+          <div className="text-[12px]" style={{ color: t.textSoft }}>مع {owners.find((o) => o.id === owner)?.name} · {m.accs.map((a) => a.name).join(" + ")}</div>
+          <div className="flex items-end justify-between mt-1">
+            <div><div className="text-[26px] font-extrabold tabular-nums leading-tight">{fr(m.spent)}</div><div className="text-[12px]" style={{ color: t.textSoft }}>اتصرف من {fr(m.pot)}{m.cur ? ` ${m.cur}` : ""}</div></div>
+            <div className="text-start"><div className="text-[12px]" style={{ color: t.textSoft }}>{key === thisMonthKey() ? "فاضل دلوقتي" : "فضل آخر الشهر"}</div><div className="text-[20px] font-bold tabular-nums" style={{ color: t.green }}>{fr(key === thisMonthKey() ? m.balance : m.pot - m.spent - m.out)}</div></div>
+          </div>
+          <div className="mt-3 h-[10px] rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct}%`, background: t.ink, transition: "width .6s" }} /></div>
+          <div className="grid grid-cols-3 gap-2 mt-3 text-[11.5px]">
+            <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>كان معاها أول الشهر</div><b className="tabular-nums text-[13px]">{fr(m.opening)}</b></div>
+            <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>دخل الشهر ده</div><b className="tabular-nums text-[13px]" style={{ color: t.green }}>+{fr(m.moneyIn)}</b></div>
+            <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>عدد المصاريف</div><b className="tabular-nums text-[13px]">{m.rows.length}</b></div>
+          </div>
+        </Card>
+
+        {m.groups.length > 0 && (
+          <Card className="p-4 mt-3">
+            <div className="text-[13px] font-semibold mb-2">اتصرف في إيه</div>
+            <SplitBar groups={m.groups} total={m.spent} h={12} />
+            {m.groups.map((g) => (
+              <div key={g.id} className="mt-2.5">
+                <button onClick={() => setOpen(open === g.id ? null : g.id)} className="w-full flex items-center justify-between text-[13.5px]">
+                  <span className="flex items-center gap-2"><i className="inline-block rounded-full" style={{ width: 9, height: 9, background: g.color }} />{g.name}</span>
+                  <span className="tabular-nums"><b>{fr(g.v)}</b> <span style={{ color: t.textFaint }}>· {Math.round((g.v / Math.max(1, m.spent)) * 100)}%</span></span>
+                </button>
+                {open === g.id && g.subs.length > 0 && <div className="mt-1 ps-5 text-[12px]" style={{ color: t.textSoft }}>{g.subs.map(([n, v]) => <div key={n} className="flex justify-between py-0.5"><span>{n}</span><span className="tabular-nums">{fr(v)}</span></div>)}</div>}
+              </div>
+            ))}
+          </Card>
+        )}
+
+        <Card className="p-4 mt-3">
+          <div className="text-[13px] font-semibold mb-1">كل المصاريف</div>
+          {m.rows.length ? (all ? m.rows : m.rows.slice(0, 25)).map((r) => (
+            <div key={r.t.id} className="flex items-center justify-between py-2" style={{ borderBottom: `1px solid ${t.line}` }}>
+              <div className="min-w-0"><div className="text-[13px] truncate">{r.path}{r.t.notes ? ` · ${r.t.notes}` : ""}</div><div className="text-[11px]" style={{ color: t.textFaint }}>{fmtDate(r.t.date)}{m.accs.length > 1 ? ` · ${r.acc}` : ""}</div></div>
+              <b className="text-[13px] tabular-nums shrink-0 ms-3">{fr(r.v)}</b>
+            </div>
+          )) : <div className="text-[12.5px] py-2" style={{ color: t.textFaint }}>مفيش مصاريف متسجلة في الشهر ده.</div>}
+          {!all && m.rows.length > 25 && <button onClick={() => setAll(true)} className="w-full mt-2 py-2 rounded-xl text-[12.5px] font-semibold" style={{ background: t.bgAlt, color: t.ink }}>اعرض الكل ({m.rows.length})</button>}
+          {m.ins.length > 0 && <div className="text-[11.5px] mt-2" style={{ color: t.textSoft }}>دخل الحساب: {m.ins.map((x) => `${fr(x.v)} (${fmtDate(x.t.date)})`).join(" · ")}</div>}
+        </Card>
+      </div>
+    </Screen>
+  );
+}
+
+/* Settings: share your accounts with someone, and see who shares with you. */
+export function ShareSettings({ state, shared, onShare, onUnshare }) {
+  const t = useTheme();
+  const accounts = state.accounts.filter((a) => a.status === "active");
+  const [acc, setAcc] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (shared === null) return <div className="text-[12px]" style={{ color: t.textSoft }}>Run the shared-accounts SQL in Supabase to switch this on.</div>;
+  const mine = shared?.mine || [];
+  return (
+    <div>
+      <div className="text-[12px]" style={{ color: t.textSoft }}>The person you share with sees that account's balance and every payment on it, with your categories — nothing else, and they can't change anything.</div>
+      {mine.map((s) => (
+        <div key={s.id} className="mt-2 flex items-center justify-between rounded-xl px-3 py-2.5" style={{ background: t.bgAlt }}>
+          <span className="text-[13px]"><b>{accounts.find((a) => a.id === s.account_id)?.name || "Account"}</b> → {s.viewer_email}</span>
+          <button onClick={() => onUnshare(s.id)} aria-label="Stop sharing" className="p-1" style={{ color: t.red }}><X size={16} /></button>
+        </div>
+      ))}
+      <div className="mt-3 flex flex-col gap-2">
+        <select value={acc} onChange={(e) => setAcc(e.target.value)} className="px-3 py-2.5 rounded-xl text-[14px] outline-none" style={{ background: t.bgAlt, color: t.text }}>
+          <option value="">Choose an account…</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Their Mega Ledger email" className="px-3 py-2.5 rounded-xl text-[14px] outline-none" style={{ background: t.bgAlt, color: t.text }} />
+        <button disabled={!acc || !email.includes("@") || busy} onClick={async () => { setBusy(true); const ok = await onShare(acc, email.trim()); setBusy(false); if (ok) { setAcc(""); } }}
+          className="py-2.5 rounded-xl text-[14px] font-semibold" style={{ background: t.ink, color: "#fff", opacity: !acc || !email.includes("@") || busy ? 0.5 : 1 }}>Share this account</button>
+      </div>
+      {shared?.withMe?.length > 0 && (
+        <div className="mt-4 text-[12.5px]" style={{ color: t.textSoft }}>Shared with you: {[...new Set(shared.withMe.map((s) => s.owner_name || "someone"))].join(", ")} — see “مصروف البيت” in More.</div>
+      )}
+    </div>
+  );
+}
