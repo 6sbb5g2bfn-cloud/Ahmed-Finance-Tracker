@@ -80,6 +80,30 @@ export default function ReportsScreen({ state, fxRates }) {
         </Card>
       </div>
 
+      {(() => {
+        // Fixed = categories you pay on a schedule (any recurring payment's category); the rest is flexible.
+        const fixedCats = new Set(state.recurringPayments.filter((r) => r.active !== false && r.categoryId).map((r) => r.categoryId));
+        let fixed = 0, flex = 0;
+        for (const [cid, v] of Object.entries(monthCatSpend)) { if (fixedCats.has(cid)) fixed += v; else flex += v; }
+        const tot = fixed + flex;
+        if (tot <= 0) return null;
+        const pf = Math.round((fixed / tot) * 100);
+        return (
+          <div className="px-4 mt-3">
+            <Card className="p-4">
+              <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Fixed vs flexible</div><div className="text-[11px]" style={{ color: t.textSoft }}>this month</div></div>
+              <div className="flex h-3 rounded-full overflow-hidden mt-3 gap-[2px]">
+                <div style={{ flex: fixed, background: t.ink }} /><div style={{ flex: flex, background: t.gold }} />
+              </div>
+              <div className="grid grid-cols-2 gap-3 mt-3">
+                <div><div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: t.ink }} />Fixed · {pf}%</div><div className="text-[15px] font-semibold mt-0.5">{fmtNum(fixed)}</div><div className="text-[11px]" style={{ color: t.textFaint }}>bills, rent, installments, subscriptions</div></div>
+                <div><div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: t.gold }} />Flexible · {100 - pf}%</div><div className="text-[15px] font-semibold mt-0.5">{fmtNum(flex)}</div><div className="text-[11px]" style={{ color: t.textFaint }}>what you can cut back on</div></div>
+              </div>
+            </Card>
+          </div>
+        );
+      })()}
+
       {(state.assets || []).length > 0 && (
         <>
           <SectionTitle>Net worth</SectionTitle>
