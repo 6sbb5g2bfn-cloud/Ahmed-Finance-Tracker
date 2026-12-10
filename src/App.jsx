@@ -832,6 +832,7 @@ function FinanceApp({ userId, userEmail }) {
 
           <Sheet open={askOpen} onClose={() => setAskOpen(false)} title="اسأل Mega Ledger">
             {askOpen && <AskPanel state={appState} fxRates={fxRates} />}
+          </Sheet>
           <Sheet open={!!monthCloseKey} onClose={() => setMonthCloseKey(null)} title="Close the month">
             {monthCloseKey && <MonthClose key={monthCloseKey} review={monthReview(appState, monthCloseKey, fxRates)} currency={cur}
               closed={(appState.meta.extras?.closedMonths || []).includes(monthCloseKey)}
