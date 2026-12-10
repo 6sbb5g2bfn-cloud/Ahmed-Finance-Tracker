@@ -70,6 +70,41 @@ function nextUnpostedOccurrence(item) {
   return null;
 }
 
+// Credit card billing cycle (same rules as src/lib/statements.js)
+function effectOn(t, accountId) {
+  const amt = Number(t.amount);
+  if (t.type === "income" && t.account_id === accountId) return amt;
+  if (t.type === "expense" && t.account_id === accountId) return -amt;
+  if (t.type === "transfer") {
+    let v = 0;
+    if (t.account_id === accountId) v -= amt;
+    if (t.to_account_id === accountId) v += t.to_amount != null ? Number(t.to_amount) : amt;
+    return v;
+  }
+  return 0;
+}
+function dateOn(y, m, d) {
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+}
+function cardDue(acc, txs, cycle, today) {
+  const S = Number(cycle && cycle.statementDay), D = Number(cycle && cycle.dueDay);
+  if (!(S >= 1 && S <= 31 && D >= 1 && D <= 31)) return null;
+  const [y, m] = today.split("-").map(Number);
+  let stmt = dateOn(y, m - 1, S);
+  if (stmt > today) stmt = dateOn(m === 1 ? y - 1 : y, m === 1 ? 11 : m - 2, S);
+  const [sy, sm] = stmt.split("-").map(Number);
+  let due = dateOn(sy, sm - 1, D);
+  if (due <= stmt) due = dateOn(sm === 12 ? sy + 1 : sy, sm === 12 ? 0 : sm, D);
+  let bal = Number(acc.initial_balance) || 0, paid = 0;
+  for (const t of txs) {
+    const v = effectOn(t, acc.id);
+    if (t.date <= stmt) bal += v; else if (v > 0) paid += v;
+  }
+  const left = Math.max(0, Math.round((Math.max(0, -bal) - paid) * 100) / 100);
+  return left > 0 ? { due, left } : null;
+}
+
 const RECURRING_THRESHOLD_DAYS = { once: 3, daily: 1, weekly: 1, monthly: 1, quarterly: 3, every4months: 3, yearly: 7 };
 const INSTALLMENT_THRESHOLD_DAYS = 1;
 const DEBT_THRESHOLD_DAYS = 3;
@@ -181,6 +216,24 @@ export default async function handler(req, res) {
       if (daysAway <= DEBT_THRESHOLD_DAYS) {
         const label = (debt.direction === "owe" ? "Pay " : "Collect from ") + debt.person;
         addItem(debt.user_id, { type: "debt", id: debt.id, date: debt.due_date, name: label, amount: remaining, overdue: daysAway < 0 });
+      }
+    }
+
+    // credit cards with a billing cycle: remind 3 days before the payment is due
+    const extrasRes = await supabase.from("user_settings").select("user_id, extras").in("user_id", [...enabledUserIds]);
+    const cyclesByUser = {};
+    for (const r of extrasRes.data || []) if (r.extras && r.extras.cardCycles) cyclesByUser[r.user_id] = r.extras.cardCycles;
+    const cardIds = Object.values(cyclesByUser).flatMap((c) => Object.keys(c));
+    if (cardIds.length) {
+      const [cardAccRes, cardTxRes] = await Promise.all([
+        supabase.from("accounts").select("id, user_id, name, initial_balance, currency").in("id", cardIds),
+        supabase.from("transactions").select("type, amount, to_amount, account_id, to_account_id, date").or(`account_id.in.(${cardIds.join(",")}),to_account_id.in.(${cardIds.join(",")})`),
+      ]);
+      for (const acc of cardAccRes.data || []) {
+        const d = cardDue(acc, cardTxRes.data || [], (cyclesByUser[acc.user_id] || {})[acc.id], today);
+        if (!d) continue;
+        const daysAway = daysBetween(today, d.due);
+        if (daysAway <= 3) addItem(acc.user_id, { type: "card", id: acc.id, date: d.due, name: acc.name + " payment", amount: d.left, overdue: daysAway < 0 });
       }
     }
 
