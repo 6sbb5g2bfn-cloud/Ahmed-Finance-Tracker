@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { ZakatCard } from "./Zakat";
+import { streaks } from "../lib/achievements";
 import {
   Wallet, Gem, Sparkles, ArrowDownRight, ArrowUpRight, Repeat, CreditCard, Copy,
-  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon, Eye, EyeOff,
+  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon, Eye, EyeOff, Flame,
 } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
@@ -92,20 +93,32 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           <div className="text-[22px] font-bold mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>Your money</div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={onToggleMoney} aria-label={moneyHidden ? "Show amounts" : "Hide amounts"} className="rounded-full flex items-center justify-center active:opacity-60"
+          <button data-tour="hide" onClick={onToggleMoney} aria-label={moneyHidden ? "Show amounts" : "Hide amounts"} className="rounded-full flex items-center justify-center active:opacity-60"
             style={{ width: 44, height: 44, background: moneyHidden ? t.ink : t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
             {moneyHidden ? <EyeOff size={18} color="#FFFFFF" /> : <Eye size={18} color={t.text} />}
           </button>
-          <button onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center active:opacity-60"
+          <button data-tour="settings" onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center active:opacity-60"
             style={{ width: 44, height: 44, background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
             <SettingsIcon size={18} color={t.text} />
           </button>
         </div>
       </div>
 
+      {(() => {
+        const st = streaks(state);
+        return (
+          <div className="px-4 mt-3">
+            <button onClick={() => onNav("achievements")} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold active:opacity-70"
+              style={{ background: st.current ? "rgba(242,166,0,0.14)" : t.bgAlt, color: st.current ? t.gold : t.textSoft }}>
+              <Flame size={14} /> {st.current ? `${st.current}-day streak${st.loggedToday ? "" : " · log today to keep it"}` : "Start a streak — log something today"}
+            </button>
+          </div>
+        );
+      })()}
+
       {/* HERO */}
       <div className="px-4 mt-4">
-        <div className="rounded-[26px] p-5" style={{ background: t.hero, color: t.heroText }}>
+        <div data-tour="hero" className="rounded-[26px] p-5" style={{ background: t.hero, color: t.heroText }}>
           <div className="text-[13px] opacity-80">Net worth</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span style={{ fontFamily: FONT_NUM, fontSize: 46, fontWeight: 400, lineHeight: 1.05, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}><CountUp value={netW} /></span>

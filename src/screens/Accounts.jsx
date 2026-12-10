@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { Plus, Wallet, Trash2 } from "lucide-react";
+import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ACCOUNT_TYPES, CURRENCIES } from "../lib/constants";
-import { todayISO, uid } from "../lib/utils";
+import { todayISO, uid, fmtNum, fmtDate, fmtDateLong, addMonthsISO, daysBetween } from "../lib/utils";
+import { monthStatement, cardCycle } from "../lib/statements";
+import { categoryPath } from "../lib/categories";
 import { accountBalance, totalBalance } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
-export function AccountForm({ state, initial, onSave, onCancel, onArchive }) {
+export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle }) {
   const t = useTheme();
   const [name, setName] = useState(initial?.name || "");
   const [type, setType] = useState(initial?.type || "bank");
   const [initialBalance, setInitialBalance] = useState(initial ? String(initial.initialBalance) : "0");
   const [currency, setCurrency] = useState(initial?.currency || state.meta.currency);
+  const [stmtDay, setStmtDay] = useState(cycle?.statementDay ? String(cycle.statementDay) : "");
+  const [dueDay, setDueDay] = useState(cycle?.dueDay ? String(cycle.dueDay) : "");
   const canSave = name.trim().length > 0;
   return (
     <div>
@@ -32,6 +36,16 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive }) {
         <FieldLabel>{initial ? "Initial balance" : "Starting balance"}</FieldLabel>
         <TextInput type="number" inputMode="decimal" step="0.01" value={initialBalance} onChange={setInitialBalance} placeholder="0.00" />
       </div>
+      {type === "credit" && (
+        <div className="mt-5">
+          <FieldLabel>Billing cycle (optional)</FieldLabel>
+          <div className="grid grid-cols-2 gap-2">
+            <div><div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Statement day</div><TextInput type="number" inputMode="numeric" value={stmtDay} onChange={setStmtDay} placeholder="e.g. 25" /></div>
+            <div><div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Payment due day</div><TextInput type="number" inputMode="numeric" value={dueDay} onChange={setDueDay} placeholder="e.g. 20" /></div>
+          </div>
+          <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Day of the month. You'll see what the last statement says you owe, what's left and a reminder before the due date.</div>
+        </div>
+      )}
       <div className="mt-6 flex gap-2">
         {initial && onArchive && (
           <button onClick={onArchive} className="p-3 rounded-full active:opacity-60" style={{ border: `1px solid ${t.line}` }}>
@@ -41,13 +55,13 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive }) {
         <PrimaryButton full disabled={!canSave} onClick={() => onSave({
           id: initial?.id || uid(), name: name.trim(), type, initialBalance: parseFloat(initialBalance || "0"),
           status: initial?.status || "active", currency, createdAt: initial?.createdAt || todayISO(),
-        })}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
+        }, type === "credit" && parseInt(stmtDay) && parseInt(dueDay) ? { statementDay: parseInt(stmtDay), dueDay: parseInt(dueDay) } : null)}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
       </div>
     </div>
   );
 }
 
-export default function AccountsScreen({ state, onAdd, onEdit, fxRates }) {
+export default function AccountsScreen({ state, onAdd, onEdit, onOpen, fxRates }) {
   const t = useTheme();
   const active = state.accounts.filter((a) => a.status === "active");
   const total = totalBalance(state, fxRates);
@@ -73,12 +87,15 @@ export default function AccountsScreen({ state, onAdd, onEdit, fxRates }) {
             const Icon = meta.icon;
             const bal = accountBalance(state, a.id);
             return (
-              <Card key={a.id} className="p-4 flex items-center justify-between" onClick={() => onEdit(a)}>
+              <Card key={a.id} className="p-4 flex items-center justify-between" onClick={() => (onOpen ? onOpen(a) : onEdit(a))}>
                 <div className="flex items-center gap-3">
                   <IconBadge bg={t.bgAlt} size={40}><Icon size={18} color={t.text} strokeWidth={1.7} /></IconBadge>
                   <div>
                     <div className="text-[14px] font-medium">{a.name}</div>
-                    <div className="text-[12px]" style={{ color: t.textSoft }}>{meta.label}</div>
+                    <div className="text-[12px]" style={{ color: t.textSoft }}>{meta.label}{(() => {
+                      const cy = a.type === "credit" ? cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]) : null;
+                      return cy && cy.leftToPay > 0 ? <span style={{ color: daysBetween(todayISO(), cy.dueDate) <= 3 ? t.red : t.gold }}> · {fmtNum(cy.leftToPay)} due {fmtDate(cy.dueDate)}</span> : null;
+                    })()}</div>
                   </div>
                 </div>
                 <div className="text-right">
@@ -93,5 +110,73 @@ export default function AccountsScreen({ state, onAdd, onEdit, fxRates }) {
         </div>
       )}
     </Screen>
+  );
+}
+
+/* One account: its billing cycle (cards) and a monthly statement. */
+export function AccountDetail({ state, account, onEdit, onOpenTx }) {
+  const t = useTheme();
+  const [key, setKey] = useState(todayISO().slice(0, 7));
+  const cur = account.currency || state.meta.currency;
+  const st = monthStatement(state, account.id, key);
+  const cy = account.type === "credit" ? cardCycle(state, account.id, state.meta.extras?.cardCycles?.[account.id]) : null;
+  const shift = (n) => setKey(addMonthsISO(`${key}-01`, n).slice(0, 7));
+  const label = new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const Line = ({ k, v, strong, tone }) => (
+    <div className="flex justify-between py-1.5 text-[13px]" style={strong ? { fontWeight: 700, borderTop: `1px solid ${t.line}`, marginTop: 4, paddingTop: 8 } : {}}>
+      <span style={{ color: strong ? t.text : t.textSoft }}>{k}</span><span style={{ color: tone || t.text, fontVariantNumeric: "tabular-nums" }}>{v}</span>
+    </div>
+  );
+  return (
+    <div className="pb-2">
+      <div className="flex items-center justify-between">
+        <div><div className="text-[12px]" style={{ color: t.textSoft }}>Balance now</div><Amount value={monthStatement(state, account.id, todayISO().slice(0, 7)).closing} size="xl" /> <span className="text-[12px]" style={{ color: t.textSoft }}>{cur}</span></div>
+        <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-medium" style={{ border: `1px solid ${t.line}` }}><Pencil size={14} /> Edit</button>
+      </div>
+
+      {account.type === "credit" && (
+        <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+          <div className="flex items-center gap-1.5 text-[13px] font-semibold"><CalendarClock size={15} /> Billing cycle</div>
+          {cy ? (
+            <>
+              <Line k={`Statement ${fmtDate(cy.statementDate)} said you owe`} v={`${fmtNum(cy.owedAtStatement)} ${cur}`} />
+              <Line k="Paid since" v={fmtNum(cy.paidSince)} tone={t.green} />
+              <Line k={`Left to pay by ${fmtDateLong(cy.dueDate)}`} v={`${fmtNum(cy.leftToPay)} ${cur}`} strong tone={cy.leftToPay > 0 ? t.red : t.green} />
+              <Line k={`Spent this cycle (next statement ${fmtDate(cy.nextStatement)})`} v={fmtNum(cy.cycleSpend)} />
+            </>
+          ) : <div className="text-[12px] mt-1" style={{ color: t.textSoft }}>Add the statement and due days (Edit) to see what you owe and when it's due.</div>}
+        </div>
+      )}
+
+      <div className="mt-5 flex items-center justify-between">
+        <button onClick={() => shift(-1)} className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month"><ChevronLeft size={16} /></button>
+        <div className="text-[14px] font-semibold">{label}</div>
+        <button onClick={() => shift(1)} className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Next month"><ChevronRight size={16} /></button>
+      </div>
+      <div className="mt-3 rounded-2xl p-4" style={{ border: `1px solid ${t.line}` }}>
+        <Line k="Opening balance" v={fmtNum(st.opening)} />
+        <Line k="Money in" v={`+${fmtNum(st.moneyIn)}`} tone={t.green} />
+        <Line k={account.type === "credit" ? "Card charges" : "Money out"} v={`−${fmtNum(st.moneyOut)}`} tone={t.red} />
+        <Line k="Transfers in" v={`+${fmtNum(st.transfersIn)}`} />
+        <Line k="Transfers out" v={`−${fmtNum(st.transfersOut)}`} />
+        <Line k="Closing balance" v={`${fmtNum(st.closing)} ${cur}`} strong />
+      </div>
+      <div className="mt-4 text-[12px] font-semibold" style={{ color: t.textSoft }}>{st.rows.length} transactions</div>
+      <div className="mt-1">
+        {st.rows.map((r) => {
+          const v = r.type === "transfer" ? (r.accountId === account.id ? -r.amount : (r.toAmount ?? r.amount)) : (r.type === "income" ? r.amount : -r.amount);
+          const other = r.type === "transfer" ? state.accounts.find((a) => a.id === (r.accountId === account.id ? r.toAccountId : r.accountId))?.name : null;
+          return (
+            <button key={r.id} onClick={() => onOpenTx && onOpenTx(r)} className="w-full flex items-center justify-between py-2.5 text-left" style={{ borderBottom: `1px solid ${t.line}` }}>
+              <div className="min-w-0">
+                <div className="text-[13px] truncate">{r.type === "transfer" ? `${v < 0 ? "To" : "From"} ${other || "account"}` : categoryPath(state.categories, r.categoryId) || "Uncategorized"}</div>
+                <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{r.notes ? ` · ${r.notes}` : ""}</div>
+              </div>
+              <span className="text-[13px] font-semibold shrink-0 ml-3" style={{ color: v < 0 ? t.red : t.green, fontVariantNumeric: "tabular-nums" }}>{v < 0 ? "−" : "+"}{fmtNum(Math.abs(v))}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

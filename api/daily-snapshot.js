@@ -68,7 +68,7 @@ export default async function handler(req, res) {
     if (userIds.length === 0) return res.status(200).json({ sent: 0, note: "no users opted in" });
 
     const [txRes, subsRes, accountsRes] = await Promise.all([
-      supabase.from("transactions").select("user_id, account_id, amount, type").eq("date", today).eq("type", "expense").in("user_id", userIds),
+      supabase.from("transactions").select("user_id, account_id, amount, type, category_id").eq("date", today).eq("type", "expense").in("user_id", userIds),
       supabase.from("push_subscriptions").select("user_id, endpoint, p256dh, auth").in("user_id", userIds),
       supabase.from("accounts").select("id, user_id, currency").in("user_id", userIds),
     ]);
@@ -96,8 +96,22 @@ export default async function handler(req, res) {
       try { rates[pair] = await fetchRate(from, to); } catch (e) { rates[pair] = null; }
     }
 
+    const catRes = await supabase.from("categories").select("id, user_id, name, parent_id, exclude_from_spending").in("user_id", userIds);
+    const catById = {};
+    for (const c of catRes.data || []) catById[c.id] = c;
+    const rootOf = (id) => { const c = catById[id]; return c && c.parent_id && catById[c.parent_id] ? catById[c.parent_id] : c; };
+    const notSpending = (id) => { const c = catById[id]; return !!(c && (c.exclude_from_spending || (c.parent_id && catById[c.parent_id] && catById[c.parent_id].exclude_from_spending))); };
+    const rateFor = (userId, accountId) => {
+      const mainCurrency = currencyByUser[userId] || "EGP";
+      const txCurrency = accountCurrencyById[accountId] || mainCurrency;
+      return txCurrency === mainCurrency ? 1 : (rates[txCurrency + "|" + mainCurrency] != null ? rates[txCurrency + "|" + mainCurrency] : 1);
+    };
+    const byGroup = {};
     const totals = {};
     for (const tx of txRes.data || []) {
+      if (notSpending(tx.category_id)) continue;
+      const g = rootOf(tx.category_id);
+      if (g) { const k = tx.user_id; byGroup[k] = byGroup[k] || {}; byGroup[k][g.name] = (byGroup[k][g.name] || 0) + Number(tx.amount) * rateFor(tx.user_id, tx.account_id); }
       const mainCurrency = currencyByUser[tx.user_id] || "EGP";
       const txCurrency = accountCurrencyById[tx.account_id] || mainCurrency;
       const rate = txCurrency === mainCurrency ? 1 : rates[txCurrency + "|" + mainCurrency];
@@ -125,13 +139,43 @@ export default async function handler(req, res) {
 
       const currency = currencyByUser[userId] || "EGP";
       const title = "Today's spending";
-      const body = t.sum.toLocaleString() + " " + currency + " across " + t.count + " transaction" + (t.count > 1 ? "s" : "");
+      const top = Object.entries(byGroup[userId] || {}).sort((a, b) => b[1] - a[1])[0];
+      const body = Math.round(t.sum).toLocaleString() + " " + currency + " across " + t.count + " transaction" + (t.count > 1 ? "s" : "") + (top ? " · mostly " + top[0] : "");
       const ok = await pushToUser(supabase, subs, title, body);
       if (ok) sent++;
       else skipped.push({ userId, reason: "all sends failed" });
     }
 
-    return res.status(200).json({ sent, skipped });
+    // Budget alerts: once at 80% and once at 100% of a budget, per month
+    let budgetAlerts = 0;
+    try {
+      const monthStart = today.slice(0, 8) + "01";
+      const [budRes, monthTxRes, logRes] = await Promise.all([
+        supabase.from("budgets").select("id, user_id, category_id, amount").in("user_id", userIds),
+        supabase.from("transactions").select("user_id, account_id, amount, category_id").eq("type", "expense").gte("date", monthStart).lte("date", today).in("user_id", userIds),
+        supabase.from("reminder_log").select("user_id, item_type, item_id, occurrence_date").in("user_id", userIds).in("item_type", ["budget80", "budget100"]).eq("occurrence_date", monthStart),
+      ]);
+      const sentKeys = new Set((logRes.data || []).map((r) => r.item_type + "|" + r.item_id));
+      for (const b of budRes.data || []) {
+        const ids = new Set([b.category_id, ...Object.values(catById).filter((c) => c.parent_id === b.category_id).map((c) => c.id)]);
+        const spent = (monthTxRes.data || []).filter((x) => x.user_id === b.user_id && ids.has(x.category_id)).reduce((s, x) => s + Number(x.amount) * rateFor(x.user_id, x.account_id), 0);
+        const pct = Number(b.amount) > 0 ? spent / Number(b.amount) : 0;
+        const level = pct >= 1 ? "budget100" : pct >= 0.8 ? "budget80" : null;
+        if (!level || sentKeys.has(level + "|" + b.id) || (level === "budget80" && sentKeys.has("budget100|" + b.id))) continue;
+        const subs = subscriptionsByUser[b.user_id] || [];
+        if (!subs.length) continue;
+        const name = (catById[b.category_id] && catById[b.category_id].name) || "A budget";
+        const cur = currencyByUser[b.user_id] || "EGP";
+        const title = level === "budget100" ? name + " budget used up" : name + " budget at " + Math.round(pct * 100) + "%";
+        const body = Math.round(spent).toLocaleString() + " of " + Math.round(Number(b.amount)).toLocaleString() + " " + cur + " spent this month";
+        if (await pushToUser(supabase, subs, title, body)) {
+          budgetAlerts++;
+          await supabase.from("reminder_log").insert({ user_id: b.user_id, item_type: level, item_id: b.id, occurrence_date: monthStart, channel: "push", sent_at: new Date().toISOString() });
+        }
+      }
+    } catch (e) { skipped.push({ reason: "budget alerts: " + (e.message || e) }); }
+
+    return res.status(200).json({ sent, budgetAlerts, skipped });
   } catch (e) {
     console.error("daily-snapshot failed:", e);
     return res.status(500).json({ error: e.message || String(e) });

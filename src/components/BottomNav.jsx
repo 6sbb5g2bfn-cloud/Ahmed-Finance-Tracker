@@ -16,7 +16,7 @@ export default function BottomNav({ active, onNav, onAdd, onMore }) {
         {items.map((it) => {
           if (!it) {
             return (
-              <button key="add" onClick={onAdd} aria-label="Add transaction or scan a receipt" className="flex items-center justify-center rounded-full active:opacity-80"
+              <button key="add" data-tour="add" onClick={onAdd} aria-label="Add transaction or scan a receipt" className="flex items-center justify-center rounded-full active:opacity-80"
                 style={{ width: 52, height: 52, background: t.ink, boxShadow: "0 6px 16px rgba(91,75,219,0.35)" }}>
                 <Plus size={24} color="#FFFFFF" strokeWidth={2.3} />
               </button>
@@ -26,7 +26,7 @@ export default function BottomNav({ active, onNav, onAdd, onMore }) {
           const isActive = it.id === "more" ? false : active === it.id;
           const color = isActive ? t.ink : t.textFaint;
           return (
-            <button key={it.id} onClick={() => (it.id === "more" ? onMore() : onNav(it.id))} className="flex flex-col items-center gap-1 px-2 py-1.5 active:opacity-70">
+            <button key={it.id} data-tour={`nav-${it.id}`} onClick={() => (it.id === "more" ? onMore() : onNav(it.id))} className="flex flex-col items-center gap-1 px-2 py-1.5 active:opacity-70">
               <Icon size={20} color={color} strokeWidth={isActive ? 2.2 : 1.8} />
               <span className="text-[10.5px]" style={{ color, fontWeight: isActive ? 700 : 500 }}>{it.label}</span>
             </button>
