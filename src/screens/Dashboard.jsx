@@ -8,7 +8,7 @@ import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { categoryHue, categoryPath } from "../lib/categories";
 import { fmtNum, fmtDate, todayISO, daysBetween } from "../lib/utils";
 import { totalBalance, totalAssetsValue, accountBalance, accountValue, frequentTransactions, upcomingPayments } from "../lib/calculations";
-import { Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
+import { LiquidGlass, Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
 import { streaks } from "../lib/achievements";
 import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
 import { cardStyle, cardSkin } from "../lib/cardStyles";
@@ -212,11 +212,15 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
     const pct = cfg.target > 0 ? fb / cfg.target : 0;
     const months = fundCoverageMonths(fb, cfg);
     cards.push({ id: "ef", nav: "emergency", label: "Emergency fund", bg: "#B4441C", body: (
-      <div>
-        <div className="flex items-center gap-1.5 text-[12px]" style={{ color: look.sub }}><ShieldCheck size={14} /> صندوق الطوارئ</div>
-        <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: 1.1 }}>{Math.round(pct * 100)}%</div>
-        <div className="rounded-full mt-3" style={{ height: 9, background: look.track }}><div className="rounded-full h-full" style={{ width: `${Math.min(100, pct * 100)}%`, background: look.ring, transition: "width .8s ease" }} /></div>
-        <div className="text-[13px] mt-3 opacity-95">{fmtNum(fb)} من {fmtNum(cfg.target)}{months != null ? ` · يكفي ${months.toFixed(1)} شهور` : ""}</div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: look.sub }}><ShieldCheck size={14} /> صندوق الطوارئ</div>
+          <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: 1.1 }}>{Math.round(pct * 100)}%</div>
+          <div className="text-[13px] mt-3 opacity-95">{fmtNum(fb)} من {fmtNum(cfg.target)}</div>
+          {months != null && <div className="text-[12px] mt-1" style={{ color: look.sub }}>يكفي {months.toFixed(1)} شهور</div>}
+        </div>
+        <LiquidGlass pct={pct} width={84} height={130} top={months != null ? months.toFixed(1) : null} bottom={months != null ? "months" : null}
+          color={look.accent2 || "#7FB8CC"} color2={look.ring} glass={look.chip} stroke={look.track} ink={look.text} />
       </div>) });
   }
   {
