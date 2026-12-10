@@ -22,3 +22,5 @@ input[type="date"] {
 .dark-scheme input[type="date"] {
   color-scheme: dark;
 }
+
+@keyframes ml-fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
