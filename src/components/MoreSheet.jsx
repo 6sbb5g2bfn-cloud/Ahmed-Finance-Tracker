@@ -1,4 +1,4 @@
-import { Trophy, Sparkles, Moon, Wallet, Gem, Repeat, CreditCard, Target, ShieldCheck, PieChart as PieIcon, Settings as SettingsIcon } from "lucide-react";
+import { Trophy, Sparkles, Moon, Wallet, Gem, Repeat, CreditCard, Target, ShieldCheck, SlidersHorizontal, TrendingUp, FileUp, PieChart as PieIcon, Settings as SettingsIcon } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { Sheet } from "./ui";
 import { IconBadge } from "./ui";
@@ -7,6 +7,10 @@ export default function MoreSheet({ open, onClose, onNav }) {
   const t = useTheme();
   const items = [
     { id: "emergency", label: "Emergency fund", icon: ShieldCheck, desc: "Your safety net & how long it lasts" },
+    { id: "whatif", label: "What if…", icon: SlidersHorizontal, desc: "Try cuts and savings, see the effect" },
+    { id: "fx", label: "Rate watch", icon: TrendingUp, desc: "Your salary's currency, alerts & transfers" },
+    { id: "subscriptions", label: "Subscriptions", icon: Repeat, desc: "Found from payments that repeat" },
+    { id: "import", label: "Import a statement", icon: FileUp, desc: "Add a bank statement in one go" },
     { id: "achievements", label: "Achievements", icon: Trophy, desc: "Streaks and badges" },
     { id: "wrapped", label: "Monthly recap", icon: Sparkles, desc: "Last month, as a story" },
     { id: "zakat", label: "Zakat", icon: Moon, desc: "Yearly zakat, worked out your way" },

@@ -37,7 +37,7 @@ function Ring({ pct, size = 84, stroke = 9, label, color = "#fff", track = "rgba
 
 /* Summary cards stacked like a wallet: tap the card or swipe to move to the next, tap a dot to jump.
    Their look (mesh, glass, luxe, aurora or classic) comes from Settings → Theme and font. */
-function CardStack({ cards, onOpen, look }) {
+function CardStack({ cards, onOpen, look, motion = true }) {
   const [top, setTop] = useState(0);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [grow, setGrow] = useState(null); // card growing into its page
@@ -58,6 +58,24 @@ function CardStack({ cards, onOpen, look }) {
     if (!r || !p) return;
     setTilt({ x: ((p.clientX - r.left) / r.width - 0.5) * 8, y: ((p.clientY - r.top) / r.height - 0.5) * -8 });
   };
+  // Tilt with the phone: iOS asks once (on the first tap of a card).
+  const motionOn = useRef(false);
+  const startMotion = () => {
+    if (!motion || motionOn.current || typeof window === "undefined" || !("DeviceOrientationEvent" in window)) return;
+    const listen = () => {
+      motionOn.current = true;
+      let sx = 0, sy = 0;
+      window.addEventListener("deviceorientation", (e) => {
+        if (e.gamma == null || e.beta == null) return;
+        const tx = Math.max(-1, Math.min(1, e.gamma / 25)) * 7, ty = Math.max(-1, Math.min(1, (e.beta - 50) / 25)) * -7;
+        sx += (tx - sx) * 0.25; sy += (ty - sy) * 0.25;
+        setTilt({ x: sx, y: sy });
+      });
+    };
+    const req = window.DeviceOrientationEvent?.requestPermission;
+    if (typeof req === "function") req().then((p) => p === "granted" && listen()).catch(() => {}); else listen();
+  };
+  useEffect(() => { if (motion && !window.DeviceOrientationEvent?.requestPermission) startMotion(); }, [motion]); // eslint-disable-line react-hooks/exhaustive-deps
   const glassFx = look.glass ? { backdropFilter: "blur(22px) saturate(160%)", WebkitBackdropFilter: "blur(22px) saturate(160%)" } : {};
   return (
     <div>
@@ -78,13 +96,14 @@ function CardStack({ cards, onOpen, look }) {
           const border = look.border ? `1px solid ${look.border}` : "none";
           const shadow = depth !== 0 ? "none" : look.family === "aurora" ? "0 16px 32px -18px rgba(40,30,20,.35)" : look.glass ? "0 18px 40px -16px rgba(20,20,30,.35)" : "0 18px 36px -14px rgba(10,10,25,.5)";
           return (
-            <div key={c.id} ref={depth === 0 ? topRef : null} onClick={() => (depth === 0 ? open(c) : setTop(i))}
+            <div key={c.id} ref={depth === 0 ? topRef : null} onClick={() => { startMotion(); depth === 0 ? open(c) : setTop(i); }}
               className="absolute left-0 right-0 rounded-[26px] cursor-pointer select-none overflow-hidden"
               style={{ top: 22, height: 206, background: skin.background, color: look.text, zIndex: 10 - depth, padding: depth === 0 ? 18 : 0, border, ...glassFx,
                 transform: depth === 0 ? `rotateY(${tilt.x}deg) rotateX(${tilt.y}deg)` : `translateY(${-depth * 11}px) scale(${1 - depth * 0.05})`, transformOrigin: depth === 0 ? "center" : "top center",
                 transition: "transform .3s ease, background .4s ease", boxShadow: shadow }}>
               {depth === 0 && look.edge && <div className="absolute inset-0 pointer-events-none rounded-[26px]" style={{ padding: 1.2, background: look.edge,
                 WebkitMask: "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)", WebkitMaskComposite: "xor", mask: "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)", maskComposite: "exclude" }} />}
+              {depth === 0 && motion && <div className="absolute inset-0 pointer-events-none" style={{ background: `radial-gradient(60% 50% at ${50 + tilt.x * 6}% ${30 - tilt.y * 6}%, rgba(255,255,255,.16), transparent 70%)` }} />}
               {depth === 0 && <div className="relative" style={{ animation: "ml-fadein .35s ease" }}>{c.body}</div>}
             </div>
           );
@@ -127,7 +146,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, motion = true }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -285,7 +304,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
 
   const SECTION = {
-    cards: <div data-tour="hero"><CardStack cards={cards} onOpen={onNav} look={look} /></div>,
+    cards: <div data-tour="hero"><CardStack cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
     flow: (() => { const fl = salaryFlow(state, defaultFlowMonth(state, fxRates), fxRates); return fl.total > 0 ? (
       <Card className="p-4"><SalaryBar flow={fl} currency={currency} />
         <button onClick={() => onNav("reports")} className="mt-1 text-[12px] font-semibold" style={{ color: t.ink }}>See the full flow →</button></Card>) : null; })(),

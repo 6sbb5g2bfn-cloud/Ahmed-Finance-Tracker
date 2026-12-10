@@ -9,6 +9,7 @@ import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { fmtDate, fmtNum, todayISO, uid, addMonthsISO, addDaysISO, thisMonthKey } from "../lib/utils";
 import { BRANDS, brandOf, usedBrands, lastCategoryFor } from "../lib/brands";
 import BrandLogo from "../components/BrandLogo";
+import VoiceAdd from "../components/VoiceAdd";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
   GhostButton, PrimaryButton, TextInput, ConfirmDialog, SwipeRow, QuickMenu,
@@ -196,6 +197,15 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
 
   return (
     <div className="pb-2">
+      {isNew && <VoiceAdd onFill={(f) => {
+        if (f.type) setType(f.type);
+        if (f.amount) setAmount(String(f.amount));
+        if (f.accountId) setAccountId(f.accountId);
+        if (f.categoryId) { setCategoryId(f.categoryId); setOpenParent(rootOf(state.categories, f.categoryId)); }
+        if (f.date) setDate(f.date);
+        if (f.note) setNotes(f.note);
+        if (f.currency) setTimeout(() => setTxCurrency(f.currency), 0);
+      }} />}
       <SelectPills
         options={[{ id: "expense", label: "Expense" }, { id: "income", label: "Income" }, { id: "transfer", label: "Transfer" }]}
         value={type} onChange={setType}

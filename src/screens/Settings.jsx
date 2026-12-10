@@ -7,6 +7,7 @@ import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
 import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded } from "../lib/appearance";
 import { CARD_STYLES, CARD_FAMILIES, cardStyle } from "../lib/cardStyles";
+import { scriptableCode } from "../lib/widget";
 
 function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent, onToggleExcluded }) {
   const t = useTheme();
@@ -121,6 +122,16 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
         <div className="text-[30px] mt-0.5" style={{ fontFamily: "var(--ml-font-num)", fontWeight: "var(--ml-num-weight, 700)", letterSpacing: -0.5 }}>1,234,567 <span className="text-[13px] opacity-80">EGP</span></div>
         <div className="text-[13px] mt-1 opacity-90">البيت › سوبر ماركت وتموين · 594.41</div>
       </div>
+
+      {[["motion", "Cards move with your phone", "Tilt and a soft light on the home cards"], ["sounds", "Sounds", "A soft sound when you add, close a month or earn a badge"]].map(([k, l, d]) => {
+        const on = a[k] !== false;
+        return (
+          <button key={k} onClick={() => onSet({ [k]: !on })} className="mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+            <span><span className="block text-[14px] font-medium">{l}</span><span className="block text-[11px]" style={{ color: t.textSoft }}>{d}</span></span>
+            <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} /></span>
+          </button>
+        );
+      })}
 
       <div className="mt-5 text-[13px] font-semibold">Theme</div>
       <div className="grid grid-cols-4 gap-2 mt-2">
@@ -240,6 +251,7 @@ export default function SettingsScreen({
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const fileRef = useRef(null);
   const [autoOpen, setAutoOpen] = useState(false);
+  const [widgetOpen, setWidgetOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
 
   return (
@@ -302,10 +314,14 @@ export default function SettingsScreen({
       <SectionTitle>Automation</SectionTitle>
       <div className="px-4"><Card>
         <Row onClick={() => setAutoOpen(true)} left={<div className="flex items-center gap-2.5"><MessageSquareText size={16} color={t.textSoft} /><span className="text-[14px]">Log bank SMS automatically</span></div>} right={<span className="flex items-center gap-1 text-[12px]" style={{ color: t.textSoft }}>{hasApiToken ? "On" : "Set up"}<ChevronRight size={15} color={t.textSoft} /></span>} />
+        <Row onClick={() => setWidgetOpen(true)} left={<div className="flex items-center gap-2.5"><Smartphone size={16} color={t.textSoft} /><span className="text-[14px]">iPhone home-screen widget</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]">Take the app tour again</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
       </Card></div>
       <Sheet open={lookOpen} onClose={() => setLookOpen(false)} title="Theme and font">
         {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
+      </Sheet>
+      <Sheet open={widgetOpen} onClose={() => setWidgetOpen(false)} title="iPhone home-screen widget">
+        {widgetOpen && <WidgetSetup hasApiToken={hasApiToken} />}
       </Sheet>
       <Sheet open={autoOpen} onClose={() => setAutoOpen(false)} title="Log bank SMS automatically">
         {autoOpen && <AutoLogSetup hasApiToken={hasApiToken} onCreateApiToken={onCreateApiToken} />}
@@ -387,6 +403,32 @@ function HomeCardPicker({ value, onPick }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/* The iPhone widget runs in Scriptable (free) with the same personal key as the SMS automation. */
+function WidgetSetup({ hasApiToken }) {
+  const t = useTheme();
+  const [key, setKey] = useState("");
+  const [copied, setCopied] = useState(false);
+  const url = `${typeof window !== "undefined" ? window.location.origin : ""}/api/widget`;
+  const code = scriptableCode(url, key.trim());
+  const copy = async () => { try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
+  const Step = ({ n, children }) => (
+    <div className="flex gap-3 mt-3"><span className="rounded-full flex items-center justify-center shrink-0 text-[12px] font-semibold" style={{ width: 22, height: 22, background: t.ink, color: t.bg }}>{n}</span><div className="text-[13px] leading-relaxed">{children}</div></div>
+  );
+  return (
+    <div className="pb-2">
+      <div className="text-[13px]" style={{ color: t.textSoft }}>Shows what you can spend today, what's left of your limit and the next payments on your home screen. It updates every time you open Mega Ledger.</div>
+      {!hasApiToken && <div className="mt-3 text-[12.5px] rounded-xl p-3" style={{ background: t.bgAlt }}>You need your personal key first: Settings → <b>Log bank SMS automatically</b> → Make my key.</div>}
+      <Step n="1">Install <b>Scriptable</b> from the App Store (free).</Step>
+      <Step n="2">Paste your personal key here (the same one the SMS shortcut uses):
+        <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="your key" className="mt-2 w-full px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, fontFamily: "ui-monospace, monospace" }} />
+      </Step>
+      <Step n="3"><button onClick={copy} className="px-3 py-1.5 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}>{copied ? "Copied ✓" : "Copy the widget script"}</button> then in Scriptable tap <b>+</b>, paste, and name it <b>Mega Ledger</b>.</Step>
+      <Step n="4">Long-press your home screen → <b>+</b> → <b>Scriptable</b> → pick a size → tap the widget → Script: <b>Mega Ledger</b>.</Step>
+      <div className="mt-4 text-[11px]" style={{ color: t.textFaint }}>Lost your key? Make a new one from the SMS setup, then paste it into both the SMS shortcut and here.</div>
     </div>
   );
 }
