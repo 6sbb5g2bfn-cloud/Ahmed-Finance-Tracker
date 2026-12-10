@@ -142,6 +142,13 @@ export function monthSaved(state, key, fxRates = {}) {
   return expenseParts(state, txInMonth(state, key), fxRates, true).reduce((s, p) => s + p.amount, 0);
 }
 
+// Money that went to savings, jamʿiyas and asset installments this month, by category.
+export function categorySaved(state, key, fxRates = {}) {
+  const map = {};
+  for (const p of expenseParts(state, txInMonth(state, key), fxRates, true)) map[p.categoryId] = (map[p.categoryId] || 0) + p.amount;
+  return map;
+}
+
 export function categorySpend(state, key, fxRates = {}) {
   const map = {};
   for (const p of expenseParts(state, txInMonth(state, key), fxRates, false)) map[p.categoryId] = (map[p.categoryId] || 0) + p.amount;
