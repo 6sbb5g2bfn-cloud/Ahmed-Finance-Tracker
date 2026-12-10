@@ -33,10 +33,12 @@ export const DARK = {
 // One colour per top-level category, in order — used for chips, bars, charts.
 export const CATEGORY_HUES = ["#FF8A3D", "#2EB8A6", "#F25C8A", "#F6B93B", "#5B4BDB", "#3BA3F6", "#8BC34A", "#B06CE0", "#EF6B4A", "#14A3A3", "#9AA0B8"];
 
-export const FONT_DISPLAY = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif";
-// Big money figures: an elegant serif (Arabic text still falls back to Plex Arabic)
-export const FONT_NUM = "'Instrument Serif', 'IBM Plex Sans Arabic', Georgia, serif";
-export const FONT_UI = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif";
+// Fonts follow the user's choice in Settings → Appearance (see lib/appearance.js)
+export const FONT_DISPLAY = "var(--ml-font, 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif)";
+// Big money figures: same as text, or an elegant serif if chosen
+export const FONT_NUM = "var(--ml-font-num, 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif)";
+export const NUM_WEIGHT = "var(--ml-num-weight, 700)";
+export const FONT_UI = "var(--ml-font, 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif)";
 
 export const CURRENCIES = ["EGP", "SAR", "USD", "EUR", "GBP", "AED", "KWD"];
 

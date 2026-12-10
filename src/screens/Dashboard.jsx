@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY, FONT_NUM, CATEGORY_HUES } from "../lib/constants";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, CATEGORY_HUES } from "../lib/constants";
 import { rollUp, categoryHue, spendIncludingChildren } from "../lib/categories";
 import { fmtNum, fmtDate, fmtDateLong, todayISO, thisMonthKey, daysBetween, monthLabel } from "../lib/utils";
 import {
@@ -121,7 +121,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <div data-tour="hero" className="rounded-[26px] p-5" style={{ background: t.hero, color: t.heroText }}>
           <div className="text-[13px] opacity-80">Net worth</div>
           <div className="mt-0.5 flex items-baseline gap-2">
-            <span style={{ fontFamily: FONT_NUM, fontSize: 46, fontWeight: 400, lineHeight: 1.05, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}><CountUp value={netW} /></span>
+            <span style={{ fontFamily: FONT_NUM, fontSize: 42, fontWeight: NUM_WEIGHT, lineHeight: 1.05, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}><CountUp value={netW} /></span>
             <span className="text-[15px] font-medium opacity-75">{currency}</span>
           </div>
           <div className="flex gap-2 mt-3.5">

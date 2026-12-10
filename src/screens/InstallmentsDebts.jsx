@@ -116,8 +116,8 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
       {offsetOption && (
         <button onClick={() => setOffset(!offset)} className="mt-5 w-full flex items-start gap-3 text-left p-3 rounded-2xl"
-          style={{ background: offset ? "rgba(91,75,219,0.10)" : "transparent", border: `1px solid ${offset ? "#5B4BDB" : "rgba(128,128,128,0.25)"}` }}>
-          <span className="mt-0.5 rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: offset ? "#5B4BDB" : "transparent", border: offset ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{offset ? "✓" : ""}</span>
+          style={{ background: offset ? "color-mix(in srgb, var(--ml-ink, #5B4BDB) 12%, transparent)" : "transparent", border: `1px solid ${offset ? "var(--ml-ink, #5B4BDB)" : "rgba(128,128,128,0.25)"}` }}>
+          <span className="mt-0.5 rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: offset ? "var(--ml-ink, #5B4BDB)" : "transparent", border: offset ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{offset ? "✓" : ""}</span>
           <span>
             <span className="block text-[14px] font-medium">{offsetOption}</span>
             <span className="block text-[11px] mt-0.5" style={{ color: "#8A9289" }}>Closes the debt without recording any money in or out.</span>
@@ -168,8 +168,8 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
               return (
                 <div key={d.id}>
                 <button onClick={() => toggle(d)} className="w-full flex items-center gap-3 text-left p-3 rounded-2xl"
-                  style={{ background: on ? "rgba(91,75,219,0.10)" : "transparent", border: `1px solid ${on ? "#5B4BDB" : "rgba(128,128,128,0.25)"}` }}>
-                  <span className="rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: on ? "#5B4BDB" : "transparent", border: on ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{on ? "✓" : ""}</span>
+                  style={{ background: on ? "color-mix(in srgb, var(--ml-ink, #5B4BDB) 12%, transparent)" : "transparent", border: `1px solid ${on ? "var(--ml-ink, #5B4BDB)" : "rgba(128,128,128,0.25)"}` }}>
+                  <span className="rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: on ? "var(--ml-ink, #5B4BDB)" : "transparent", border: on ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{on ? "✓" : ""}</span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-[14px] font-medium truncate">{d.person}{d.notes ? ` · ${d.notes}` : ""}</span>
                     <span className="block text-[11px]" style={{ color: "#8A9289" }}>owes {fmtNum(_debtRemaining(d))} {d.currency || main}{(d.currency || main) !== accCur ? ` ≈ ${fmtNum(inAcc(d))} ${accCur}` : ""}</span>

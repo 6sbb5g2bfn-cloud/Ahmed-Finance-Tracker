@@ -1,6 +1,6 @@
 import { Sparkles, Receipt, Trophy, Flame, ScanLine, Target, PiggyBank, Shield, ShieldCheck, Moon, HandCoins, Lock } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY, FONT_NUM } from "../lib/constants";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { Screen, SectionTitle, Card, ProgressBar } from "../components/ui";
 import { achievements, streaks } from "../lib/achievements";
 
@@ -18,7 +18,7 @@ export default function AchievementsScreen({ state, fxRates }) {
         <div className="rounded-[26px] p-5 flex items-center justify-between" style={{ background: t.hero, color: t.heroText }}>
           <div>
             <div className="text-[13px] opacity-80">Logging streak</div>
-            <div className="flex items-baseline gap-2 mt-0.5"><span style={{ fontFamily: FONT_NUM, fontSize: 52, lineHeight: 1 }}>{st.current}</span><span className="text-[15px] opacity-80">day{st.current === 1 ? "" : "s"}</span></div>
+            <div className="flex items-baseline gap-2 mt-0.5"><span style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 52, lineHeight: 1 }}>{st.current}</span><span className="text-[15px] opacity-80">day{st.current === 1 ? "" : "s"}</span></div>
             <div className="text-[12px] opacity-80 mt-1">Best {st.best} · {st.loggedToday ? "today's logged" : "log something today to keep it"}</div>
           </div>
           <Flame size={54} strokeWidth={1.4} style={{ opacity: st.current ? 1 : 0.4 }} />
