@@ -19,17 +19,20 @@ export default async function handler(req, res) {
     const me = u.user.id;
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
 
-    const { data: tx } = await supabase.from("transactions").select("*").eq("id", String(body.txId || "")).eq("user_id", me).maybeSingle();
+    const { data: tx } = await supabase.from("transactions").select("*").eq("id", String(body.txId || "")).maybeSingle();
     if (!tx) return res.status(404).json({ error: "Not found" });
     const accIds = [tx.account_id, tx.to_account_id].filter(Boolean);
-    const { data: shares } = await supabase.from("account_shares").select("*").eq("owner_id", me).in("account_id", accIds);
-    if (!shares?.length) return res.status(200).json({ sent: 0 });
+    // the owner recorded it → tell the viewers; a viewer sent money in → tell the owner
+    const owner = tx.user_id === me;
+    const q = supabase.from("account_shares").select("*").in("account_id", accIds);
+    const { data: shares } = await (owner ? q.eq("owner_id", me) : q.eq("viewer_id", me).eq("owner_id", tx.user_id));
+    if (!shares?.length) return res.status(owner ? 200 : 403).json({ sent: 0 });
 
     const accId = shares[0].account_id;
     const [{ data: acc }, { data: txs }, { data: cats }] = await Promise.all([
       supabase.from("accounts").select("*").eq("id", accId).single(),
       supabase.from("transactions").select("type, amount, to_amount, account_id, to_account_id").or(`account_id.eq.${accId},to_account_id.eq.${accId}`),
-      supabase.from("categories").select("id, name, parent_id").eq("user_id", me),
+      supabase.from("categories").select("id, name, parent_id").eq("user_id", tx.user_id),
     ]);
     let bal = Number(acc?.initial_balance || 0);
     for (const t of txs || []) {
@@ -43,12 +46,12 @@ export default async function handler(req, res) {
     const c = (cats || []).find((x) => x.id === tx.category_id);
     const p = c?.parent_id ? (cats || []).find((x) => x.id === c.parent_id) : null;
     const what = tx.type === "expense" ? [p?.name, c?.name].filter(Boolean).join(" › ") : tx.type === "income" || tx.to_account_id === accId ? "دخل للحساب" : "خرج من الحساب";
-    const who = shares[0].owner_name || "مصروف البيت";
+    const who = owner ? (shares[0].owner_name || "مصروف البيت") : "وصلك مصروف البيت";
     const title = `${who} · ${fmt(Number(tx.amount))}`;
     const text = `${what}${tx.notes ? ` · ${tx.notes}` : ""} — فاضل ${fmt(bal)} في ${acc?.name || "الحساب"}`;
 
     webpush.setVapidDetails("mailto:noreply@example.com", process.env.VITE_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
-    const viewers = [...new Set(shares.map((s) => s.viewer_id))];
+    const viewers = owner ? [...new Set(shares.map((s) => s.viewer_id))] : [tx.user_id];
     const { data: subs } = await supabase.from("push_subscriptions").select("user_id, endpoint, p256dh, auth").in("user_id", viewers);
     let sent = 0;
     for (const s of subs || []) {

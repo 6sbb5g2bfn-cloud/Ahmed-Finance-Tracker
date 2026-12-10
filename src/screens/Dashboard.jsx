@@ -148,7 +148,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, motion = true }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, onSaveCardOrder, motion = true }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -305,8 +305,19 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
       : [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, 5)
           .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
 
+  // Card order: yours if set, else accounts first
+  const savedOrder = state.meta.extras?.cardOrder || ["accounts", "month", "worth", "ef", "gold", "zakat"];
+  const rank = (id) => { const i = savedOrder.indexOf(id); return i < 0 ? 99 : i; };
+  cards.sort((a, b) => rank(a.id) - rank(b.id));
+  const moveCard = (i, d) => {
+    const ids = cards.map((c) => c.id); const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    onSaveCardOrder?.([...ids, ...savedOrder.filter((x) => !ids.includes(x))]);
+  };
+
   const SECTION = {
-    cards: <div data-tour="hero"><CardStack cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
+    cards: <div data-tour="hero"><CardStack key={cards.map((c) => c.id).join()} cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
     flow: (() => { const fl = salaryFlow(state, defaultFlowMonth(state, fxRates), fxRates); return fl.total > 0 ? (
       <Card className="p-4"><SalaryBar flow={fl} currency={currency} />
         <button onClick={() => onNav("reports")} className="mt-1 text-[12px] font-semibold" style={{ color: t.ink }}>See the full flow →</button></Card>) : null; })(),
@@ -473,6 +484,19 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           );
         })}
         <button onClick={() => onSaveLayout(null)} className="mt-3 text-[13px]" style={{ color: t.ink }}>Reset to default</button>
+        <div className="text-[13px] font-semibold mt-6">ترتيب الكروت</div>
+        <div className="text-[12px] mb-1" style={{ color: t.textSoft }}>اللي فوق هو اللي يظهر في الوش.</div>
+        {cards.map((c, i) => (
+          <div key={c.id} className="flex items-center gap-2 py-2" style={{ borderBottom: `1px solid ${t.line}` }}>
+            <div className="flex flex-col">
+              <button onClick={() => moveCard(i, -1)} disabled={i === 0} aria-label="Move up" className="p-0.5" style={{ opacity: i === 0 ? 0.3 : 1 }}><ChevronUp size={16} /></button>
+              <button onClick={() => moveCard(i, 1)} disabled={i === cards.length - 1} aria-label="Move down" className="p-0.5" style={{ opacity: i === cards.length - 1 ? 0.3 : 1 }}><ChevronDown size={16} /></button>
+            </div>
+            <span className="rounded-md shrink-0" style={{ width: 22, height: 15, background: c.bg }} />
+            <span className="flex-1 text-[14px]">{c.label}</span>
+            {i === 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: t.bgAlt, color: t.ink }}>في الوش</span>}
+          </div>
+        ))}
         <button onClick={() => { setEditOpen(false); setMonthOpen(true); }} className="mt-6 w-full flex items-center justify-between px-3 py-3 rounded-xl text-[14px]" style={{ background: t.bgAlt }}>
           <span>كارت الشهر: الليميت والالتزامات</span><ChevronRight size={16} />
         </button>

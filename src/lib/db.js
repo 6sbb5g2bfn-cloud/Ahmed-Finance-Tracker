@@ -693,6 +693,12 @@ export async function shareAccount(accountId, email, ownerName) {
   if (res.error) throw new Error(/function|schema cache/i.test(res.error.message) ? "Run the shared-accounts SQL in Supabase first." : res.error.message);
   return res.data;
 }
+// Put money into an account someone shares with you; returns the new row's id (it's theirs).
+export async function sendToShared(accountId, amount, date, note) {
+  const res = await supabase.rpc("send_to_shared", { p_account: accountId, p_amount: amount, p_date: date, p_note: note || "" });
+  if (res.error) throw new Error(/function|schema cache/i.test(res.error.message) ? "Run part 2 of the shared-accounts SQL in Supabase first." : res.error.message);
+  return res.data;
+}
 export async function unshareAccount(shareId) {
   must(await supabase.from("account_shares").delete().eq("id", shareId), "Stopping the share");
 }

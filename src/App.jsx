@@ -298,6 +298,23 @@ function FinanceApp({ userId, userEmail }) {
       if (token) fetch("/api/share-notify", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ txId: tx.id }) }).catch(() => {});
     } catch { /* offline */ }
   };
+  // Home money: lands in the shared account on her side, and as your expense here.
+  const handleSendHome = async ({ to, from, amount, fromAmount, categoryId, note, date }) => {
+    try {
+      const theirId = await db.sendToShared(to, amount, date, note || "مصروف البيت");
+      const accName = shared?.accounts?.find((a) => a.id === to)?.name || "";
+      const saved = await db.createTransaction(userId, { type: "expense", amount: fromAmount, categoryId, accountId: from, toAccountId: null, date, notes: `→ ${accName}${note ? ` · ${note}` : ""}` });
+      replaceIn("transactions", saved);
+      handleSaveExtras({ houseSend: { to, from, cat: categoryId } }, true);
+      try {
+        const token = (await supabase.auth.getSession()).data.session?.access_token;
+        if (token) fetch("/api/share-notify", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ txId: theirId }) }).catch(() => {});
+      } catch { /* offline */ }
+      await loadShared();
+      sounds.added(); toast("Sent ✓");
+      return true;
+    } catch (e) { errorToast(e); return false; }
+  };
   const handleDeleteTransaction = async (id) => {
     try {
       await db.deleteTransaction(userId, id);
@@ -882,6 +899,7 @@ function FinanceApp({ userId, userEmail }) {
             onAsk={() => setAskOpen(true)}
             onPayday={() => setPaydayOpen(true)}
             shared={shared} onOpenHousehold={() => setActiveTab("household")}
+            onSaveCardOrder={(o) => handleSaveExtras({ cardOrder: o }, true)}
             onReviewMonth={setMonthCloseKey}
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} motion={appearance.motion !== false} />}
@@ -909,7 +927,8 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
           {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "freedom" && <FreedomScreen state={appState} fxRates={fxRates} />}
-          {activeTab === "household" && <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} />}
+          {activeTab === "household" && <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared}
+            myState={appState} fxRates={fxRates} onSend={handleSendHome} />}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
