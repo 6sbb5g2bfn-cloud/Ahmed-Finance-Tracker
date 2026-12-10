@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI } from "./lib/constants";
@@ -24,6 +24,9 @@ import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/Emergency
 import ZakatScreen from "./screens/Zakat";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
+import Celebrate from "./components/Celebrate";
+import AchievementsScreen from "./screens/Achievements";
+import { achievements } from "./lib/achievements";
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
@@ -70,6 +73,7 @@ function FinanceApp({ userId, userEmail }) {
   const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
   const [tourOpen, setTourOpen] = useState(false);
   const [accDetail, setAccDetail] = useState(null);
+  const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
@@ -458,10 +462,10 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- small settings: tour, card cycles, achievements ---- */
-  const handleSaveExtras = async (patch) => {
+  const handleSaveExtras = async (patch, silent = false) => {
     const next = { ...(appState.meta.extras || {}), ...patch };
     setAppState((p) => ({ ...p, meta: { ...p.meta, extras: next } }));
-    try { await db.setExtras(userId, next); } catch (e) { if (!patch.tourDone) errorToast(e); }
+    try { await db.setExtras(userId, next); } catch (e) { if (!silent && !patch.tourDone) errorToast(e); }
   };
   const finishTour = () => {
     setTourOpen(false);
@@ -476,6 +480,21 @@ function FinanceApp({ userId, userEmail }) {
       return token;
     } catch (e) { errorToast(e); return null; }
   };
+
+  // a badge newly earned → celebrate once (the first time this runs, everything
+  // already earned is just recorded, no pop-ups)
+  const earnedKey = useMemo(() => (appState ? achievements(appState, fxRates).filter((a) => a.earned).map((a) => a.id).join(",") : ""), [appState, fxRates]);
+  useEffect(() => {
+    if (!appState || locked || tourOpen) return;
+    const earned = earnedKey ? earnedKey.split(",") : [];
+    const seen = appState.meta.extras?.badgesSeen;
+    if (!Array.isArray(seen)) { handleSaveExtras({ badgesSeen: earned }, true); return; }
+    const fresh = earned.filter((id) => !seen.includes(id));
+    if (fresh.length) {
+      setCelebrate(achievements(appState, fxRates).find((a) => a.id === fresh[0]));
+      handleSaveExtras({ badgesSeen: [...seen, ...fresh] }, true);
+    }
+  }, [earnedKey, locked, tourOpen]); // eslint-disable-line
 
   /* ---- monthly recap ---- */
   const openWrapped = (auto) => {
@@ -707,6 +726,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
+          {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
@@ -722,6 +742,7 @@ function FinanceApp({ userId, userEmail }) {
           <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={(id) => (id === "wrapped" ? openWrapped(false) : setActiveTab(id))} />
           {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
+          {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
 
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}

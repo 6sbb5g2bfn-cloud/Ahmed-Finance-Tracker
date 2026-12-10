@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { ZakatCard } from "./Zakat";
+import { streaks } from "../lib/achievements";
 import {
   Wallet, Gem, Sparkles, ArrowDownRight, ArrowUpRight, Repeat, CreditCard, Copy,
-  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon, Eye, EyeOff,
+  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon, Eye, EyeOff, Flame,
 } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
@@ -102,6 +103,18 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           </button>
         </div>
       </div>
+
+      {(() => {
+        const st = streaks(state);
+        return (
+          <div className="px-4 mt-3">
+            <button onClick={() => onNav("achievements")} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold active:opacity-70"
+              style={{ background: st.current ? "rgba(242,166,0,0.14)" : t.bgAlt, color: st.current ? t.gold : t.textSoft }}>
+              <Flame size={14} /> {st.current ? `${st.current}-day streak${st.loggedToday ? "" : " · log today to keep it"}` : "Start a streak — log something today"}
+            </button>
+          </div>
+        );
+      })()}
 
       {/* HERO */}
       <div className="px-4 mt-4">
