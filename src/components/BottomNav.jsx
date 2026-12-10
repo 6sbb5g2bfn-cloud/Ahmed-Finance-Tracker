@@ -12,7 +12,7 @@ export default function BottomNav({ active, onNav, onAdd, onMore }) {
   ];
   return (
     <div className="fixed left-0 right-0 bottom-0 z-40 px-3" style={{ maxWidth: 480, margin: "0 auto", paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
-      <div className="flex items-center justify-around px-2 rounded-[24px]" style={{ height: 66, background: t.navBg || t.card, boxShadow: "0 6px 24px rgba(27,29,42,0.14)", border: `1px solid ${t.cardBorder || "transparent"}` }}>
+      <div className="flex items-center justify-around px-2 rounded-[24px]" style={{ height: 66, background: `color-mix(in srgb, ${t.navBg || t.card} 72%, transparent)`, backdropFilter: "blur(18px) saturate(180%)", WebkitBackdropFilter: "blur(18px) saturate(180%)", boxShadow: "0 6px 24px rgba(27,29,42,0.14)", border: `1px solid color-mix(in srgb, ${t.line} 70%, transparent)` }}>
         {items.map((it) => {
           if (!it) {
             return (

@@ -81,7 +81,7 @@ export function Amount({ value, size = "base", tone, prefix = "" }) {
   const hero = size === "xl" || size === "xxl";
   return (
     <span className={sizeClass} style={{ fontFamily: hero ? FONT_NUM : FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: hero ? NUM_WEIGHT : 700, ...(hero ? { fontSize: size === "xxl" ? 42 : 34, letterSpacing: -0.5 } : {}) }}>
-      {prefix}{hero ? <CountUp value={value} /> : fmtNum(value)}
+      {prefix}{hero ? <Odometer value={value} /> : fmtNum(value)}
     </span>
   );
 }
@@ -205,14 +205,60 @@ export function ConfirmDialog({ open, title, message, onCancel, onConfirm, confi
   );
 }
 
+// Island-style toast: a black pill that grows out of the top of the screen, then shrinks away.
 export function Toast({ message }) {
-  const t = useTheme();
-  if (!message) return null;
+  const [shown, setShown] = useState(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (message) { setShown(message); const id = requestAnimationFrame(() => setOpen(true)); return () => cancelAnimationFrame(id); }
+    setOpen(false);
+    const id = setTimeout(() => setShown(null), 380);
+    return () => clearTimeout(id);
+  }, [message]);
+  if (!shown) return null;
+  const bad = /wrong|couldn|failed|error|run supabase|isn't|not /i.test(shown);
   return (
-    <div className="fixed left-0 right-0 z-[70] flex justify-center px-6" style={{ bottom: 100, maxWidth: 480, margin: "0 auto" }}>
-      <div className="px-4 py-2.5 rounded-full text-[13px] font-medium shadow-lg" style={{ background: t.ink, color: t.bg }}>
-        {message}
+    <div className="fixed left-0 right-0 z-[95] flex justify-center pointer-events-none" style={{ top: "calc(env(safe-area-inset-top) + 8px)" }}>
+      <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-[13px] font-medium"
+        style={{ background: "#000", color: "#fff", borderRadius: 26, height: open ? 46 : 30, maxWidth: open ? 360 : 110, width: "auto",
+          padding: open ? "0 18px" : "0 12px", opacity: open ? 1 : 0.85, transition: "all .42s cubic-bezier(.2,.8,.2,1)", boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>
+        <span style={{ width: 8, height: 8, borderRadius: 4, background: bad ? "#FF6B8A" : "#5DCAA5", flexShrink: 0 }} />
+        <span className="truncate" style={{ opacity: open ? 1 : 0, transition: "opacity .2s .15s" }}>{shown}</span>
       </div>
+    </div>
+  );
+}
+
+// Digits that roll into place like an odometer (falls back to dots when amounts are hidden).
+export function Odometer({ value }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => { const id = setTimeout(() => setShown(value), 60); return () => clearTimeout(id); }, [value]);
+  const text = fmtNum(shown);
+  if (!/\d/.test(text)) return <>{text}</>;
+  return (
+    <span style={{ display: "inline-flex", direction: "ltr" }}>
+      {[...text].map((ch, i) => /\d/.test(ch) ? (
+        <span key={i} style={{ display: "inline-block", height: "1.1em", overflow: "hidden", lineHeight: "1.1em" }}>
+          <span style={{ display: "block", transform: `translateY(-${Number(ch) * 10}%)`, transition: `transform ${0.7 + (i % 4) * 0.08}s cubic-bezier(.2,.8,.2,1)` }}>
+            {"0123456789".split("").map((d) => <span key={d} style={{ display: "block", height: "1.1em" }}>{d}</span>)}
+          </span>
+        </span>
+      ) : <span key={i}>{ch}</span>)}
+    </span>
+  );
+}
+
+// Grey outline of the home page while data loads.
+export function HomeSkeleton({ t }) {
+  const blk = (h, w = "100%", r = 14, mt = 10) => <div style={{ height: h, width: w, borderRadius: r, marginTop: mt, background: t.line, animation: "ml-pulse 1.1s ease-in-out infinite" }} />;
+  return (
+    <div style={{ minHeight: "100vh", background: t.bg, padding: "calc(env(safe-area-inset-top) + 24px) 16px 0", maxWidth: 480, margin: "0 auto" }}>
+      <style>{`@keyframes ml-pulse{0%,100%{opacity:.5}50%{opacity:1}}`}</style>
+      <div style={{ display: "flex", justifyContent: "space-between" }}><div style={{ flex: 1 }}>{blk(12, "45%", 6, 0)}{blk(22, "65%", 8, 8)}</div>{blk(36, 36, 18, 0)}</div>
+      {blk(206, "100%", 26, 30)}
+      {blk(44, "100%", 16, 18)}
+      <div style={{ display: "flex", gap: 8 }}>{blk(62, "33%")}{blk(62, "33%")}{blk(62, "33%")}</div>
+      {blk(120, "100%", 18, 14)}
     </div>
   );
 }

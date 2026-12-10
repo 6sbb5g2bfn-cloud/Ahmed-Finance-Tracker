@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
   Settings as SettingsIcon, Eye, EyeOff, Flame, ScanLine, Plus, ArrowLeftRight, ChevronRight, CalendarClock,
-  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, ChevronUp, ChevronDown, Moon, ShieldCheck,
+  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, RefreshCw, ChevronUp, ChevronDown, Moon, ShieldCheck,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { categoryHue, categoryPath } from "../lib/categories";
 import { fmtNum, fmtDate, todayISO, daysBetween } from "../lib/utils";
 import { totalBalance, totalAssetsValue, accountBalance, frequentTransactions, upcomingPayments } from "../lib/calculations";
-import { Screen, Card, CategoryIcon, CountUp, Sheet } from "../components/ui";
+import { Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
 import { streaks } from "../lib/achievements";
 import { monthCard, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
 import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
@@ -30,31 +30,57 @@ function Ring({ pct, size = 84, stroke = 9, label }) {
 }
 
 /* Summary cards stacked like a wallet: tap the card or swipe to move to the next, tap a dot to jump. */
-function CardStack({ cards }) {
+function CardStack({ cards, onOpen }) {
   const [top, setTop] = useState(0);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [grow, setGrow] = useState(null); // card growing into its page
   const start = useRef(null);
+  const topRef = useRef(null);
   const n = cards.length;
   const go = (d) => setTop((x) => (x + d + n) % n);
   if (!n) return null;
+  const open = (c) => {
+    const r = topRef.current?.getBoundingClientRect();
+    if (!r || !c.nav) return;
+    setGrow({ bg: c.bg, from: r, expanded: false });
+    requestAnimationFrame(() => requestAnimationFrame(() => setGrow((g) => g && { ...g, expanded: true })));
+    setTimeout(() => { onOpen(c.nav); setTimeout(() => setGrow(null), 120); }, 360);
+  };
+  const onMove = (e) => {
+    const r = topRef.current?.getBoundingClientRect(); const p = e.touches ? e.touches[0] : e;
+    if (!r || !p) return;
+    setTilt({ x: ((p.clientX - r.left) / r.width - 0.5) * 10, y: ((p.clientY - r.top) / r.height - 0.5) * -10 });
+  };
   return (
     <div>
-      <div className="relative" style={{ height: 232 }}
-        onTouchStart={(e) => { start.current = e.touches[0].clientX; }}
-        onTouchEnd={(e) => { if (start.current == null) return; const dx = e.changedTouches[0].clientX - start.current; start.current = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }}>
+      <style>{`@keyframes ml-shine{0%{transform:translateX(-170%) skewX(-20deg)}60%,100%{transform:translateX(420%) skewX(-20deg)}}`}</style>
+      <div className="relative" style={{ height: 232, perspective: 800 }}
+        onTouchStart={(e) => { start.current = e.touches[0].clientX; onMove(e); }}
+        onTouchMove={onMove}
+        onMouseMove={onMove}
+        onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+        onTouchEnd={(e) => { setTilt({ x: 0, y: 0 }); if (start.current == null) return; const dx = e.changedTouches[0].clientX - start.current; start.current = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }}>
         {cards.map((c, i) => {
           const depth = (i - top + n) % n;
           if (depth > 2) return null;
           return (
-            <div key={c.id} onClick={() => (depth === 0 ? go(1) : setTop(i))}
-              className="absolute left-0 right-0 rounded-[26px] cursor-pointer select-none"
+            <div key={c.id} ref={depth === 0 ? topRef : null} onClick={() => (depth === 0 ? open(c) : setTop(i))}
+              className="absolute left-0 right-0 rounded-[26px] cursor-pointer select-none overflow-hidden"
               style={{ top: 22, height: 206, background: c.bg, color: "#fff", zIndex: 10 - depth, padding: depth === 0 ? 18 : 0,
-                transform: `translateY(${-depth * 11}px) scale(${1 - depth * 0.05})`, transformOrigin: "top center",
-                opacity: depth === 0 ? 1 : 0.95, transition: "transform .35s ease, opacity .35s ease", boxShadow: depth === 0 ? "0 10px 24px rgba(20,20,40,.18)" : "none" }}>
-              {depth === 0 && <div style={{ animation: "ml-fadein .35s ease" }}>{c.body}</div>}
+                transform: depth === 0 ? `rotateY(${tilt.x}deg) rotateX(${tilt.y}deg)` : `translateY(${-depth * 11}px) scale(${1 - depth * 0.05})`, transformOrigin: depth === 0 ? "center" : "top center",
+                opacity: depth === 0 ? 1 : 0.95, transition: "transform .3s ease, opacity .35s ease", boxShadow: depth === 0 ? "0 10px 24px rgba(20,20,40,.18)" : "none" }}>
+              {depth === 0 && <div className="absolute top-0 bottom-0 pointer-events-none" style={{ left: 0, width: "28%", background: "rgba(255,255,255,0.13)", animation: "ml-shine 4.5s ease-in-out infinite" }} />}
+              {depth === 0 && <div className="relative" style={{ animation: "ml-fadein .35s ease" }}>{c.body}</div>}
             </div>
           );
         })}
       </div>
+      {grow && (
+        <div className="fixed z-[60]" style={{ background: grow.bg,
+          left: grow.expanded ? 0 : grow.from.left, top: grow.expanded ? 0 : grow.from.top,
+          width: grow.expanded ? "100vw" : grow.from.width, height: grow.expanded ? "100vh" : grow.from.height,
+          borderRadius: grow.expanded ? 0 : 26, transition: "all .36s cubic-bezier(.2,.8,.2,1)" }} />
+      )}
       <div className="flex justify-center gap-1.5 mt-2.5">
         {cards.map((c, i) => <button key={c.id} onClick={() => setTop(i)} aria-label={c.label} className="rounded-full" style={{ width: i === top ? 18 : 6, height: 6, background: i === top ? "var(--ml-ink)" : "rgba(128,128,128,.35)", transition: "width .25s" }} />)}
       </div>
@@ -86,10 +112,21 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts }) {
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
   const [editOpen, setEditOpen] = useState(false);
+  // pull down to refresh (only when the page is scrolled to the top)
+  const [pull, setPull] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const pullStart = useRef(null);
+  const onPullStart = (e) => { pullStart.current = (window.scrollY || document.documentElement.scrollTop) <= 0 ? e.touches[0].clientY : null; };
+  const onPullMove = (e) => { if (pullStart.current == null || refreshing) return; const dy = e.touches[0].clientY - pullStart.current; setPull(dy > 0 ? Math.min(90, dy * 0.5) : 0); };
+  const onPullEnd = async () => {
+    if (pullStart.current == null) return; pullStart.current = null;
+    if (pull > 60 && onRefresh) { setRefreshing(true); setPull(48); try { await onRefresh(); } finally { setRefreshing(false); setPull(0); } }
+    else setPull(0);
+  };
   const layout = homeLayout(state);
   const st = streaks(state);
 
@@ -102,18 +139,20 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const groups = useMemo(() => topGroups(state, fxRates, 4), [state, fxRates]);
   const frequent = useMemo(() => frequentTransactions(state, 4), [state]);
   const accounts = state.accounts.filter((a) => a.status === "active");
+  const picked = (state.meta.extras?.homeAccounts || []).map((id) => accounts.find((a) => a.id === id)).filter(Boolean);
+  const cardAccounts = picked.length ? picked.slice(0, 6) : accounts.slice(0, 4);
 
   // ---- the cards ----
   const cards = [];
   const monthName = new Date().toLocaleDateString("ar-EG", { month: "long" });
-  cards.push({ id: "month", label: "This month", bg: t.hero, body: (
-    <div onClick={(e) => { e.stopPropagation(); onNav("reports"); }}>
+  cards.push({ id: "month", nav: "reports", label: "This month", bg: t.hero, body: (
+    <div>
       <div className="flex justify-between text-[12px] opacity-85"><span>مصاريف {monthName}</span><span>{mc.daysToPayday != null ? `${mc.daysToPayday} يوم على المرتب` : ""}</span></div>
       <div className="flex items-center gap-4 mt-3">
         <Ring pct={mc.pct} label={mc.plan > 0 ? `${Math.round(mc.pct * 100)}%` : "—"} />
         <div className="min-w-0">
           <div className="text-[12px] opacity-85">صرفت</div>
-          <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 30, lineHeight: 1.1 }}><CountUp value={mc.spent} /></div>
+          <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 30, lineHeight: 1.1 }}><Odometer value={mc.spent} /></div>
           <div className="text-[12px] opacity-85">{mc.plan > 0 ? `من ${fmtNum(mc.plan)} ${currency}${mc.basis === "average" ? " (متوسطك)" : ""}` : currency}</div>
         </div>
       </div>
@@ -123,10 +162,10 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         </div>
       )}
     </div>) });
-  cards.push({ id: "worth", label: "Net worth", bg: "#0F6E56", body: (
-    <div onClick={(e) => { e.stopPropagation(); onNav("assets"); }}>
+  cards.push({ id: "worth", nav: "assets", label: "Net worth", bg: "#0F6E56", body: (
+    <div>
       <div className="text-[12px] opacity-85">صافي الثروة</div>
-      <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: 1.1 }}><CountUp value={netW} /> <span className="text-[13px] opacity-80">{currency}</span></div>
+      <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: 1.1 }}><Odometer value={netW} /> <span className="text-[13px] opacity-80">{currency}</span></div>
       {netW > 0 && <div className="flex rounded-full overflow-hidden mt-4" style={{ height: 9, gap: 2 }}>
         <div style={{ flex: Math.max(0, bal), background: "#fff" }} /><div style={{ flex: gold, background: "#FAC775" }} /><div style={{ flex: Math.max(0, assetsVal - gold), background: "#5DCAA5" }} />
       </div>}
@@ -136,16 +175,18 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <div><div className="opacity-75">أصول تانية</div><div className="text-[14px] font-bold">{fmtNum(assetsVal - gold)}</div></div>
       </div>
     </div>) });
-  cards.push({ id: "accounts", label: "Accounts", bg: "#1B1D2A", body: (
-    <div onClick={(e) => { e.stopPropagation(); onNav("accounts"); }}>
+  cards.push({ id: "accounts", nav: "accounts", label: "Accounts", bg: "#1B1D2A", body: (
+    <div>
       <div className="flex justify-between text-[12px] opacity-85"><span>الحسابات</span><span className="flex items-center">الكل {accounts.length} <ChevronRight size={13} /></span></div>
-      <div className="grid grid-cols-2 gap-2 mt-3">
-        {accounts.slice(0, 4).map((a) => {
+      <div className={`grid ${cardAccounts.length > 4 ? "grid-cols-3" : "grid-cols-2"} gap-2 mt-3`}>
+        {cardAccounts.map((a) => {
           const b = accountBalance(state, a.id);
+          const small = cardAccounts.length > 4;
           return (
-            <div key={a.id} className="rounded-2xl px-3 py-2.5" style={{ background: "rgba(255,255,255,.1)" }}>
+            <div key={a.id} className={`rounded-2xl ${small ? "px-2.5 py-2" : "px-3 py-2.5"}`} style={{ background: "rgba(255,255,255,.1)" }}>
               <div className="text-[11px] opacity-75 truncate">{a.name}</div>
-              <div className="text-[15px] font-bold truncate" style={{ color: b < 0 ? "#F4C0D1" : "#fff" }}>{fmtNum(b)} <span className="text-[10px] opacity-70">{a.currency || currency}</span></div>
+              <div className={`${small ? "text-[13px]" : "text-[15px]"} font-bold truncate`} style={{ color: b < 0 ? "#F4C0D1" : "#fff" }}>{fmtNum(b)}</div>
+              <div className="text-[10px] opacity-70">{a.currency || currency}</div>
             </div>
           );
         })}
@@ -156,8 +197,8 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
     const fb = fundBalance(state, fxRates, cfg);
     const pct = cfg.target > 0 ? fb / cfg.target : 0;
     const months = fundCoverageMonths(fb, cfg);
-    cards.push({ id: "ef", label: "Emergency fund", bg: "#B4441C", body: (
-      <div onClick={(e) => { e.stopPropagation(); onNav("emergency"); }}>
+    cards.push({ id: "ef", nav: "emergency", label: "Emergency fund", bg: "#B4441C", body: (
+      <div>
         <div className="flex items-center gap-1.5 text-[12px] opacity-85"><ShieldCheck size={14} /> صندوق الطوارئ</div>
         <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: 1.1 }}>{Math.round(pct * 100)}%</div>
         <div className="rounded-full mt-3" style={{ height: 9, background: "rgba(255,255,255,.25)" }}><div className="rounded-full h-full" style={{ width: `${Math.min(100, pct * 100)}%`, background: "#fff", transition: "width .8s ease" }} /></div>
@@ -173,8 +214,8 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
       if (days <= 60 && !paid?.done) {
         const res = computeZakat(state, fxRates, zc, Z.iso);
         const shown = paid?.total > 0 ? Math.max(0, paid.due - paid.total) : res.zakat;
-        cards.push({ id: "zakat", label: "Zakat", bg: "#26215C", body: (
-          <div onClick={(e) => { e.stopPropagation(); onNav("zakat"); }}>
+        cards.push({ id: "zakat", nav: "zakat", label: "Zakat", bg: "#26215C", body: (
+          <div>
             <div className="flex items-center gap-1.5 text-[12px] opacity-85"><Moon size={14} /> الزكاة · ١ شعبان {Z.hijriYear}</div>
             <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: 1.1 }}>{fmtNum(shown)} <span className="text-[13px] opacity-80">{currency}</span></div>
             <div className="text-[13px] mt-3 opacity-95">{paid?.total > 0 ? "فاضل تدفعه" : days > 0 ? `فاضل ${days} يوم` : "مستحقة"}</div>
@@ -193,7 +234,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
 
   const SECTION = {
-    cards: <div data-tour="hero"><CardStack cards={cards} /></div>,
+    cards: <div data-tour="hero"><CardStack cards={cards} onOpen={onNav} /></div>,
     alerts: alerts.length ? <AlertStrip items={alerts} onTap={(a) => (a.ref ? onOpenOccurrence(a.ref) : a.nav && onNav(a.nav))} /> : null,
     quick: (
       <div>
@@ -268,7 +309,12 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   };
 
   return (
-    <Screen><div style={{ animation: "ml-fadein .3s ease" }}>
+    <Screen><div onTouchStart={onPullStart} onTouchMove={onPullMove} onTouchEnd={onPullEnd} style={{ animation: "ml-fadein .3s ease" }}>
+      <style>{`@keyframes ml-spin{to{transform:rotate(360deg)}}`}</style>
+      <div className="flex justify-center items-center gap-1.5 text-[12px] overflow-hidden" style={{ height: pull, opacity: Math.min(1, pull / 50), color: t.ink, transition: pullStart.current == null ? "height .3s ease" : "none" }}>
+        <RefreshCw size={16} style={{ transform: refreshing ? undefined : `rotate(${pull * 4}deg)`, animation: refreshing ? "ml-spin .8s linear infinite" : "none" }} />
+        <span>{refreshing ? "بيحدّث…" : pull > 60 ? "سيب للتحديث" : "اسحب للتحديث"}</span>
+      </div>
       <style>{`@keyframes ml-fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}`}</style>
       <div className="px-4 pt-6 flex items-center justify-between">
         <div className="min-w-0">
@@ -319,6 +365,23 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           );
         })}
         <button onClick={() => onSaveLayout(null)} className="mt-3 text-[13px]" style={{ color: t.ink }}>Reset to default</button>
+        <div className="text-[13px] font-semibold mt-6">Accounts on the accounts card</div>
+        <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Pick up to 6, in the order you tap them. None picked = your first 4.</div>
+        <div className="flex flex-wrap gap-2">
+          {accounts.map((a) => {
+            const ids = state.meta.extras?.homeAccounts || [];
+            const idx = ids.indexOf(a.id);
+            const on = idx >= 0;
+            return (
+              <button key={a.id} onClick={() => onSaveHomeAccounts(on ? ids.filter((x) => x !== a.id) : ids.length >= 6 ? ids : [...ids, a.id])}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[13px]"
+                style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent", opacity: !on && ids.length >= 6 ? 0.45 : 1 }}>
+                {on && <span className="rounded-full flex items-center justify-center text-[10px] font-bold" style={{ width: 17, height: 17, background: t.ink, color: "#fff" }}>{idx + 1}</span>}
+                {a.name}
+              </button>
+            );
+          })}
+        </div>
       </Sheet>
     </div></Screen>
   );
