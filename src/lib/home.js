@@ -95,6 +95,7 @@ export function homeAlerts(state, fxRates = {}) {
 
 export const HOME_SECTIONS = [
   { id: "cards", label: "Summary cards" },
+  { id: "household", label: "مصروف البيت (shared)" },
   { id: "alerts", label: "Alerts strip" },
   { id: "quick", label: "Quick actions" },
   { id: "groups", label: "Top 4 categories" },
@@ -106,7 +107,12 @@ export function homeLayout(state) {
   const saved = state.meta.extras?.homeLayout;
   if (!Array.isArray(saved)) return DEFAULT_LAYOUT;
   const known = saved.filter((s) => HOME_SECTIONS.some((h) => h.id === s.id));
-  for (const h of HOME_SECTIONS) if (!known.some((s) => s.id === h.id)) known.push({ id: h.id, on: true });
+  // a section added later goes right after the one it follows by default
+  HOME_SECTIONS.forEach((h, i) => {
+    if (known.some((s) => s.id === h.id)) return;
+    const after = i > 0 ? known.findIndex((s) => s.id === HOME_SECTIONS[i - 1].id) : -1;
+    known.splice(after + 1, 0, { id: h.id, on: true });
+  });
   return known;
 }
 export { accountBalance };
