@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { TrendingUp, TrendingDown, ChevronDown, ChevronRight, ScanLine } from "lucide-react";
+import { TrendingUp, TrendingDown, ChevronDown, ChevronRight, ScanLine, FileText } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, thisMonthKey, monthKeyOf, addMonthsISO, todayISO, monthLabel } from "../lib/utils";
@@ -16,7 +16,7 @@ import { MonthCardSheet } from "./Dashboard";
 import { salaryFlow, defaultFlowMonth, dailySpending } from "../lib/flow";
 import { SalaryFlowChart, SpendCalendar } from "../components/SalaryFlow";
 
-export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP" }) {
+export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP", onOpenReport }) {
   const [flowKey, setFlowKey] = useState(() => defaultFlowMonth(state, fxRates));
   const flow = useMemo(() => salaryFlow(state, flowKey, fxRates), [state, flowKey, fxRates]);
   const [calKey, setCalKey] = useState(thisMonthKey());
@@ -78,7 +78,9 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
 
   return (
     <Screen>
-      <div className="px-4 pt-6"><div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Reports</div></div>
+      <div className="px-4 pt-6 flex items-center justify-between"><div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Reports</div>
+        {onOpenReport && <button onClick={() => onOpenReport(addMonthsISO(`${thisMonthKey()}-01`, -1).slice(0, 7))} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}><FileText size={14} /> Monthly report</button>}
+      </div>
 
       <SectionTitle>This month</SectionTitle>
       <div className="px-4 grid grid-cols-2 gap-3">

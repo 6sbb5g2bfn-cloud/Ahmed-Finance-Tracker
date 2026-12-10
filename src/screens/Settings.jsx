@@ -133,6 +133,23 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
         );
       })}
 
+      {(() => {
+        const on = a.shake === true;
+        const toggle = async () => {
+          if (!on) {
+            const req = window.DeviceMotionEvent?.requestPermission;
+            if (req) { try { if ((await req.call(window.DeviceMotionEvent)) !== "granted") return; } catch { return; } }
+          }
+          onSet({ shake: !on });
+        };
+        return (
+          <button onClick={toggle} className="mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+            <span><span className="block text-[14px] font-medium">Shake to hide amounts</span><span className="block text-[11px]" style={{ color: t.textSoft }}>Shake the phone and every number hides; shake again to show</span></span>
+            <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} /></span>
+          </button>
+        );
+      })()}
+
       <div className="mt-5 text-[13px] font-semibold">Theme</div>
       <div className="grid grid-cols-4 gap-2 mt-2">
         {THEMES.map((th) => {
