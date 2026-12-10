@@ -6,12 +6,14 @@ import {
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { categoryHue, categoryPath } from "../lib/categories";
-import { fmtNum, fmtDate, todayISO, daysBetween } from "../lib/utils";
+import { fmtNum, fmtDate, todayISO, daysBetween, addMonthsISO, thisMonthKey } from "../lib/utils";
 import { totalBalance, totalAssetsValue, accountBalance, accountValue, frequentTransactions, upcomingPayments } from "../lib/calculations";
 import { LiquidGlass, Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
 import { streaks } from "../lib/achievements";
 import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
 import { cardStyle, cardSkin } from "../lib/cardStyles";
+import { salaryFlow, defaultFlowMonth } from "../lib/flow";
+import { SalaryBar } from "../components/SalaryFlow";
 import { isNotSpending } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
 import { zakatConfig, zakatDate, computeZakat, paidInfo } from "../lib/zakat";
@@ -123,7 +125,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, cardStyleId }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -253,6 +255,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
 
   const SECTION = {
     cards: <div data-tour="hero"><CardStack cards={cards} onOpen={onNav} look={look} /></div>,
+    flow: (() => { const fl = salaryFlow(state, defaultFlowMonth(state, fxRates), fxRates); return fl.total > 0 ? (
+      <Card className="p-4"><SalaryBar flow={fl} currency={currency} />
+        <button onClick={() => onNav("reports")} className="mt-1 text-[12px] font-semibold" style={{ color: t.ink }}>See the full flow →</button></Card>) : null; })(),
     alerts: alerts.length ? <AlertStrip items={alerts} onTap={(a) => (a.ref ? onOpenOccurrence(a.ref) : a.nav && onNav(a.nav))} /> : null,
     quick: (
       <div>
@@ -354,6 +359,23 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         </div>
       </div>
 
+      {(() => {
+        const prev = addMonthsISO(`${thisMonthKey()}-01`, -1).slice(0, 7);
+        const day = Number(todayISO().slice(8, 10));
+        const closedList = state.meta.extras?.closedMonths || [];
+        const had = state.transactions.some((x) => x.date.startsWith(prev));
+        if (!onReviewMonth || day > 10 || closedList.includes(prev) || !had) return null;
+        const nm = new Date(prev + "-01T12:00:00").toLocaleDateString("ar-EG", { month: "long" });
+        return (
+          <div className="px-4 mt-3">
+            <button onClick={() => onReviewMonth(prev)} className="w-full flex items-center justify-between rounded-2xl px-4 py-3 text-start"
+              style={{ background: `linear-gradient(135deg, ${t.ink}, ${t.ink}cc)`, color: "#fff", boxShadow: "0 10px 24px -14px rgba(20,20,60,.6)" }}>
+              <span><span className="block text-[14px] font-bold">قفّل شهر {nm}</span><span className="block text-[12px] opacity-80">شوف الشهر عدّى إزاي في ثانية</span></span>
+              <span className="text-[18px]">✓</span>
+            </button>
+          </div>
+        );
+      })()}
       {layout.filter((s) => s.on && SECTION[s.id]).map((s) => <div key={s.id} className="px-4 mt-3">{SECTION[s.id]}</div>)}
 
       <div className="px-4 mt-4 flex justify-center">
