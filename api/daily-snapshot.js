@@ -175,7 +175,26 @@ export default async function handler(req, res) {
       }
     } catch (e) { skipped.push({ reason: "budget alerts: " + (e.message || e) }); }
 
-    return res.status(200).json({ sent, budgetAlerts, skipped });
+    // Rate alerts (SAR → EGP etc.): push once when the rate goes above the user's target.
+    let fxAlerts = 0;
+    try {
+      const exRes = await supabase.from("user_settings").select("user_id, extras").in("user_id", userIds);
+      for (const row of exRes.data || []) {
+        const a = row.extras && row.extras.fxAlert;
+        if (!a || !a.from || !a.to || !(Number(a.above) > 0)) continue;
+        let rate; try { rate = await fetchRate(a.from, a.to); } catch (e) { continue; }
+        const above = rate >= Number(a.above);
+        if (above && !a.lastAbove) {
+          const subs = subscriptionsByUser[row.user_id] || [];
+          if (subs.length && await pushToUser(supabase, subs, `${a.from} → ${a.to} is ${rate.toFixed(2)}`, `Above your ${Number(a.above).toFixed(2)} alert — a good time to send money.`)) fxAlerts++;
+        }
+        if (above !== !!a.lastAbove) {
+          await supabase.from("user_settings").update({ extras: { ...row.extras, fxAlert: { ...a, lastAbove: above, lastRate: rate } } }).eq("user_id", row.user_id);
+        }
+      }
+    } catch (e) { skipped.push({ reason: "fx alerts: " + (e.message || e) }); }
+
+    return res.status(200).json({ sent, budgetAlerts, fxAlerts, skipped });
   } catch (e) {
     console.error("daily-snapshot failed:", e);
     return res.status(500).json({ error: e.message || String(e) });

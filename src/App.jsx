@@ -14,6 +14,12 @@ import Dashboard from "./screens/Dashboard";
 import TransactionsScreen, { TransactionForm } from "./screens/Transactions";
 import AccountsScreen, { AccountForm, AccountDetail } from "./screens/Accounts";
 import AskPanel from "./components/Ask";
+import StatementImport from "./screens/StatementImport";
+import SubscriptionsScreen from "./screens/Subscriptions";
+import FxWatch from "./screens/FxWatch";
+import WhatIf from "./screens/WhatIf";
+import { widgetSnapshot } from "./lib/widget";
+import { sounds, setSoundsEnabled } from "./lib/sound";
 import { MonthClose } from "./components/SalaryFlow";
 import { monthReview } from "./lib/flow";
 import AssetsScreen, { AssetForm, SellAssetForm } from "./screens/Assets";
@@ -200,6 +206,7 @@ function FinanceApp({ userId, userEmail }) {
   }, [appState?.meta?.faceIdEnabled]);
 
   const [appearance, setAppearance] = useState(() => { const a = loadAppearance(); applyFonts(a); return a; });
+  useEffect(() => { setSoundsEnabled(appearance.sounds !== false); }, [appearance.sounds]);
   useEffect(() => { // the account's saved choice wins once loaded
     const saved = appState?.meta?.extras?.appearance;
     if (saved) { const a = loadAppearance(saved); setAppearance(a); saveAppearanceLocal(a); }
@@ -238,6 +245,7 @@ function FinanceApp({ userId, userEmail }) {
         } catch (e) { errorToast(e); }
       }
       setTxSheet(null);
+      if (!isEdit) sounds.added();
       toast(isEdit ? "Transaction updated" : "Transaction added");
     } catch (e) { errorToast(e); }
   };
@@ -258,6 +266,25 @@ function FinanceApp({ userId, userEmail }) {
       });
       replaceIn("transactions", saved);
       toast("Added");
+    } catch (e) { errorToast(e); }
+  };
+
+  // Several transactions at once (statement import). Returns how many were saved.
+  const handleAddMany = async (list) => {
+    let n = 0;
+    for (const tx of list) {
+      try { replaceIn("transactions", await db.createTransaction(userId, tx)); n++; } catch (e) { errorToast(e); break; }
+    }
+    if (n) { sounds.added(); toast(`${n} transactions added`); }
+    return n;
+  };
+  // A found subscription → a monthly recurring payment, so it gets reminders.
+  const handleTrackSubscription = async (s) => {
+    try {
+      const saved = await db.createRecurring(userId, { name: s.name, commitmentType: "subscription", amount: s.amount, frequency: "monthly",
+        startDate: s.next, endDate: null, categoryId: s.last.categoryId, accountId: s.last.accountId, active: true, postedDates: [] });
+      replaceIn("recurringPayments", saved);
+      toast(`${s.name} added to Recurring — you'll get a reminder`);
     } catch (e) { errorToast(e); }
   };
 
@@ -542,6 +569,17 @@ function FinanceApp({ userId, userEmail }) {
     })();
   }, [appState, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Keep the iPhone widget's numbers fresh (saved a few seconds after anything changes).
+  useEffect(() => {
+    if (!appState) return;
+    const id = setTimeout(() => {
+      const snap = widgetSnapshot(appState, fxRates);
+      const { at, ...prev } = appState.meta.extras?.widget || {}; // eslint-disable-line no-unused-vars
+      if (JSON.stringify(prev) !== JSON.stringify(snap)) handleSaveExtras({ widget: { ...snap, at: new Date().toISOString() } }, true);
+    }, 4000);
+    return () => clearTimeout(id);
+  }, [appState, fxRates]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const finishTour = () => {
     setTourOpen(false);
     try { localStorage.setItem("ml-tour-done", "1"); } catch { /* private mode */ }
@@ -567,6 +605,7 @@ function FinanceApp({ userId, userEmail }) {
     const fresh = earned.filter((id) => !seen.includes(id));
     if (fresh.length) {
       setCelebrate(achievements(appState, fxRates).find((a) => a.id === fresh[0]));
+      sounds.badge();
       handleSaveExtras({ badgesSeen: [...seen, ...fresh] }, true);
     }
   }, [earnedKey, locked, tourOpen]); // eslint-disable-line
@@ -793,7 +832,7 @@ function FinanceApp({ userId, userEmail }) {
             onAsk={() => setAskOpen(true)}
             onReviewMonth={setMonthCloseKey}
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
-            cardStyleId={appearance.cards} />}
+            cardStyleId={appearance.cards} motion={appearance.motion !== false} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} onDelete={handleDeleteTransaction} onRepeat={handleRepeat} />}
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} onRestore={handleRestoreAccount} />}
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
@@ -812,6 +851,10 @@ function FinanceApp({ userId, userEmail }) {
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
           {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
+          {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
+          {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
+          {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
+          {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
@@ -836,7 +879,7 @@ function FinanceApp({ userId, userEmail }) {
           <Sheet open={!!monthCloseKey} onClose={() => setMonthCloseKey(null)} title="Close the month">
             {monthCloseKey && <MonthClose key={monthCloseKey} review={monthReview(appState, monthCloseKey, fxRates)} currency={cur}
               closed={(appState.meta.extras?.closedMonths || []).includes(monthCloseKey)}
-              onClose={(k) => handleSaveExtras({ closedMonths: [...new Set([...(appState.meta.extras?.closedMonths || []), k])] }, true)} />}
+              onClose={(k) => sounds.closed() || handleSaveExtras({ closedMonths: [...new Set([...(appState.meta.extras?.closedMonths || []), k])] }, true)} />}
           </Sheet>
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
