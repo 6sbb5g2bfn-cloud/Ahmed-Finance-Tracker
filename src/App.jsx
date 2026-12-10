@@ -722,7 +722,9 @@ function FinanceApp({ userId, userEmail }) {
             onSaveLayout={(l) => handleSaveExtras({ homeLayout: l }, true)}
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
-            onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)} />}
+            onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
+            onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
+            cardStyleId={appearance.cards} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} />}
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
