@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { RefreshCw, ChevronLeft, ChevronRight, Users, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CATEGORY_HUES } from "../lib/constants";
-import { fmtNum, fmtDate, thisMonthKey, addMonthsISO } from "../lib/utils";
+import { fmtNum, fmtDate, thisMonthKey, addMonthsISO, todayISO } from "../lib/utils";
 import { categoryPath, rootOf } from "../lib/categories";
 import { Screen, Card } from "./ui";
 
@@ -102,7 +102,52 @@ export function HouseholdCard({ shared, onOpen }) {
 }
 
 /* Full page. */
-export function HouseholdScreen({ shared, onRefresh }) {
+/* Send home money from one of your accounts into one of hers. */
+function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
+  const t = useTheme();
+  const mine = myState.accounts.filter((a) => a.status === "active");
+  const cats = myState.categories.filter((c) => c.type === "expense" || c.type === "both");
+  const last = myState.meta.extras?.houseSend || {};
+  const [to, setTo] = useState(last.to && accs.some((a) => a.id === last.to) ? last.to : accs[0]?.id);
+  const [from, setFrom] = useState(last.from && mine.some((a) => a.id === last.from) ? last.from : mine[0]?.id);
+  const [cat, setCat] = useState(last.cat || "");
+  const [amt, setAmt] = useState("");
+  const [fromAmt, setFromAmt] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toCur = accs.find((a) => a.id === to)?.currency || myState.meta.currency;
+  const fromCur = mine.find((a) => a.id === from)?.currency || myState.meta.currency;
+  const v = parseFloat(String(amt).replace(/,/g, "")) || 0;
+  const rate = (c) => (c === myState.meta.currency ? 1 : fxRates[c] || null);
+  const guess = toCur !== fromCur && rate(toCur) && rate(fromCur) ? Math.round(((v * rate(toCur)) / rate(fromCur)) * 100) / 100 : v;
+  const fv = toCur !== fromCur ? parseFloat(String(fromAmt).replace(/,/g, "")) || guess : v;
+  const field = { background: t.bgAlt, color: t.text };
+  return (
+    <Card className="p-4 mt-3">
+      <div className="text-[14px] font-bold">ابعت مصروف البيت</div>
+      <div className="grid grid-cols-2 gap-2 mt-3 text-[12px]">
+        <label><span style={{ color: t.textSoft }}>من حسابك</span><select value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+        <label><span style={{ color: t.textSoft }}>لحساب</span><select value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+      </div>
+      <input value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" placeholder={`المبلغ (${toCur})`} className="mt-2 w-full px-3 py-2.5 rounded-xl text-[16px] font-bold outline-none tabular-nums" style={field} />
+      {toCur !== fromCur && <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>اتخصم من حسابك ({fromCur})</span><input value={fromAmt} onChange={(e) => setFromAmt(e.target.value)} inputMode="decimal" placeholder={guess ? String(guess) : "0"} className="mt-1 w-full px-3 py-2 rounded-xl text-[14px] outline-none tabular-nums" style={field} /></label>}
+      <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>يتسجّل عندك في</span>
+        <select value={cat} onChange={(e) => setCat(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>
+          <option value="">اختار كاتيجوري…</option>
+          {cats.map((c) => <option key={c.id} value={c.id}>{categoryPath(myState.categories, c.id)}</option>)}
+        </select></label>
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة (اختياري)" className="mt-2 w-full px-3 py-2 rounded-xl text-[13px] outline-none" style={field} />
+      <div className="flex gap-2 mt-3">
+        <button onClick={onDone} className="flex-1 py-2.5 rounded-xl text-[14px]" style={{ background: t.bgAlt }}>إلغاء</button>
+        <button disabled={!v || !cat || !from || !to || busy} onClick={async () => { setBusy(true); const ok = await onSend({ to, from, amount: v, fromAmount: fv, categoryId: cat, note: note.trim(), date: todayISO() }); setBusy(false); if (ok) onDone(); }}
+          className="flex-[2] py-2.5 rounded-xl text-[14px] font-bold" style={{ background: t.ink, color: "#fff", opacity: !v || !cat || busy ? 0.5 : 1 }}>{busy ? "…" : `ابعت ${v ? fr(v) : ""}`}</button>
+      </div>
+      <div className="text-[11px] mt-2" style={{ color: t.textFaint }}>بيظهر عندها فلوس داخلة للحساب، وعندك مصروف في الكاتيجوري اللي اخترتها.</div>
+    </Card>
+  );
+}
+
+export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend }) {
   const t = useTheme();
   const owners = sharedOwners(shared);
   const [owner, setOwner] = useState(owners[0]?.id || null);
@@ -110,6 +155,7 @@ export function HouseholdScreen({ shared, onRefresh }) {
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
+  const [sending, setSending] = useState(false);
   const m = useMemo(() => (owner ? houseMonth(shared, owner, key) : null), [shared, owner, key]);
   const label = new Date(`${key}-01T12:00:00`).toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
 
@@ -153,6 +199,10 @@ export function HouseholdScreen({ shared, onRefresh }) {
             <div className="rounded-xl p-2" style={{ background: t.bgAlt }}><div style={{ color: t.textSoft }}>عدد المصاريف</div><b className="tabular-nums text-[13px]">{m.rows.length}</b></div>
           </div>
         </Card>
+
+        {onSend && myState && (sending
+          ? <SendMoney myState={myState} fxRates={fxRates} accs={m.accs} onSend={onSend} onDone={() => setSending(false)} />
+          : <button onClick={() => setSending(true)} className="mt-3 w-full py-3 rounded-2xl text-[14px] font-bold" style={{ background: t.ink, color: "#fff" }}>+ ابعت مصروف البيت</button>)}
 
         {m.groups.length > 0 && (
           <Card className="p-4 mt-3">

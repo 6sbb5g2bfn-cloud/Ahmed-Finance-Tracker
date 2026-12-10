@@ -51,3 +51,20 @@ begin
 end $$;
 revoke all on function share_account_with(uuid, text, text) from public;
 grant execute on function share_account_with(uuid, text, text) to authenticated;
+
+-- (part 2) the viewer can put money INTO a shared account — e.g. Ahmed sends
+-- the home money. It lands on Israa's side as money in, dated and noted.
+create or replace function send_to_shared(p_account uuid, p_amount numeric, p_date date, p_note text default '')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare o uuid; tid uuid;
+begin
+  select s.owner_id into o from account_shares s where s.account_id = p_account and s.viewer_id = auth.uid();
+  if o is null then raise exception 'That account is not shared with you'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Amount must be more than 0'; end if;
+  insert into transactions (user_id, type, amount, category_id, account_id, date, notes)
+  values (o, 'income', p_amount, null, p_account, coalesce(p_date, current_date), coalesce(nullif(trim(p_note), ''), 'Home money'))
+  returning id into tid;
+  return tid;
+end $$;
+revoke all on function send_to_shared(uuid, numeric, date, text) from public;
+grant execute on function send_to_shared(uuid, numeric, date, text) to authenticated;

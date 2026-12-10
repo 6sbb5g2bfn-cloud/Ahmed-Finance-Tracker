@@ -367,7 +367,7 @@ export default function SettingsScreen({
           right={<button onClick={() => setConfirmSignOut(true)} className="flex items-center gap-1.5 text-[13px] font-medium" style={{ color: t.red }}><LogOut size={14} /> Sign out</button>} />
       </Card></div>
       <div className="px-4 mt-3 text-[11px]" style={{ color: t.textFaint }}>
-        Everything here is private to your account, protected by row-level security in the database — nothing is shared with other users.
+        Everything here is private to your account, protected by row-level security in the database — only accounts you choose to share are visible to the person you share them with.
       </div>
 
       <Sheet open={currencyOpen} onClose={() => setCurrencyOpen(false)} title="Currency">
