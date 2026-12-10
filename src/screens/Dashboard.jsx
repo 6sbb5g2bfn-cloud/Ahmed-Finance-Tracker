@@ -317,6 +317,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   };
 
   const SECTION = {
+    household: shared?.withMe?.length > 0 ? <HouseholdCard shared={shared} onOpen={onOpenHousehold} /> : null,
     cards: <div data-tour="hero"><CardStack key={cards.map((c) => c.id).join()} cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
     flow: (() => { const fl = salaryFlow(state, defaultFlowMonth(state, fxRates), fxRates); return fl.total > 0 ? (
       <Card className="p-4"><SalaryBar flow={fl} currency={currency} />
@@ -424,7 +425,6 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         </div>
       </div>
 
-      {shared?.withMe?.length > 0 && <div className="px-4 mt-3"><HouseholdCard shared={shared} onOpen={onOpenHousehold} /></div>}
       {(() => {
         const sal = onPayday && lastSalary(state);
         if (!sal || state.meta.extras?.payday?.done?.[sal.id] || daysBetween(sal.date, todayISO()) > 7) return null;
