@@ -6,7 +6,7 @@ import { debtRemaining, goalRequiredMonthly, installmentRemaining } from "./lib/
 import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
-import { Sheet, Toast } from "./components/ui";
+import { Sheet, Toast, HomeSkeleton } from "./components/ui";
 import BottomNav from "./components/BottomNav";
 import MoreSheet from "./components/MoreSheet";
 import Auth from "./screens/Auth";
@@ -686,14 +686,13 @@ function FinanceApp({ userId, userEmail }) {
   };
   const handleSignOut = () => supabase.auth.signOut();
 
+  if ((loading || !appState) && !loadError) return <HomeSkeleton t={darkMode ? DARK : LIGHT} />;
   if (loading || !appState) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 px-6 text-center" style={{ minHeight: "100vh", background: LIGHT.bg, fontFamily: FONT_UI }}>
         {loadError ? (
           <div className="text-[13px]" style={{ color: LIGHT.red }}>{loadError}</div>
-        ) : (
-          <Loader2 size={22} className="animate-spin" color={LIGHT.textSoft} />
-        )}
+        ) : null}
       </div>
     );
   }
@@ -721,7 +720,9 @@ function FinanceApp({ userId, userEmail }) {
             onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
             onOpenTx={openEditTx}
             onSaveLayout={(l) => handleSaveExtras({ homeLayout: l }, true)}
-            onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)} />}
+            onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
+            onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
+            onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} />}
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
