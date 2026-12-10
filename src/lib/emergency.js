@@ -1,5 +1,5 @@
 import { todayISO, addMonthsISO, monthKeyOf, generateOccurrences } from "./utils";
-import { accountBalance } from "./calculations";
+import { accountBalance, accountValue } from "./calculations";
 
 /* =========================================================================
    EMERGENCY FUND — everything here is derived from `state` plus one small
@@ -47,7 +47,7 @@ export function toMain(state, amount, accountId, fxRates = {}) {
 }
 
 export function accountBalanceMain(state, accountId, fxRates = {}) {
-  return toMain(state, accountBalance(state, accountId), accountId, fxRates);
+  return toMain(state, accountValue(state, accountId), accountId, fxRates);
 }
 
 export function fundAccounts(state, cfg = emergencyConfig(state)) {

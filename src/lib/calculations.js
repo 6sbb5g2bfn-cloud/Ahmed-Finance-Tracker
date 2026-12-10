@@ -31,9 +31,32 @@ export function accountBalance(state, accountId) {
 // the app level (see App.jsx) so this stays a plain synchronous calculation -
 // no network calls happen inside here. Accounts already in the main currency,
 // or with no rate available yet, are simply added unconverted.
+// Investment accounts (Thndr Clouds, Darahim…): the ledger balance is what you
+// put in (net); their market value is updated by hand. Stored in
+// extras.investAccounts[accId] = { value, ledger, date } — `ledger` is the
+// balance when the value was set, so later deposits/withdrawals still move it.
+export const isInvestAccount = (state, id) => !!state.meta?.extras?.investAccounts?.[id];
+export function accountValue(state, id) {
+  const bal = accountBalance(state, id);
+  const v = state.meta?.extras?.investAccounts?.[id];
+  if (!v || v.value == null) return bal;
+  return v.value + (bal - (v.ledger ?? bal));
+}
+export function accountGain(state, id) {
+  return accountValue(state, id) - accountBalance(state, id);
+}
+// Total gain of all investment accounts, in the main currency.
+export function investGainTotal(state, fxRates = {}) {
+  return state.accounts.filter((a) => a.status === "active" && isInvestAccount(state, a.id)).reduce((s, a) => {
+    const g = accountGain(state, a.id);
+    const cur = a.currency || state.meta.currency;
+    return s + (cur === state.meta.currency ? g : g * (fxRates[cur] || 1));
+  }, 0);
+}
+
 export function totalBalance(state, fxRates = {}) {
   return state.accounts.filter((a) => a.status === "active").reduce((s, a) => {
-    const bal = accountBalance(state, a.id);
+    const bal = accountValue(state, a.id);
     const currency = a.currency || state.meta.currency;
     if (currency === state.meta.currency) return s + bal;
     const rate = fxRates[currency];

@@ -7,7 +7,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { categoryHue, categoryPath } from "../lib/categories";
 import { fmtNum, fmtDate, todayISO, daysBetween } from "../lib/utils";
-import { totalBalance, totalAssetsValue, accountBalance, frequentTransactions, upcomingPayments } from "../lib/calculations";
+import { totalBalance, totalAssetsValue, accountBalance, accountValue, frequentTransactions, upcomingPayments } from "../lib/calculations";
 import { Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
 import { streaks } from "../lib/achievements";
 import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
@@ -194,7 +194,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
       <div className="flex justify-between text-[12px]" style={{ color: look.sub }}><span>الحسابات</span><span className="flex items-center">الكل {accounts.length} <ChevronRight size={13} /></span></div>
       <div className={`grid ${cardAccounts.length > 4 ? "grid-cols-3" : "grid-cols-2"} gap-2 mt-3`}>
         {cardAccounts.map((a) => {
-          const b = accountBalance(state, a.id);
+          const b = accountValue(state, a.id);
           const small = cardAccounts.length > 4;
           return (
             <div key={a.id} className={`rounded-2xl ${small ? "px-2.5 py-2" : "px-3 py-2.5"}`} style={{ background: look.tile }}>

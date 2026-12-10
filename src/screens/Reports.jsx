@@ -6,7 +6,7 @@ import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, thisMonthKey, monthKeyOf, addMonthsISO, todayISO, monthLabel } from "../lib/utils";
 import {
   monthIncome, monthExpense, last6Months, categorySpend, categorySaved, allTimeCategorySpend, chartPalette,
-  totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, totalBalance,
+  totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, totalBalance, investGainTotal,
 } from "../lib/calculations";
 import { Screen, SectionTitle, Card, Amount, ProgressBar, SelectPills } from "../components/ui";
 import { rollUp, categoryHue, childrenOf, spendIncludingChildren, categoryPath } from "../lib/categories";
@@ -46,7 +46,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, currenc
 
   const assetsVal = totalAssetsValue(state);
   const assetsCost = totalAssetsCost(state);
-  const assetsGain = totalAssetsGain(state);
+  const assetsGain = totalAssetsGain(state) + investGainTotal(state, fxRates);
   const assetsGainPct = assetsCost > 0 ? (assetsGain / assetsCost) * 100 : null;
   const assetBreakdown = assetsByType(state);
   const netW = totalBalance(state, fxRates) + assetsVal;
