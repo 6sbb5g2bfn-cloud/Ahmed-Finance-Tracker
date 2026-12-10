@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { FONT_UI, FONT_NUM } from "../lib/constants";
+import { FONT_UI, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum } from "../lib/utils";
 
 const TONES = { teal: "#085041", purple: "#26215C", coral: "#712B13", blue: "#0C447C", pink: "#72243E", amber: "#633806" };
@@ -67,8 +67,8 @@ export default function WrappedStory({ wrapped, onClose }) {
         <div className="text-[22px] font-medium mb-1.5" dir="auto">{c.title}</div>
         <div className="text-[14px] mb-3" style={{ opacity: 0.75 }}>{c.kicker}</div>
         {c.end
-          ? <div style={{ fontFamily: FONT_NUM, fontSize: 64, lineHeight: 1 }}>Well done</div>
-          : <div><span style={{ fontFamily: FONT_NUM, fontSize: 64, lineHeight: 1, letterSpacing: -1, fontVariantNumeric: "tabular-nums" }}><CountTo key={i} value={c.value} /></span> <span className="text-[16px]" style={{ opacity: 0.75 }}>{c.unit}</span></div>}
+          ? <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 64, lineHeight: 1 }}>Well done</div>
+          : <div><span style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 64, lineHeight: 1, letterSpacing: -1, fontVariantNumeric: "tabular-nums" }}><CountTo key={i} value={c.value} /></span> <span className="text-[16px]" style={{ opacity: 0.75 }}>{c.unit}</span></div>}
         <div className="text-[15px] mt-4 leading-relaxed" style={{ opacity: 0.88 }} dir="auto">{c.text}</div>
         <div className="text-[11px] mt-8" style={{ opacity: 0.55 }}>{c.end ? "Tap to close" : "Tap for next · tap left to go back"}</div>
       </div>

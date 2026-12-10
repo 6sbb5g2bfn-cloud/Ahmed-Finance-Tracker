@@ -1,7 +1,7 @@
 import { Plus, X, Tag } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useEffect, useRef, useState } from "react";
-import { FONT_DISPLAY, FONT_UI, FONT_NUM, ICONS } from "../lib/constants";
+import { FONT_DISPLAY, FONT_UI, FONT_NUM, NUM_WEIGHT, ICONS } from "../lib/constants";
 import { fmtNum, clamp } from "../lib/utils";
 
 export function CategoryIcon({ category, size = 16, color }) {
@@ -80,7 +80,7 @@ export function Amount({ value, size = "base", tone, prefix = "" }) {
   const sizeClass = { xs: "text-xs", sm: "text-sm", base: "text-base", lg: "text-xl", xl: "text-3xl", xxl: "text-4xl" }[size];
   const hero = size === "xl" || size === "xxl";
   return (
-    <span className={sizeClass} style={{ fontFamily: hero ? FONT_NUM : FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: hero ? 400 : 700, ...(hero ? { fontSize: size === "xxl" ? 42 : 34, letterSpacing: -0.5 } : {}) }}>
+    <span className={sizeClass} style={{ fontFamily: hero ? FONT_NUM : FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: hero ? NUM_WEIGHT : 700, ...(hero ? { fontSize: size === "xxl" ? 42 : 34, letterSpacing: -0.5 } : {}) }}>
       {prefix}{hero ? <CountUp value={value} /> : fmtNum(value)}
     </span>
   );

@@ -1,10 +1,11 @@
 import { useState, useRef, useMemo } from "react";
-import { ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, MessageSquareText, Compass, Copy, Smartphone } from "lucide-react";
+import { ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Copy, Smartphone } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, TextInput, IconBadge, CategoryIcon } from "../components/ui";
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
+import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded } from "../lib/appearance";
 
 function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent, onToggleExcluded }) {
   const t = useTheme();
@@ -107,6 +108,71 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
   );
 }
 
+/* Theme and font: everything changes live behind the sheet. */
+function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
+  const t = useTheme();
+  useState(() => { FONTS.forEach(ensureFontLoaded); return 0; });
+  const a = appearance || {};
+  return (
+    <div className="pb-2">
+      <div className="rounded-[22px] p-4" style={{ background: t.hero, color: t.heroText }}>
+        <div className="text-[12px] opacity-80">Net worth · صافي الثروة</div>
+        <div className="text-[30px] mt-0.5" style={{ fontFamily: "var(--ml-font-num)", fontWeight: "var(--ml-num-weight, 700)", letterSpacing: -0.5 }}>1,234,567 <span className="text-[13px] opacity-80">EGP</span></div>
+        <div className="text-[13px] mt-1 opacity-90">البيت › سوبر ماركت وتموين · 594.41</div>
+      </div>
+
+      <div className="mt-5 text-[13px] font-semibold">Theme</div>
+      <div className="grid grid-cols-4 gap-2 mt-2">
+        {THEMES.map((th) => {
+          const on = (a.theme || "indigo") === th.id;
+          return (
+            <button key={th.id} onClick={() => onSet({ theme: th.id })} className="flex flex-col items-center gap-1.5 py-2.5 rounded-2xl"
+              style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent" }}>
+              <span className="rounded-full flex items-center justify-center" style={{ width: 30, height: 30, background: th.swatch, boxShadow: th.forceDark ? "inset 0 0 0 3px #141B33" : "none" }}>{on && <Check size={15} color="#fff" />}</span>
+              <span className="text-[11px]" style={{ color: on ? t.text : t.textSoft }}>{th.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between mt-3 px-1">
+        <span className="text-[13px]">Dark mode</span>
+        <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? t.green : t.line }}>
+          <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: darkMode ? 22 : 2 }} />
+        </button>
+      </div>
+
+      <div className="mt-5 text-[13px] font-semibold">Font</div>
+      <div className="grid grid-cols-3 gap-2 mt-2">
+        {FONTS.map((f) => {
+          const on = (a.font || "classic") === f.id;
+          return (
+            <button key={f.id} onClick={() => onSet({ font: f.id })} className="py-2.5 px-2 rounded-2xl text-center"
+              style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent", fontFamily: `${f.family}, 'IBM Plex Sans Arabic', sans-serif` }}>
+              <div className="text-[15px] font-bold">أحمد 123</div>
+              <div className="text-[11px] mt-0.5" style={{ color: t.textSoft }}>{f.label}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-5 text-[13px] font-semibold">Big numbers</div>
+      <div className="grid grid-cols-2 gap-2 mt-2">
+        {NUMBER_STYLES.map((n) => {
+          const on = (a.numbers || "same") === n.id;
+          return (
+            <button key={n.id} onClick={() => onSet({ numbers: n.id })} className="py-3 rounded-2xl"
+              style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent" }}>
+              <div style={{ fontFamily: n.id === "serif" ? "'Instrument Serif', serif" : "var(--ml-font)", fontWeight: n.id === "serif" ? 400 : 700, fontSize: 22 }}>4,039</div>
+              <div className="text-[11px]" style={{ color: t.textSoft }}>{n.label}</div>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-3 text-[11px]" style={{ color: t.textFaint }}>Saved on your account — the same look on every device.</div>
+    </div>
+  );
+}
+
 /* iPhone Shortcuts setup: a personal key + the steps to make an automation that
    sends each bank SMS to /api/quick-add, and a Back Tap shortcut for quick adds. */
 function AutoLogSetup({ hasApiToken, onCreateApiToken }) {
@@ -161,6 +227,7 @@ export default function SettingsScreen({
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
   hasApiToken, onCreateApiToken, onReplayTour,
+  appearance, onSetAppearance,
 }) {
   const t = useTheme();
   const [catOpen, setCatOpen] = useState(false);
@@ -170,6 +237,7 @@ export default function SettingsScreen({
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const fileRef = useRef(null);
   const [autoOpen, setAutoOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
 
   return (
     <Screen>
@@ -177,6 +245,8 @@ export default function SettingsScreen({
 
       <SectionTitle>Preferences</SectionTitle>
       <div className="px-4"><Card>
+        <Row onClick={() => setLookOpen(true)} left={<div className="flex items-center gap-2.5"><Palette size={16} color={t.textSoft} /><span className="text-[14px]">Theme and font</span></div>}
+          right={<div className="flex items-center gap-1.5" style={{ color: t.textSoft }}><span className="rounded-full" style={{ width: 12, height: 12, background: (THEMES.find((x) => x.id === appearance?.theme) || THEMES[0]).swatch }} /><span className="text-[13px]">{(FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label}</span><ChevronRight size={15} /></div>} />
         <Row left={<span className="text-[14px]">Currency</span>} onClick={() => setCurrencyOpen(true)}
           right={<div className="flex items-center gap-1" style={{ color: t.textSoft }}><span className="text-[13px]">{state.meta.currency}</span><ChevronRight size={15} /></div>} />
         <Row noBorder left={<span className="text-[14px]">Dark mode</span>}
@@ -231,6 +301,9 @@ export default function SettingsScreen({
         <Row onClick={() => setAutoOpen(true)} left={<div className="flex items-center gap-2.5"><MessageSquareText size={16} color={t.textSoft} /><span className="text-[14px]">Log bank SMS automatically</span></div>} right={<span className="flex items-center gap-1 text-[12px]" style={{ color: t.textSoft }}>{hasApiToken ? "On" : "Set up"}<ChevronRight size={15} color={t.textSoft} /></span>} />
         <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]">Take the app tour again</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
       </Card></div>
+      <Sheet open={lookOpen} onClose={() => setLookOpen(false)} title="Theme and font">
+        {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
+      </Sheet>
       <Sheet open={autoOpen} onClose={() => setAutoOpen(false)} title="Log bank SMS automatically">
         {autoOpen && <AutoLogSetup hasApiToken={hasApiToken} onCreateApiToken={onCreateApiToken} />}
       </Sheet>

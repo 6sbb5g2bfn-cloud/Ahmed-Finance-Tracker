@@ -17,7 +17,7 @@ export default function BottomNav({ active, onNav, onAdd, onMore }) {
           if (!it) {
             return (
               <button key="add" data-tour="add" onClick={onAdd} aria-label="Add transaction or scan a receipt" className="flex items-center justify-center rounded-full active:opacity-80"
-                style={{ width: 52, height: 52, background: t.ink, boxShadow: "0 6px 16px rgba(91,75,219,0.35)" }}>
+                style={{ width: 52, height: 52, background: t.ink, boxShadow: "0 6px 16px rgba(0,0,0,0.22)" }}>
                 <Plus size={24} color="#FFFFFF" strokeWidth={2.3} />
               </button>
             );

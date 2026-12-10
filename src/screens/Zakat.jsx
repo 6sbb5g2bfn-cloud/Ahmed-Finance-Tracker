@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY, FONT_NUM } from "../lib/constants";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
 import { zakatConfig, zakatDate, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
 import { Screen, SectionTitle, Card, Amount, IconBadge, FieldLabel, TextInput, PrimaryButton, GhostButton, CountUp } from "../components/ui";
@@ -199,7 +199,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
       <div className="px-4 mt-3">
         <div className="rounded-3xl p-5" style={{ background: t.hero, color: t.heroText }}>
           <div className="text-[12px] opacity-80">1 {HIJRI_MONTHS[cfg.hijriMonth - 1]} {Z.hijriYear} · {fmtDateLong(Z.iso)}</div>
-          <div className="mt-1" style={{ fontFamily: FONT_NUM, fontSize: 44, lineHeight: 1.1 }}><CountUp value={res.zakat} /> <span className="text-[14px] opacity-80">{cur}</span></div>
+          <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 44, lineHeight: 1.1 }}><CountUp value={res.zakat} /> <span className="text-[14px] opacity-80">{cur}</span></div>
           <div className="text-[12px] opacity-80 mt-0.5">
             2.5% of {fmtNum(Math.max(0, res.base))}{res.stocks ? ` + ${fmtNum(res.stocks)} on stocks` : ""}
           </div>

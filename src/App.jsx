@@ -24,6 +24,7 @@ import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/Emergency
 import ZakatScreen from "./screens/Zakat";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
+import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark } from "./lib/appearance";
 import Celebrate from "./components/Celebrate";
 import AchievementsScreen from "./screens/Achievements";
 import { achievements } from "./lib/achievements";
@@ -193,10 +194,17 @@ function FinanceApp({ userId, userEmail }) {
     return () => document.removeEventListener("visibilitychange", handler);
   }, [appState?.meta?.faceIdEnabled]);
 
-  const darkMode = appState?.meta?.theme === "dark";
+  const [appearance, setAppearance] = useState(() => { const a = loadAppearance(); applyFonts(a); return a; });
+  useEffect(() => { // the account's saved choice wins once loaded
+    const saved = appState?.meta?.extras?.appearance;
+    if (saved) { const a = loadAppearance(saved); setAppearance(a); saveAppearanceLocal(a); }
+  }, [!!appState]); // eslint-disable-line
+  useEffect(() => { applyFonts(appearance); }, [appearance.font, appearance.numbers]);
+  const darkMode = appState?.meta?.theme === "dark" || themeForcesDark(appearance);
   const [moneyHidden, setMoneyHiddenState] = useState(isMoneyHidden());
   const toggleMoneyHidden = () => { setMoneyHidden(!moneyHidden); setMoneyHiddenState(!moneyHidden); };
-  const theme = darkMode ? DARK : LIGHT;
+  const theme = themeTokens(darkMode ? DARK : LIGHT, appearance, darkMode);
+  useEffect(() => { document.documentElement.style.setProperty("--ml-ink", theme.ink); }, [theme.ink]);
 
   const replaceIn = (key, row) => setAppState((prev) => {
     const list = prev[key];
@@ -736,7 +744,8 @@ function FinanceApp({ userId, userEmail }) {
             remindersEnabled={!!appState.meta.remindersEnabled} setRemindersEnabled={handleSetRemindersEnabled}
             pushEnabled={!!appState.meta.pushEnabled} setPushEnabled={handleSetPushEnabled}
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
-            hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour} />}
+            hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour}
+            appearance={appearance} onSetAppearance={(patch) => { const a = { ...appearance, ...patch }; setAppearance(a); saveAppearanceLocal(a); handleSaveExtras({ appearance: a }, true); }} />}
 
           <BottomNav active={activeTab} onNav={setActiveTab} onAdd={openAddTx} onMore={() => setMoreOpen(true)} />
           <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={(id) => (id === "wrapped" ? openWrapped(false) : setActiveTab(id))} />
