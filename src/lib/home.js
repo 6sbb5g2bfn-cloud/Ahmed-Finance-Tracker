@@ -29,16 +29,39 @@ export function monthPlan(state, fxRates = {}) {
   return prev.length ? { plan: prev.reduce((s, v) => s + v, 0) / prev.length, basis: "average" } : { plan: 0, basis: null };
 }
 
+// Commitments = anything you pay on a schedule: recurring payments
+// (bills, rent, allowances, subscriptions) and installments.
+export function committedCategories(state) {
+  const s = new Set();
+  for (const r of state.recurringPayments || []) if (r.active !== false && r.categoryId) s.add(r.categoryId);
+  for (const i of state.installments || []) if (i.categoryId) s.add(i.categoryId);
+  return [...s];
+}
+
+// Month card settings: a limit you set yourself, and which categories don't
+// count (default = your commitments). Nothing here is estimated.
+export function monthCardConfig(state) {
+  const c = state.meta?.extras?.monthCard || {};
+  return { limit: Number(c.limit) > 0 ? Number(c.limit) : 0, exclude: Array.isArray(c.exclude) ? c.exclude : committedCategories(state), custom: Array.isArray(c.exclude) };
+}
+
 export function monthCard(state, fxRates = {}) {
   const today = todayISO();
-  const spent = monthExpense(state, thisMonthKey(), fxRates);
-  const { plan, basis } = monthPlan(state, fxRates);
+  const cfg = monthCardConfig(state);
+  const out = new Set(cfg.exclude);
+  const spendMap = categorySpend(state, thisMonthKey(), fxRates);
+  let spent = 0, skipped = 0;
+  for (const [cid, v] of Object.entries(spendMap)) {
+    const c = state.categories.find((x) => x.id === cid);
+    if (out.has(cid) || (c?.parentId && out.has(c.parentId))) skipped += v; else spent += v;
+  }
+  const plan = cfg.limit;
   const payday = nextPayday(state, today);
   const monthEnd = addDaysISO(addMonthsISO(`${thisMonthKey()}-01`, 1), -1);
   const until = payday && payday <= addDaysISO(today, 40) ? payday : monthEnd;
   const daysLeft = Math.max(1, daysBetween(today, until));
   const left = Math.max(0, plan - spent);
-  return { spent, plan, basis, pct: plan > 0 ? spent / plan : 0, left, perDay: left / daysLeft, payday, daysToPayday: payday ? daysBetween(today, payday) : null };
+  return { spent, skipped, plan, over: plan > 0 && spent > plan ? spent - plan : 0, pct: plan > 0 ? spent / plan : 0, left, perDay: left / daysLeft, payday, daysToPayday: payday ? daysBetween(today, payday) : null };
 }
 
 export function topGroups(state, fxRates = {}, n = 4) {

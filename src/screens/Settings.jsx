@@ -6,6 +6,7 @@ import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, Tex
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
 import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded } from "../lib/appearance";
+import { CARD_STYLES, CARD_FAMILIES, cardStyle } from "../lib/cardStyles";
 
 function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent, onToggleExcluded }) {
   const t = useTheme();
@@ -140,6 +141,8 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
           <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: darkMode ? 22 : 2 }} />
         </button>
       </div>
+
+      <HomeCardPicker value={a.cards} onPick={(id) => onSet({ cards: id })} />
 
       <div className="mt-5 text-[13px] font-semibold">Font</div>
       <div className="grid grid-cols-3 gap-2 mt-2">
@@ -352,5 +355,38 @@ export default function SettingsScreen({
       <ConfirmDialog open={confirmSignOut} title="Sign out?" message="You'll need your email and password to sign back in." danger={false} confirmLabel="Sign out"
         onCancel={() => setConfirmSignOut(false)} onConfirm={() => { setConfirmSignOut(false); onSignOut(); }} />
     </Screen>
+  );
+}
+
+/* Home card look: pick a family, then a colour set. */
+function HomeCardPicker({ value, onPick }) {
+  const t = useTheme();
+  const cur = cardStyle(value);
+  const [fam, setFam] = useState(cur.family);
+  const tileBg = (st) => st.classic ? `linear-gradient(135deg,${st.swatch.join(",")})` : st.glass ? `linear-gradient(135deg,${st.blobs.join(",")})` : st.front;
+  return (
+    <div>
+      <div className="mt-5 text-[13px] font-semibold">Home cards</div>
+      <div className="flex gap-1.5 mt-2 flex-wrap">
+        {CARD_FAMILIES.map((f) => (
+          <button key={f.id} onClick={() => setFam(f.id)} className="px-3 py-1.5 rounded-full text-[12px] font-semibold"
+            style={{ background: fam === f.id ? t.ink : "transparent", color: fam === f.id ? "#fff" : t.textSoft, border: `1px solid ${fam === f.id ? t.ink : t.line}` }}>{f.name}</button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2 mt-2">
+        {CARD_STYLES.filter((st) => st.family === fam).map((st) => {
+          const on = cur.id === st.id;
+          return (
+            <button key={st.id} onClick={() => onPick(st.id)} className="relative rounded-2xl overflow-hidden text-start"
+              style={{ height: 70, background: tileBg(st), outline: on ? `2.5px solid ${t.ink}` : "none", outlineOffset: 2, border: st.border ? `1px solid ${st.border}` : "none" }}>
+              {st.glass && <div className="absolute inset-2 rounded-xl" style={{ background: st.front, backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", border: `1px solid ${st.border}` }} />}
+              <div className="absolute bottom-2 start-3 text-[12px] font-semibold" style={{ color: st.text }}>{st.name}</div>
+              <div className="absolute top-2 end-2 flex gap-1">{st.swatch.slice(0, 4).map((c, i) => <span key={i} className="rounded-full" style={{ width: 9, height: 9, background: c, border: "1px solid rgba(255,255,255,.4)" }} />)}</div>
+              {on && <span className="absolute top-2 start-2 rounded-full flex items-center justify-center" style={{ width: 18, height: 18, background: t.ink }}><Check size={12} color="#fff" /></span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
