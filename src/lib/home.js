@@ -1,0 +1,88 @@
+import { monthExpense, categorySpend, upcomingPayments, financialInsights, accountBalance } from "./calculations";
+import { rollUp } from "./categories";
+import { addDaysISO, addMonthsISO, todayISO, thisMonthKey, daysBetween, generateOccurrences, fmtNum } from "./utils";
+import { cardCycle } from "./statements";
+import { spendIncludingChildren } from "./categories";
+
+/* Figures for the home page: the month card, payday, and the alert strip. */
+
+// Next salary: a recurring item filed under an income category, else ~a month after the last big income.
+export function nextPayday(state, today = todayISO()) {
+  const incomeCats = new Set(state.categories.filter((c) => c.type === "income").map((c) => c.id));
+  let best = null;
+  for (const r of state.recurringPayments) {
+    if (r.active === false || !incomeCats.has(r.categoryId)) continue;
+    const d = generateOccurrences(r, today, addDaysISO(today, 400)).find((x) => x >= today);
+    if (d && (!best || d < best)) best = d;
+  }
+  if (best) return best;
+  const incomes = state.transactions.filter((t) => t.type === "income" && t.date >= addDaysISO(today, -45)).sort((a, b) => b.amount - a.amount);
+  if (incomes[0]) { const d = addMonthsISO(incomes[0].date, 1); return d >= today ? d : null; }
+  return null;
+}
+
+export function monthPlan(state, fxRates = {}) {
+  const budgets = state.budgets.reduce((s, b) => s + (b.amount || 0), 0);
+  if (budgets > 0) return { plan: budgets, basis: "budgets" };
+  const key = thisMonthKey();
+  const prev = [1, 2, 3].map((n) => monthExpense(state, addMonthsISO(`${key}-01`, -n).slice(0, 7), fxRates)).filter((v) => v > 0);
+  return prev.length ? { plan: prev.reduce((s, v) => s + v, 0) / prev.length, basis: "average" } : { plan: 0, basis: null };
+}
+
+export function monthCard(state, fxRates = {}) {
+  const today = todayISO();
+  const spent = monthExpense(state, thisMonthKey(), fxRates);
+  const { plan, basis } = monthPlan(state, fxRates);
+  const payday = nextPayday(state, today);
+  const monthEnd = addDaysISO(addMonthsISO(`${thisMonthKey()}-01`, 1), -1);
+  const until = payday && payday <= addDaysISO(today, 40) ? payday : monthEnd;
+  const daysLeft = Math.max(1, daysBetween(today, until));
+  const left = Math.max(0, plan - spent);
+  return { spent, plan, basis, pct: plan > 0 ? spent / plan : 0, left, perDay: left / daysLeft, payday, daysToPayday: payday ? daysBetween(today, payday) : null };
+}
+
+export function topGroups(state, fxRates = {}, n = 4) {
+  const spend = rollUp(state.categories, categorySpend(state, thisMonthKey(), fxRates));
+  const total = Object.values(spend).reduce((s, v) => s + v, 0);
+  return { total, items: Object.entries(spend).sort((a, b) => b[1] - a[1]).slice(0, n)
+    .map(([id, v]) => ({ id, v, pct: total ? v / total : 0, cat: state.categories.find((c) => c.id === id) })) };
+}
+
+// One strip of the things worth knowing today, most urgent first.
+export function homeAlerts(state, fxRates = {}) {
+  const today = todayISO();
+  const out = [];
+  for (const a of state.accounts.filter((x) => x.type === "credit" && x.status === "active")) {
+    const cy = cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]);
+    if (cy && cy.leftToPay > 0 && daysBetween(today, cy.dueDate) <= 10) out.push({ kind: "card", tone: "red", text: `${a.name}: ${fmtNum(cy.leftToPay)} ${a.currency || state.meta.currency} due ${cy.dueDate.slice(8)}/${cy.dueDate.slice(5, 7)}`, nav: "accounts" });
+  }
+  for (const u of upcomingPayments(state, 7).slice(0, 3)) {
+    const d = daysBetween(today, u.date);
+    out.push({ kind: "upcoming", tone: d < 0 ? "red" : "gold", text: `${u.name} · ${fmtNum(u.amount)} ${d < 0 ? "overdue" : d === 0 ? "today" : `in ${d} day${d === 1 ? "" : "s"}`}`, ref: u });
+  }
+  const catSpend = categorySpend(state, thisMonthKey(), fxRates);
+  for (const b of state.budgets) {
+    const spent = spendIncludingChildren(state.categories, catSpend, b.categoryId);
+    const pct = b.amount > 0 ? spent / b.amount : 0;
+    if (pct >= 0.8) out.push({ kind: "budget", tone: pct >= 1 ? "red" : "gold", text: `${state.categories.find((c) => c.id === b.categoryId)?.name || "Budget"} budget at ${Math.round(pct * 100)}%`, nav: "budgets" });
+  }
+  for (const i of financialInsights(state, fxRates).slice(0, 1)) out.push({ kind: "insight", tone: "green", text: i.text, nav: "reports" });
+  return out;
+}
+
+export const HOME_SECTIONS = [
+  { id: "cards", label: "Summary cards" },
+  { id: "alerts", label: "Alerts strip" },
+  { id: "quick", label: "Quick actions" },
+  { id: "groups", label: "Top 4 categories" },
+  { id: "tabs", label: "Today · Upcoming · Recent" },
+];
+export const DEFAULT_LAYOUT = HOME_SECTIONS.map((s) => ({ id: s.id, on: true }));
+export function homeLayout(state) {
+  const saved = state.meta.extras?.homeLayout;
+  if (!Array.isArray(saved)) return DEFAULT_LAYOUT;
+  const known = saved.filter((s) => HOME_SECTIONS.some((h) => h.id === s.id));
+  for (const h of HOME_SECTIONS) if (!known.some((s) => s.id === h.id)) known.push({ id: h.id, on: true });
+  return known;
+}
+export { accountBalance };

@@ -1,421 +1,325 @@
-import { useMemo } from "react";
-import { ZakatCard } from "./Zakat";
-import { streaks } from "../lib/achievements";
+import { useMemo, useRef, useState, useEffect } from "react";
 import {
-  Wallet, Gem, Sparkles, ArrowDownRight, ArrowUpRight, Repeat, CreditCard, Copy,
-  ChevronRight, TrendingUp, TrendingDown, Calendar, Settings as SettingsIcon, Eye, EyeOff, Flame,
+  Settings as SettingsIcon, Eye, EyeOff, Flame, ScanLine, Plus, ArrowLeftRight, ChevronRight, CalendarClock,
+  AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, ChevronUp, ChevronDown, Moon, ShieldCheck,
 } from "lucide-react";
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, CATEGORY_HUES } from "../lib/constants";
-import { rollUp, categoryHue, spendIncludingChildren } from "../lib/categories";
-import { fmtNum, fmtDate, fmtDateLong, todayISO, thisMonthKey, daysBetween, monthLabel } from "../lib/utils";
-import {
-  totalBalance, totalAssetsValue, totalAssetsGain, monthIncome, monthExpense, monthFixedCommitmentsTotal,
-  monthInstallmentsTotal, goalContributed, upcomingPayments, financialInsights, categorySpend, last6Months,
-  chartPalette, frequentTransactions, accountBalance, monthSaved,
-} from "../lib/calculations";
-import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, CategoryIcon, CountUp } from "../components/ui";
-import { EmergencyFundCard } from "./EmergencyFund";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
+import { categoryHue, categoryPath } from "../lib/categories";
+import { fmtNum, fmtDate, todayISO, daysBetween } from "../lib/utils";
+import { totalBalance, totalAssetsValue, accountBalance, frequentTransactions, upcomingPayments } from "../lib/calculations";
+import { Screen, Card, CategoryIcon, CountUp, Sheet } from "../components/ui";
+import { streaks } from "../lib/achievements";
+import { monthCard, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
+import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
+import { zakatConfig, zakatDate, computeZakat, paidInfo } from "../lib/zakat";
 
-function InsightIcon({ kind, color }) {
-  if (kind === "up") return <TrendingUp size={15} color={color} />;
-  if (kind === "down") return <TrendingDown size={15} color={color} />;
-  if (kind === "calendar") return <Calendar size={15} color={color} />;
-  return <Sparkles size={15} color={color} />;
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "صباح الخير" : h < 18 ? "مساء الخير" : "مساء النور"; };
+const hijriToday = () => { try { return new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", { day: "numeric", month: "long" }).format(new Date()); } catch { return ""; } };
+
+function Ring({ pct, size = 84, stroke = 9, label }) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.25)" strokeWidth={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#fff" strokeWidth={stroke} strokeLinecap="round"
+        strokeDasharray={`${c * Math.min(1, pct)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: "stroke-dasharray .8s ease" }} />
+      <text x="50%" y="54%" textAnchor="middle" fill="#fff" fontSize={size / 5.2} fontWeight="700">{label}</text>
+    </svg>
+  );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney }) {
+/* Summary cards stacked like a wallet: tap the card or swipe to move to the next, tap a dot to jump. */
+function CardStack({ cards }) {
+  const [top, setTop] = useState(0);
+  const start = useRef(null);
+  const n = cards.length;
+  const go = (d) => setTop((x) => (x + d + n) % n);
+  if (!n) return null;
+  return (
+    <div>
+      <div className="relative" style={{ height: 232 }}
+        onTouchStart={(e) => { start.current = e.touches[0].clientX; }}
+        onTouchEnd={(e) => { if (start.current == null) return; const dx = e.changedTouches[0].clientX - start.current; start.current = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }}>
+        {cards.map((c, i) => {
+          const depth = (i - top + n) % n;
+          if (depth > 2) return null;
+          return (
+            <div key={c.id} onClick={() => (depth === 0 ? go(1) : setTop(i))}
+              className="absolute left-0 right-0 rounded-[26px] cursor-pointer select-none"
+              style={{ top: 22, height: 206, background: c.bg, color: "#fff", zIndex: 10 - depth, padding: depth === 0 ? 18 : 0,
+                transform: `translateY(${-depth * 11}px) scale(${1 - depth * 0.05})`, transformOrigin: "top center",
+                opacity: depth === 0 ? 1 : 0.95, transition: "transform .35s ease, opacity .35s ease", boxShadow: depth === 0 ? "0 10px 24px rgba(20,20,40,.18)" : "none" }}>
+              {depth === 0 && <div style={{ animation: "ml-fadein .35s ease" }}>{c.body}</div>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-center gap-1.5 mt-2.5">
+        {cards.map((c, i) => <button key={c.id} onClick={() => setTop(i)} aria-label={c.label} className="rounded-full" style={{ width: i === top ? 18 : 6, height: 6, background: i === top ? "var(--ml-ink)" : "rgba(128,128,128,.35)", transition: "width .25s" }} />)}
+      </div>
+    </div>
+  );
+}
+
+/* Alerts strip: one line at a time, changes every few seconds. */
+function AlertStrip({ items, onTap }) {
   const t = useTheme();
-  const key = thisMonthKey();
-  const frequent = useMemo(() => frequentTransactions(state, 3), [state]);
-  const activeAccounts = useMemo(() => state.accounts.filter((a) => a.status === "active"), [state]);
+  const [i, setI] = useState(0);
+  const [show, setShow] = useState(true);
+  useEffect(() => {
+    if (items.length < 2) return;
+    const id = setInterval(() => { setShow(false); setTimeout(() => { setI((x) => (x + 1) % items.length); setShow(true); }, 220); }, 3600);
+    return () => clearInterval(id);
+  }, [items.length]);
+  if (!items.length) return null;
+  const a = items[i % items.length];
+  const color = a.tone === "red" ? t.red : a.tone === "green" ? t.green : t.gold;
+  const Icon = a.kind === "card" ? CreditCard : a.kind === "budget" ? AlertTriangle : a.kind === "insight" ? TrendingUp : CalendarClock;
+  return (
+    <button onClick={() => onTap(a)} className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left"
+      style={{ background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+      <Icon size={17} color={color} className="shrink-0" />
+      <span className="flex-1 text-[13px] truncate" style={{ opacity: show ? 1 : 0, transition: "opacity .2s" }}>{a.text}</span>
+      {items.length > 1 && <span className="text-[11px] shrink-0" style={{ color: t.textFaint }}>{(i % items.length) + 1}/{items.length}</span>}
+    </button>
+  );
+}
+
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName }) {
+  const t = useTheme();
+  const [tab, setTab] = useState("upcoming");
+  const [editOpen, setEditOpen] = useState(false);
+  const layout = homeLayout(state);
+  const st = streaks(state);
+
+  const mc = useMemo(() => monthCard(state, fxRates), [state, fxRates]);
   const bal = totalBalance(state, fxRates);
   const assetsVal = totalAssetsValue(state);
-  const assetsGain = totalAssetsGain(state);
+  const gold = state.assets.filter((a) => a.type === "gold").reduce((s, a) => s + (a.currentValue || 0), 0);
   const netW = bal + assetsVal;
-  const inc = monthIncome(state, key, fxRates);
-  const exp = monthExpense(state, key, fxRates);
-  const commitments = monthFixedCommitmentsTotal(state, key);
-  const instTotal = monthInstallmentsTotal(state, key);
-  const upcoming = useMemo(() => upcomingPayments(state, 30).slice(0, 5), [state]);
-  const insights = useMemo(() => financialInsights(state, fxRates), [state, fxRates]);
+  const alerts = useMemo(() => homeAlerts(state, fxRates), [state, fxRates]);
+  const groups = useMemo(() => topGroups(state, fxRates, 4), [state, fxRates]);
+  const frequent = useMemo(() => frequentTransactions(state, 4), [state]);
+  const accounts = state.accounts.filter((a) => a.status === "active");
 
-  const catSpend = categorySpend(state, key, fxRates);
-  const pieData = Object.entries(rollUp(state.categories, catSpend))
-    .map(([cid, val]) => ({ name: state.categories.find((c) => c.id === cid)?.name || "Other", value: Math.round(val * 100) / 100 }))
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 6);
-  const palette = chartPalette(t);
-
-  const trendKeys = last6Months();
-  const trendData = trendKeys.map((k) => ({
-    month: monthLabel(k), Income: Math.round(monthIncome(state, k, fxRates)), Expense: Math.round(monthExpense(state, k, fxRates)),
-  }));
-
-  const availableEst = bal - upcomingPayments(state, daysBetween(todayISO(), new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth() + 1, 0)).toISOString().slice(0, 10))).reduce((s, r) => s + r.amount, 0);
-
-  const topBudgets = useMemo(() => {
-    return state.budgets
-      .map((b) => {
-        const spent = spendIncludingChildren(state.categories, catSpend, b.categoryId);
-        return { ...b, spent, pct: b.amount > 0 ? (spent / b.amount) * 100 : 0, cat: state.categories.find((c) => c.id === b.categoryId) };
-      })
-      .sort((a, b) => b.pct - a.pct)
-      .slice(0, 3);
-  }, [state, catSpend]);
-
-  // ---- design B blocks ----
-  const rolled = rollUp(state.categories, catSpend);
-  const groups = Object.entries(rolled)
-    .map(([cid, v]) => ({ cid, v, cat: state.categories.find((c) => c.id === cid) }))
-    .sort((x, y) => y.v - x.v);
-  const shownGroups = groups.slice(0, 4);
-  const otherGroups = groups.slice(4).reduce((s2, g) => s2 + g.v, 0);
-  const groupTotal = groups.reduce((s2, g) => s2 + g.v, 0);
-  const budgetTotal = state.budgets.reduce((s2, b) => s2 + (b.amount || 0), 0);
-  const bigGroup = groups.find((g) => state.categories.some((c) => c.parentId === g.cid && (catSpend[c.id] || 0) > 0));
-  const bigGroupKids = bigGroup
-    ? state.categories.filter((c) => c.parentId === bigGroup.cid)
-        .map((c) => ({ c, v: catSpend[c.id] || 0 })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 4)
-    : [];
-  const next3 = upcoming.slice(0, 3);
-  const next3Total = next3.reduce((s2, u) => s2 + u.amount, 0);
-  const next3Days = next3.length ? Math.max(0, daysBetween(todayISO(), next3[next3.length - 1].date)) : 0;
-  const monthName = new Date().toLocaleDateString("en-GB", { month: "long" });
-  const saved = monthSaved(state, key, fxRates);
-
-  return (
-    <Screen>
-      <div className="px-4 pt-6 pb-1 flex items-center justify-between">
-        <div>
-          <div className="text-[13px]" style={{ color: t.textSoft }}>{fmtDateLong(todayISO())}</div>
-          <div className="text-[22px] font-bold mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>Your money</div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button data-tour="hide" onClick={onToggleMoney} aria-label={moneyHidden ? "Show amounts" : "Hide amounts"} className="rounded-full flex items-center justify-center active:opacity-60"
-            style={{ width: 44, height: 44, background: moneyHidden ? t.ink : t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
-            {moneyHidden ? <EyeOff size={18} color="#FFFFFF" /> : <Eye size={18} color={t.text} />}
-          </button>
-          <button data-tour="settings" onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center active:opacity-60"
-            style={{ width: 44, height: 44, background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
-            <SettingsIcon size={18} color={t.text} />
-          </button>
+  // ---- the cards ----
+  const cards = [];
+  const monthName = new Date().toLocaleDateString("ar-EG", { month: "long" });
+  cards.push({ id: "month", label: "This month", bg: t.hero, body: (
+    <div onClick={(e) => { e.stopPropagation(); onNav("reports"); }}>
+      <div className="flex justify-between text-[12px] opacity-85"><span>مصاريف {monthName}</span><span>{mc.daysToPayday != null ? `${mc.daysToPayday} يوم على المرتب` : ""}</span></div>
+      <div className="flex items-center gap-4 mt-3">
+        <Ring pct={mc.pct} label={mc.plan > 0 ? `${Math.round(mc.pct * 100)}%` : "—"} />
+        <div className="min-w-0">
+          <div className="text-[12px] opacity-85">صرفت</div>
+          <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 30, lineHeight: 1.1 }}><CountUp value={mc.spent} /></div>
+          <div className="text-[12px] opacity-85">{mc.plan > 0 ? `من ${fmtNum(mc.plan)} ${currency}${mc.basis === "average" ? " (متوسطك)" : ""}` : currency}</div>
         </div>
       </div>
-
-      {(() => {
-        const st = streaks(state);
-        return (
-          <div className="px-4 mt-3">
-            <button onClick={() => onNav("achievements")} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold active:opacity-70"
-              style={{ background: st.current ? "rgba(242,166,0,0.14)" : t.bgAlt, color: st.current ? t.gold : t.textSoft }}>
-              <Flame size={14} /> {st.current ? `${st.current}-day streak${st.loggedToday ? "" : " · log today to keep it"}` : "Start a streak — log something today"}
-            </button>
-          </div>
-        );
-      })()}
-
-      {/* HERO */}
-      <div className="px-4 mt-4">
-        <div data-tour="hero" className="rounded-[26px] p-5" style={{ background: t.hero, color: t.heroText }}>
-          <div className="text-[13px] opacity-80">Net worth</div>
-          <div className="mt-0.5 flex items-baseline gap-2">
-            <span style={{ fontFamily: FONT_NUM, fontSize: 42, fontWeight: NUM_WEIGHT, lineHeight: 1.05, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}><CountUp value={netW} /></span>
-            <span className="text-[15px] font-medium opacity-75">{currency}</span>
-          </div>
-          <div className="flex gap-2 mt-3.5">
-            <div className="flex-1 rounded-2xl px-3 py-2.5" style={{ background: "rgba(255,255,255,0.16)" }}>
-              <div className="text-[11px] opacity-80">Cash</div>
-              <div className="text-[15px] font-bold" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(bal)}</div>
-            </div>
-            <div className="flex-1 rounded-2xl px-3 py-2.5" style={{ background: "rgba(255,255,255,0.16)" }} onClick={() => onNav("assets")}>
-              <div className="text-[11px] opacity-80">Assets</div>
-              <div className="text-[15px] font-bold" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(assetsVal)}</div>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 mt-3 text-[12px] opacity-85">
-            <Sparkles size={13} />
-            <span>Est. disposable this month: {fmtNum(Math.max(0, availableEst))} {currency}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ACCOUNTS ROW */}
-      <SectionTitle right={<button onClick={() => onNav("accounts")} className="text-[12px] font-semibold flex items-center" style={{ color: t.ink }}>All {activeAccounts.length} <ChevronRight size={14} /></button>}>
-        Accounts
-      </SectionTitle>
-      {activeAccounts.length === 0 ? (
-        <div className="px-4"><Card className="px-4 py-6 text-center text-[13px]" style={{ color: t.textFaint }}>No accounts yet.</Card></div>
-      ) : (
-        <div className="px-4 flex gap-2.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-          {activeAccounts.map((a, i) => {
-            const hue = CATEGORY_HUES[i % CATEGORY_HUES.length];
-            const b = accountBalance(state, a.id);
-            return (
-              <Card key={a.id} className="p-3 shrink-0 flex flex-col gap-2" style={{ minWidth: 128 }} onClick={() => onNav("accounts")}>
-                <div className="rounded-[10px] flex items-center justify-center text-[12px] font-bold" style={{ width: 30, height: 30, background: hue + "22", color: hue }}>{a.name.slice(0, 1).toUpperCase()}</div>
-                <div className="text-[12px] truncate" style={{ color: t.textSoft, maxWidth: 140 }}>{a.name}</div>
-                <div className="text-[15px] font-bold" style={{ fontVariantNumeric: "tabular-nums", color: b < 0 ? t.red : t.text }}>
-                  {fmtNum(b)} <span className="text-[11px] font-medium" style={{ color: t.textSoft }}>{a.currency || state.meta.currency}</span>
-                </div>
-              </Card>
-            );
-          })}
+      {mc.plan > 0 && (
+        <div className="mt-3.5 rounded-xl px-3 py-2 text-[13px]" style={{ background: "rgba(255,255,255,.16)" }}>
+          تقدر تصرف <b>{fmtNum(mc.perDay)}</b> في اليوم {mc.payday ? "لحد المرتب" : "لآخر الشهر"}
         </div>
       )}
-
-      {/* THIS MONTH */}
-      <div className="px-4 mt-4">
-        <Card className="p-4" onClick={() => onNav("reports")}>
-          <div className="flex items-baseline justify-between">
-            <div className="text-[15px] font-bold">{monthName}</div>
-            <div className="text-[12px]" style={{ color: t.textSoft }}>
-              {budgetTotal > 0 ? `${fmtNum(exp)} of ${fmtNum(budgetTotal)}` : `Spent ${fmtNum(exp)} · In ${fmtNum(inc)}`}
-            </div>
-          </div>
-          {groupTotal > 0 ? (
-            <>
-              <div className="flex rounded-full overflow-hidden mt-3" style={{ height: 12, gap: 2, background: t.bgAlt }}>
-                {shownGroups.map((g) => (
-                  <div key={g.cid} style={{ width: `${(g.v / groupTotal) * 100}%`, background: categoryHue(state.categories, g.cid) }} />
-                ))}
-                {otherGroups > 0 && <div style={{ width: `${(otherGroups / groupTotal) * 100}%`, background: t.lineStrong }} />}
-              </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-3.5">
-                {shownGroups.map((g) => (
-                  <div key={g.cid} className="flex items-center gap-2 min-w-0">
-                    <span className="rounded-[3px] shrink-0" style={{ width: 10, height: 10, background: categoryHue(state.categories, g.cid) }} />
-                    <span className="text-[12px] truncate">{g.cat?.name || "Other"} <b style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(g.v)}</b></span>
-                  </div>
-                ))}
-                {otherGroups > 0 && (
-                  <div className="flex items-center gap-2"><span className="rounded-[3px]" style={{ width: 10, height: 10, background: t.lineStrong }} /><span className="text-[12px]">Other <b>{fmtNum(otherGroups)}</b></span></div>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="text-[13px] mt-2" style={{ color: t.textFaint }}>No spending recorded this month yet.</div>
-          )}
-          {saved > 0 && (
-            <div className="mt-3 pt-3 flex items-center justify-between text-[12px]" style={{ borderTop: `1px solid ${t.line}` }}>
-              <span style={{ color: t.textSoft }}>Saved, invested & installments (not counted above)</span>
-              <b style={{ color: t.green, fontVariantNumeric: "tabular-nums" }}>{fmtNum(saved)}</b>
-            </div>
-          )}
-        </Card>
+    </div>) });
+  cards.push({ id: "worth", label: "Net worth", bg: "#0F6E56", body: (
+    <div onClick={(e) => { e.stopPropagation(); onNav("assets"); }}>
+      <div className="text-[12px] opacity-85">صافي الثروة</div>
+      <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: 1.1 }}><CountUp value={netW} /> <span className="text-[13px] opacity-80">{currency}</span></div>
+      {netW > 0 && <div className="flex rounded-full overflow-hidden mt-4" style={{ height: 9, gap: 2 }}>
+        <div style={{ flex: Math.max(0, bal), background: "#fff" }} /><div style={{ flex: gold, background: "#FAC775" }} /><div style={{ flex: Math.max(0, assetsVal - gold), background: "#5DCAA5" }} />
+      </div>}
+      <div className="grid grid-cols-3 gap-2 mt-3 text-[11px]">
+        <div><div className="opacity-75">كاش</div><div className="text-[14px] font-bold">{fmtNum(bal)}</div></div>
+        <div><div className="opacity-75">دهب</div><div className="text-[14px] font-bold">{fmtNum(gold)}</div></div>
+        <div><div className="opacity-75">أصول تانية</div><div className="text-[14px] font-bold">{fmtNum(assetsVal - gold)}</div></div>
       </div>
-
-      {/* COMING UP — next 3 */}
-      <div className="px-4 mt-3">
-        <Card className="px-4 pt-3.5 pb-1.5">
-          <div className="flex items-baseline justify-between">
-            <div className="text-[15px] font-bold">Coming up</div>
-            {next3.length > 0 && (
-              <button onClick={() => onNav("recurring")} className="text-[12px]" style={{ color: t.textSoft }}>
-                {fmtNum(next3Total)} in {next3Days} {next3Days === 1 ? "day" : "days"}
-              </button>
-            )}
-          </div>
-          {next3.length === 0 ? (
-            <div className="py-4 text-[13px]" style={{ color: t.textFaint }}>Nothing due in the next 30 days.</div>
-          ) : next3.map((u, i) => {
-            const hue = u.categoryId ? categoryHue(state.categories, u.categoryId) : CATEGORY_HUES[i];
-            const overdue = u.date < todayISO();
-            const d = new Date(u.date + "T00:00:00");
-            return (
-              <button key={i} onClick={() => onOpenOccurrence(u)} className="w-full flex items-center gap-3 py-2.5 text-left active:opacity-60">
-                <div className="rounded-xl text-center shrink-0" style={{ width: 44, padding: "5px 0", background: (overdue ? t.red : hue) + "1F", color: overdue ? t.red : hue }}>
-                  <div className="text-[10px] font-semibold uppercase">{d.toLocaleDateString("en-GB", { month: "short" })}</div>
-                  <div className="text-[16px] font-bold leading-tight">{d.getDate()}</div>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[13.5px] font-semibold truncate">{u.name}</div>
-                  {overdue && <div className="text-[11px]" style={{ color: t.red }}>Overdue</div>}
-                </div>
-                <Amount value={u.amount} size="sm" tone={u.kind === "debt" && u.direction === "owed" ? "pos" : undefined} />
-              </button>
-            );
-          })}
-        </Card>
-      </div>
-
-      {/* EMERGENCY FUND */}
-      <EmergencyFundCard state={state} fxRates={fxRates} onOpen={() => onNav("emergency")} />
-      <ZakatCard state={state} fxRates={fxRates} onOpen={() => onNav("zakat")} />
-
-      {/* BIGGEST GROUP, BROKEN DOWN */}
-      {bigGroup && bigGroupKids.length > 0 && (() => {
-        const hue = categoryHue(state.categories, bigGroup.cid);
-        const max = bigGroupKids[0].v;
-        return (
-          <div className="px-4 mt-3">
-            <div className="rounded-[22px] p-4" style={{ background: hue + "14" }} onClick={() => onNav("reports")}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <IconBadge bg={hue} size={38}><CategoryIcon category={bigGroup.cat} color="#FFFFFF" size={17} /></IconBadge>
-                  <div>
-                    <div className="text-[14px] font-bold">{bigGroup.cat?.name}</div>
-                    <div className="text-[11px]" style={{ color: t.textSoft }}>Biggest group this month</div>
-                  </div>
-                </div>
-                <Amount value={bigGroup.v} />
-              </div>
-              <div className="flex flex-col gap-2 mt-3.5">
-                {bigGroupKids.map((k) => (
-                  <div key={k.c.id} className="flex items-center gap-2.5">
-                    <span className="text-[12px] truncate" style={{ width: 92 }}>{k.c.name}</span>
-                    <div className="flex-1 rounded-full" style={{ height: 8, background: hue + "26" }}>
-                      <div className="rounded-full" style={{ height: 8, width: `${(k.v / max) * 100}%`, background: hue }} />
-                    </div>
-                    <span className="text-[12px] font-semibold text-right" style={{ width: 56, fontVariantNumeric: "tabular-nums" }}>{fmtNum(k.v)}</span>
-                  </div>
-                ))}
-              </div>
+    </div>) });
+  cards.push({ id: "accounts", label: "Accounts", bg: "#1B1D2A", body: (
+    <div onClick={(e) => { e.stopPropagation(); onNav("accounts"); }}>
+      <div className="flex justify-between text-[12px] opacity-85"><span>الحسابات</span><span className="flex items-center">الكل {accounts.length} <ChevronRight size={13} /></span></div>
+      <div className="grid grid-cols-2 gap-2 mt-3">
+        {accounts.slice(0, 4).map((a) => {
+          const b = accountBalance(state, a.id);
+          return (
+            <div key={a.id} className="rounded-2xl px-3 py-2.5" style={{ background: "rgba(255,255,255,.1)" }}>
+              <div className="text-[11px] opacity-75 truncate">{a.name}</div>
+              <div className="text-[15px] font-bold truncate" style={{ color: b < 0 ? "#F4C0D1" : "#fff" }}>{fmtNum(b)} <span className="text-[10px] opacity-70">{a.currency || currency}</span></div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })}
+      </div>
+    </div>) });
+  if (isEmergencyConfigured(state)) {
+    const cfg = emergencyConfig(state);
+    const fb = fundBalance(state, fxRates, cfg);
+    const pct = cfg.target > 0 ? fb / cfg.target : 0;
+    const months = fundCoverageMonths(fb, cfg);
+    cards.push({ id: "ef", label: "Emergency fund", bg: "#B4441C", body: (
+      <div onClick={(e) => { e.stopPropagation(); onNav("emergency"); }}>
+        <div className="flex items-center gap-1.5 text-[12px] opacity-85"><ShieldCheck size={14} /> صندوق الطوارئ</div>
+        <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: 1.1 }}>{Math.round(pct * 100)}%</div>
+        <div className="rounded-full mt-3" style={{ height: 9, background: "rgba(255,255,255,.25)" }}><div className="rounded-full h-full" style={{ width: `${Math.min(100, pct * 100)}%`, background: "#fff", transition: "width .8s ease" }} /></div>
+        <div className="text-[13px] mt-3 opacity-95">{fmtNum(fb)} من {fmtNum(cfg.target)}{months != null ? ` · يكفي ${months.toFixed(1)} شهور` : ""}</div>
+      </div>) });
+  }
+  {
+    const zc = zakatConfig(state);
+    const Z = zakatDate(zc);
+    if (Z) {
+      const days = daysBetween(todayISO(), Z.iso);
+      const paid = paidInfo(zc, Z.hijriYear);
+      if (days <= 60 && !paid?.done) {
+        const res = computeZakat(state, fxRates, zc, Z.iso);
+        const shown = paid?.total > 0 ? Math.max(0, paid.due - paid.total) : res.zakat;
+        cards.push({ id: "zakat", label: "Zakat", bg: "#26215C", body: (
+          <div onClick={(e) => { e.stopPropagation(); onNav("zakat"); }}>
+            <div className="flex items-center gap-1.5 text-[12px] opacity-85"><Moon size={14} /> الزكاة · ١ شعبان {Z.hijriYear}</div>
+            <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: 1.1 }}>{fmtNum(shown)} <span className="text-[13px] opacity-80">{currency}</span></div>
+            <div className="text-[13px] mt-3 opacity-95">{paid?.total > 0 ? "فاضل تدفعه" : days > 0 ? `فاضل ${days} يوم` : "مستحقة"}</div>
+          </div>) });
+      }
+    }
+  }
 
-      {/* QUICK REPEAT */}
-      {frequent.length > 0 && (
-        <>
-          <SectionTitle>Quick add</SectionTitle>
-          <div className="px-4 flex gap-2 overflow-x-auto">
+  // ---- sections ----
+  const today = todayISO();
+  const tabRows = tab === "today"
+    ? state.transactions.filter((x) => x.date === today).slice(0, 6).map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: x.notes || "", amount: x.type === "income" ? x.amount : -x.amount, tap: () => onOpenTx(x) }))
+    : tab === "upcoming"
+      ? upcomingPayments(state, 30).slice(0, 5).map((u, i) => ({ key: `u${i}`, title: u.name, sub: fmtDate(u.date) + (u.date < today ? " · overdue" : ""), amount: u.amount, upcoming: true, tap: () => onOpenOccurrence(u) }))
+      : [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, 5)
+          .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
+
+  const SECTION = {
+    cards: <div data-tour="hero"><CardStack cards={cards} /></div>,
+    alerts: alerts.length ? <AlertStrip items={alerts} onTap={(a) => (a.ref ? onOpenOccurrence(a.ref) : a.nav && onNav(a.nav))} /> : null,
+    quick: (
+      <div>
+        <div className="flex gap-2">
+          {[["scan", "صوّر فاتورة", ScanLine, true], ["expense", "مصروف", Plus], ["transfer", "تحويل", ArrowLeftRight]].map(([k, l, I, main]) => (
+            <button key={k} onClick={() => onAdd(k === "transfer" ? "transfer" : "expense")} className="flex-1 flex flex-col items-center gap-1 py-2.5 rounded-2xl active:opacity-70"
+              style={{ background: main ? t.ink : t.card, color: main ? "#fff" : t.text, boxShadow: main ? "none" : t.cardShadow, border: main ? "none" : `1px solid ${t.cardBorder}` }}>
+              <I size={19} /><span className="text-[12px] font-medium">{l}</span>
+            </button>
+          ))}
+        </div>
+        {frequent.length > 0 && (
+          <div className="grid grid-cols-4 gap-2 mt-2">
             {frequent.map((f) => {
               const cat = state.categories.find((c) => c.id === f.categoryId);
+              const hue = categoryHue(state.categories, f.categoryId);
               return (
-                <button key={f.id} onClick={() => onRepeat(f)}
-                  className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl shrink-0 active:opacity-70"
-                  style={{ background: t.card, border: `1px solid ${t.line}` }}>
-                  <Copy size={13} color={t.textSoft} />
-                  <div className="text-left">
-                    <div className="text-[12.5px] font-medium leading-tight">{cat?.name}</div>
-                    <div className="text-[11px] leading-tight" style={{ color: t.textSoft, fontVariantNumeric: "tabular-nums" }}>{fmtNum(f.amount)} {currency}</div>
-                  </div>
+                <button key={f.id} onClick={() => onRepeat(f)} className="flex flex-col items-center py-2 px-1 rounded-2xl active:opacity-70" style={{ background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+                  <span className="rounded-xl flex items-center justify-center" style={{ width: 30, height: 30, background: hue + "22" }}><CategoryIcon category={cat} color={hue} size={16} /></span>
+                  <span className="text-[11px] mt-1 truncate w-full text-center">{cat?.name || "—"}</span>
+                  <span className="text-[12px] font-bold">{fmtNum(f.amount)}</span>
                 </button>
               );
             })}
           </div>
-        </>
-      )}
-
-      {/* INSIGHTS */}
-      {insights.length > 0 && (
-        <>
-          <SectionTitle>Insights</SectionTitle>
-          <div className="px-4 flex flex-col gap-2">
-            {insights.map((ins, i) => (
-              <div key={i} className="flex items-start gap-2.5 px-4 py-3 rounded-2xl" style={{ background: t.goldSoft }}>
-                <div className="mt-0.5"><InsightIcon kind={ins.icon} color={t.gold} /></div>
-                <div className="text-[13px] leading-snug" style={{ color: t.text }}>{ins.text}</div>
+        )}
+      </div>
+    ),
+    groups: groups.items.length ? (
+      <Card className="px-3 py-3" onClick={() => onNav("reports")}>
+        <div className="flex justify-between items-center px-1 mb-2"><span className="text-[13px] font-bold">أكتر ٤ فئات الشهر ده</span><ChevronRight size={15} color={t.textSoft} /></div>
+        <div className="flex justify-around items-end">
+          {groups.items.map((g) => {
+            const hue = categoryHue(state.categories, g.id);
+            const s = 38 + Math.round(g.pct * 40);
+            return (
+              <div key={g.id} className="flex flex-col items-center gap-1 min-w-0" style={{ maxWidth: 80 }}>
+                <span className="rounded-full flex items-center justify-center text-[12px] font-bold" style={{ width: s, height: s, background: hue + "24", color: hue }}>{Math.round(g.pct * 100)}%</span>
+                <span className="text-[11px] truncate max-w-full">{g.cat?.name || "Other"}</span>
+                <span className="text-[11px] font-semibold" style={{ color: t.textSoft }}>{fmtNum(g.v)}</span>
               </div>
-            ))}
-          </div>
-        </>
-      )}
+            );
+          })}
+        </div>
+      </Card>
+    ) : null,
+    tabs: (
+      <Card className="p-2.5">
+        <div className="flex gap-1 rounded-xl p-1" style={{ background: t.bgAlt }}>
+          {[["today", "النهارده"], ["upcoming", "الجاي"], ["recent", "آخر المعاملات"]].map(([k, l]) => (
+            <button key={k} onClick={() => setTab(k)} className="flex-1 py-1.5 rounded-lg text-[12.5px]"
+              style={{ background: tab === k ? t.card : "transparent", fontWeight: tab === k ? 700 : 500, color: tab === k ? t.text : t.textSoft }}>{l}</button>
+          ))}
+        </div>
+        <div className="mt-1">
+          {tabRows.length === 0 && <div className="py-5 text-center text-[13px]" style={{ color: t.textFaint }}>{tab === "today" ? "مفيش معاملات النهارده لسه" : tab === "upcoming" ? "مفيش حاجة مستحقة الشهر ده" : "مفيش معاملات لسه"}</div>}
+          {tabRows.map((r, i) => (
+            <button key={r.key} onClick={r.tap} className="w-full flex items-center justify-between px-2 py-2.5 text-left" style={{ borderBottom: i === tabRows.length - 1 ? "none" : `1px solid ${t.line}` }}>
+              <div className="min-w-0"><div className="text-[13px] font-semibold truncate">{r.title}</div>{r.sub && <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{r.sub}</div>}</div>
+              <span className="text-[13px] font-bold shrink-0 ml-3" style={{ color: r.upcoming ? t.text : r.amount < 0 ? t.red : t.green, fontVariantNumeric: "tabular-nums" }}>{r.upcoming ? "" : r.amount < 0 ? "−" : "+"}{fmtNum(Math.abs(r.amount))}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+    ),
+  };
 
-      {/* SPENDING BY CATEGORY */}
-      {pieData.length > 0 && (
-        <>
-          <SectionTitle right={<button onClick={() => onNav("reports")} className="text-[12px] font-medium flex items-center" style={{ color: t.textSoft }}>Reports <ChevronRight size={14} /></button>}>
-            Spending by category
-          </SectionTitle>
-          <div className="px-4">
-            <Card className="p-4">
-              <div className="flex items-center">
-                <div style={{ width: 128, height: 128 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={2} stroke="none">
-                        {pieData.map((_, i) => <Cell key={i} fill={palette[i % palette.length]} />)}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex-1 flex flex-col gap-1.5 pl-2">
-                  {pieData.map((d, i) => (
-                    <div key={i} className="flex items-center justify-between text-[12px]">
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span className="rounded-full shrink-0" style={{ width: 7, height: 7, background: palette[i % palette.length] }} />
-                        <span className="truncate" style={{ color: t.textSoft }}>{d.name}</span>
-                      </div>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(d.value)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Card>
-          </div>
-        </>
-      )}
+  const move = (i, d) => {
+    const next = [...layout]; const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]]; onSaveLayout(next);
+  };
 
-      {/* MONTHLY TREND */}
-      <SectionTitle>6-month trend</SectionTitle>
-      <div className="px-4">
-        <Card className="p-4">
-          <div style={{ width: "100%", height: 140 }}>
-            <ResponsiveContainer>
-              <BarChart data={trendData} barGap={2}>
-                <CartesianGrid vertical={false} stroke={t.line} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: t.textSoft }} axisLine={{ stroke: t.line }} tickLine={false} />
-                <YAxis hide />
-                <Tooltip formatter={(v) => fmtNum(v)} contentStyle={{ background: t.card, border: `1px solid ${t.line}`, borderRadius: 10, fontSize: 12 }} />
-                <Bar dataKey="Income" fill={t.green} radius={[3, 3, 0, 0]} />
-                <Bar dataKey="Expense" fill={t.red} radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
+  return (
+    <Screen><div style={{ animation: "ml-fadein .3s ease" }}>
+      <style>{`@keyframes ml-fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}`}</style>
+      <div className="px-4 pt-6 flex items-center justify-between">
+        <div className="min-w-0">
+          <div className="text-[12px]" style={{ color: t.textSoft }}>{new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" })} · {hijriToday()}</div>
+          <div className="text-[21px] font-bold mt-0.5" style={{ fontFamily: FONT_DISPLAY }}>{greeting()}{state.meta.extras?.displayName ? ` يا ${state.meta.extras.displayName}` : ""}</div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button onClick={() => onNav("achievements")} className="flex items-center gap-1 px-2.5 rounded-full text-[12px] font-bold" style={{ height: 36, background: st.current ? "rgba(242,166,0,0.15)" : t.card, color: st.current ? t.gold : t.textSoft }}>
+            <Flame size={14} />{st.current}
+          </button>
+          <button data-tour="hide" onClick={onToggleMoney} aria-label={moneyHidden ? "Show amounts" : "Hide amounts"} className="rounded-full flex items-center justify-center"
+            style={{ width: 36, height: 36, background: moneyHidden ? t.ink : t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+            {moneyHidden ? <EyeOff size={16} color="#fff" /> : <Eye size={16} color={t.text} />}
+          </button>
+          <button data-tour="settings" onClick={() => onNav("settings")} aria-label="Settings" className="rounded-full flex items-center justify-center"
+            style={{ width: 36, height: 36, background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
+            <SettingsIcon size={16} color={t.text} />
+          </button>
+        </div>
       </div>
 
-      {/* ASSETS PREVIEW */}
-      {assetsVal > 0 && (
-        <>
-          <SectionTitle right={<button onClick={() => onNav("assets")} className="text-[12px] font-medium flex items-center" style={{ color: t.textSoft }}>All <ChevronRight size={14} /></button>}>
-            Assets
-          </SectionTitle>
-          <div className="px-4">
-            <Card className="p-4 flex items-center justify-between" onClick={() => onNav("assets")}>
-              <div>
-                <div className="text-[12px]" style={{ color: t.textSoft }}>Total value</div>
-                <Amount value={assetsVal} size="lg" />
-              </div>
-              <div className="text-right">
-                <div className="text-[12px]" style={{ color: t.textSoft }}>Gain / loss</div>
-                <div className="flex items-center gap-1 justify-end text-[14px] font-medium" style={{ fontFamily: FONT_DISPLAY, color: assetsGain >= 0 ? t.green : t.red }}>
-                  {assetsGain >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-                  {assetsGain >= 0 ? "+" : ""}{fmtNum(assetsGain)}
-                </div>
-              </div>
-            </Card>
-          </div>
-        </>
-      )}
+      {layout.filter((s) => s.on && SECTION[s.id]).map((s) => <div key={s.id} className="px-4 mt-3">{SECTION[s.id]}</div>)}
 
-      {/* BUDGETS PREVIEW */}
-      {topBudgets.length > 0 && (
-        <>
-          <SectionTitle right={<button onClick={() => onNav("budgets")} className="text-[12px] font-medium flex items-center" style={{ color: t.textSoft }}>All <ChevronRight size={14} /></button>}>
-            Budgets to watch
-          </SectionTitle>
-          <div className="px-4">
-            <Card className="p-4 flex flex-col gap-4">
-              {topBudgets.map((b) => (
-                <div key={b.id}>
-                  <div className="flex items-center justify-between text-[13px] mb-1.5">
-                    <span className="font-medium">{b.cat?.name}</span>
-                    <span style={{ color: t.textSoft, fontVariantNumeric: "tabular-nums" }}>{fmtNum(b.spent)} / {fmtNum(b.amount)}</span>
-                  </div>
-                  <ProgressBar pct={b.pct} color={b.pct >= 100 ? t.red : b.pct >= 80 ? t.gold : t.green} />
-                </div>
-              ))}
-            </Card>
-          </div>
-        </>
-      )}
+      <div className="px-4 mt-4 flex justify-center">
+        <button onClick={() => setEditOpen(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-medium" style={{ color: t.textSoft, border: `1px solid ${t.line}` }}>
+          <SlidersHorizontal size={13} /> تخصيص الصفحة
+        </button>
+      </div>
 
-      <div className="h-6" />
-    </Screen>
+      <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Edit home">
+        <div className="text-[12px] mb-1" style={{ color: t.textSoft }}>Your name (for the greeting)</div>
+        <input defaultValue={state.meta.extras?.displayName || ""} placeholder="أحمد" onBlur={(e) => onSaveName(e.target.value.trim())}
+          className="w-full px-3 py-2.5 rounded-xl text-[14px] outline-none mb-4" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
+        <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Show, hide and reorder what's on your home page.</div>
+        {layout.map((s, i) => {
+          const meta = HOME_SECTIONS.find((h) => h.id === s.id);
+          return (
+            <div key={s.id} className="flex items-center gap-2 py-2.5" style={{ borderBottom: `1px solid ${t.line}` }}>
+              <div className="flex flex-col">
+                <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="p-0.5" style={{ opacity: i === 0 ? 0.3 : 1 }}><ChevronUp size={16} /></button>
+                <button onClick={() => move(i, 1)} disabled={i === layout.length - 1} aria-label="Move down" className="p-0.5" style={{ opacity: i === layout.length - 1 ? 0.3 : 1 }}><ChevronDown size={16} /></button>
+              </div>
+              <span className="flex-1 text-[14px]">{meta?.label}</span>
+              <button onClick={() => onSaveLayout(layout.map((x) => (x.id === s.id ? { ...x, on: !x.on } : x)))} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: s.on ? t.green : t.line }}>
+                <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: s.on ? 22 : 2 }} />
+              </button>
+            </div>
+          );
+        })}
+        <button onClick={() => onSaveLayout(null)} className="mt-3 text-[13px]" style={{ color: t.ink }}>Reset to default</button>
+      </Sheet>
+    </div></Screen>
   );
 }
