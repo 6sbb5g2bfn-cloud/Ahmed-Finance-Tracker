@@ -15,7 +15,7 @@ import {
 export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
-  const [amount, setAmount] = useState(initial ? String(initial.originalAmount ?? initial.amount) : "");
+  const [amount, setAmount] = useState(initial && (initial.originalAmount ?? initial.amount) != null ? String(initial.originalAmount ?? initial.amount) : "");
   const [categoryId, setCategoryId] = useState(initial?.categoryId || null);
   const [accountId, setAccountId] = useState(initial?.accountId || state.accounts[0]?.id || null);
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId || null);

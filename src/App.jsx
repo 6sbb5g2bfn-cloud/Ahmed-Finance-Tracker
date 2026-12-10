@@ -717,7 +717,11 @@ function FinanceApp({ userId, userEmail }) {
         <div className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.bg }}>
           {activeTab === "dashboard" && <Dashboard state={appState} onNav={setActiveTab} fxRates={fxRates} moneyHidden={moneyHidden} onToggleMoney={toggleMoneyHidden}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }}
-            onRepeat={handleRepeat} currency={cur} />}
+            onRepeat={handleRepeat} currency={cur}
+            onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
+            onOpenTx={openEditTx}
+            onSaveLayout={(l) => handleSaveExtras({ homeLayout: l }, true)}
+            onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} />}
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} />}
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
