@@ -9,7 +9,7 @@ import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { fmtDate, fmtNum, todayISO, uid, addMonthsISO, addDaysISO, thisMonthKey } from "../lib/utils";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
-  GhostButton, PrimaryButton, TextInput, ConfirmDialog,
+  GhostButton, PrimaryButton, TextInput, ConfirmDialog, SwipeRow, QuickMenu,
 } from "../components/ui";
 
 export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel }) {
@@ -363,7 +363,8 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   );
 }
 
-export default function TransactionsScreen({ state, onEdit, onAdd }) {
+export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onRepeat }) {
+  const [menu, setMenu] = useState(null); // { r, rect }
   const t = useTheme();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("newest");
@@ -500,7 +501,11 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
                   const cat = state.categories.find((c) => c.id === r.categoryId);
                   const isTransfer = r.type === "transfer";
                   return (
-                    <Row key={r.rowKey} noBorder={i === rows.length - 1} onClick={() => onEdit(r.tx)}
+                    <SwipeRow key={r.rowKey}
+                      onRepeat={onRepeat && !isTransfer ? () => onRepeat(r.tx) : undefined}
+                      onDelete={onDelete ? () => { if (window.confirm("Delete this transaction?")) onDelete(r.tx.id); } : undefined}
+                      onLongPress={(rect) => setMenu({ r, rect })}>
+                    <Row noBorder={i === rows.length - 1} onClick={() => onEdit(r.tx)}
                       left={
                         <div className="flex items-center gap-3 min-w-0">
                           <IconBadge bg={isTransfer ? t.blueSoft : r.type === "income" ? t.greenSoft : t.bgAlt}>
@@ -514,6 +519,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
                       }
                       right={<Amount value={r.amount} size="sm" tone={isTransfer ? undefined : r.type === "income" ? "pos" : "neg"} prefix={isTransfer ? "" : r.type === "income" ? "+" : "-"} />}
                     />
+                    </SwipeRow>
                   );
                 })}
               </Card>
@@ -521,6 +527,19 @@ export default function TransactionsScreen({ state, onEdit, onAdd }) {
           ))}
         </div>
       )}
+
+      <QuickMenu open={!!menu} rect={menu?.rect} onClose={() => setMenu(null)}
+        preview={menu && (() => { const r = menu.r, cat = state.categories.find((c) => c.id === r.categoryId); return (
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0"><div className="text-[14px] font-medium truncate">{r.type === "transfer" ? "Transfer" : cat ? categoryPath(state.categories, cat.id) : "Uncategorized"}</div>
+              <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{r.notes ? " · " + r.notes : ""}</div></div>
+            <Amount value={r.amount} size="sm" tone={r.type === "income" ? "pos" : r.type === "expense" ? "neg" : undefined} />
+          </div>); })()}
+        actions={menu ? [
+          { label: "Edit", icon: <span>✎</span>, onClick: () => onEdit(menu.r.tx) },
+          ...(onRepeat && menu.r.type !== "transfer" ? [{ label: "Repeat today", icon: <span>↻</span>, onClick: () => onRepeat(menu.r.tx) }] : []),
+          ...(onDelete ? [{ label: "Delete", icon: <span>🗑</span>, danger: true, onClick: () => { if (window.confirm("Delete this transaction?")) onDelete(menu.r.tx.id); } }] : []),
+        ] : []} />
 
       <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filter transactions"
         footer={<div className="flex gap-2">
