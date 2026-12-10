@@ -22,6 +22,8 @@ import ReportsScreen from "./screens/Reports";
 import SettingsScreen from "./screens/Settings";
 import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
 import ZakatScreen from "./screens/Zakat";
+import WrappedStory from "./components/WrappedStory";
+import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
 import { enablePush, disablePush } from "./lib/push";
@@ -64,6 +66,7 @@ function FinanceApp({ userId, userEmail }) {
   const [loadError, setLoadError] = useState("");
   const [activeTab, setActiveTab] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
+  const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
 
   const [txSheet, setTxSheet] = useState(null);
   const [accSheet, setAccSheet] = useState(null);
@@ -108,6 +111,15 @@ function FinanceApp({ userId, userEmail }) {
   }, [userId]);
 
   // Determine the initial lock state exactly once, the moment data is available.
+  // first week of a month: show last month's recap once
+  useEffect(() => {
+    if (!appState || locked) return;
+    if (Number(todayISO().slice(8, 10)) > 7) return;
+    let seen = true;
+    try { seen = localStorage.getItem(`ml-wrapped-${lastMonthKey()}`) === "1"; } catch { /* private mode */ }
+    if (!seen) { const id = setTimeout(() => openWrapped(true), 1200); return () => clearTimeout(id); }
+  }, [!!appState, locked]); // eslint-disable-line
+
   useEffect(() => {
     if (appState && locked === null) setLocked(!!appState.meta.faceIdEnabled);
   }, [appState, locked]);
@@ -416,6 +428,15 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
+  /* ---- monthly recap ---- */
+  const openWrapped = (auto) => {
+    const key = lastMonthKey();
+    const w = buildWrapped(appState, key, fxRates);
+    if (!w) { if (!auto) toast("Nothing recorded last month yet"); return; }
+    try { localStorage.setItem(`ml-wrapped-${key}`, "1"); } catch { /* private mode */ }
+    setWrapped(w);
+  };
+
   /* ---- zakat ---- */
   const handleSaveZakat = async (config) => {
     const prev = appState.meta.zakat;
@@ -645,7 +666,8 @@ function FinanceApp({ userId, userEmail }) {
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled} />}
 
           <BottomNav active={activeTab} onNav={setActiveTab} onAdd={openAddTx} onMore={() => setMoreOpen(true)} />
-          <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={setActiveTab} />
+          <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={(id) => (id === "wrapped" ? openWrapped(false) : setActiveTab(id))} />
+          {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
 
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
