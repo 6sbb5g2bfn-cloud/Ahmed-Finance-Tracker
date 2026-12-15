@@ -1,6 +1,7 @@
 import { monthExpense, monthIncome, monthSaved, categorySpend, txInMonth, isNotSpending, txAmountConverted } from "./calculations";
 import { rollUp, categoryPath } from "./categories";
 import { addMonthsISO, todayISO } from "./utils";
+import { dateLocale } from "./i18n";
 
 /* Monthly recap ("Wrapped"): the story cards for one month, from live data.
    Spending follows the same rules as everywhere else (receipt splits, groups
@@ -9,7 +10,7 @@ import { addMonthsISO, todayISO } from "./utils";
 export const prevMonthKey = (key) => addMonthsISO(`${key}-01`, -1).slice(0, 7);
 export const lastMonthKey = () => prevMonthKey(todayISO().slice(0, 7));
 
-export function monthName(key, locale = "en-US") {
+export function monthName(key, locale = dateLocale()) {
   const [y, m] = key.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "long" });
 }

@@ -15,6 +15,7 @@ import { monthCardConfig } from "../lib/home";
 import { MonthCardSheet } from "./Dashboard";
 import { salaryFlow, defaultFlowMonth, dailySpending } from "../lib/flow";
 import { SalaryFlowChart, SpendCalendar } from "../components/SalaryFlow";
+import { dateLocale } from "../lib/i18n";
 
 export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP", onOpenReport }) {
   const [flowKey, setFlowKey] = useState(() => defaultFlowMonth(state, fxRates));
@@ -25,7 +26,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
   const MonthNav = ({ value, onChange }) => (
     <div className="flex items-center gap-1">
       <button onClick={() => onChange(shiftKey(value, -1))} className="px-2 py-1 rounded-full text-[13px]" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month">‹</button>
-      <span className="text-[12px] font-semibold w-[64px] text-center">{new Date(value + "-01T12:00:00").toLocaleDateString("en-US", { month: "short", year: "2-digit" })}</span>
+      <span className="text-[12px] font-semibold w-[64px] text-center">{new Date(value + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "short", year: "2-digit" })}</span>
       <button disabled={value >= thisMonthKey()} onClick={() => onChange(shiftKey(value, 1))} className="px-2 py-1 rounded-full text-[13px]" style={{ border: `1px solid ${t.line}`, opacity: value >= thisMonthKey() ? 0.35 : 1 }} aria-label="Next month">›</button>
     </div>
   );

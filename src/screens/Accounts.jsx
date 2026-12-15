@@ -8,6 +8,7 @@ import { monthStatement, cardCycle } from "../lib/statements";
 import { categoryPath } from "../lib/categories";
 import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount, investValueTotal, isYieldAccount, accountReturns } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
+import { dateLocale } from "../lib/i18n";
 
 export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle }) {
   const t = useTheme();
@@ -193,7 +194,7 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
   const st = monthStatement(state, account.id, key);
   const cy = account.type === "credit" ? cardCycle(state, account.id, state.meta.extras?.cardCycles?.[account.id]) : null;
   const shift = (n) => setKey(addMonthsISO(`${key}-01`, n).slice(0, 7));
-  const label = new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const label = new Date(`${key}-01T00:00:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
   const Line = ({ k, v, strong, tone }) => (
     <div className="flex justify-between py-1.5 text-[13px]" style={strong ? { fontWeight: 700, borderTop: `1px solid ${t.line}`, marginTop: 4, paddingTop: 8 } : {}}>
       <span style={{ color: strong ? t.text : t.textSoft }}>{k}</span><span style={{ color: tone || t.text, fontVariantNumeric: "tabular-nums" }}>{v}</span>
@@ -296,5 +297,23 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
         })}
       </div>
     </div>
+  );
+}
+
+/* The account as its own page (opened from Accounts, Wealth, Menu or a search). */
+export function AccountPage({ state, accountId, ...props }) {
+  const t = useTheme();
+  const account = state.accounts.find((a) => a.id === accountId);
+  if (!account) return <Screen><div className="px-4 pt-6 text-[14px]" style={{ color: t.textSoft }}>This account isn't there any more.</div></Screen>;
+  const meta = ACCOUNT_TYPES.find((tp) => tp.id === account.type) || ACCOUNT_TYPES[0];
+  const kind = isInvestAccount(state, account.id) ? "Investment · counted in assets" : isYieldAccount(state, account.id) ? `${meta.label} · earns a return` : meta.label;
+  return (
+    <Screen>
+      <div className="px-4 pt-5">
+        <div className="text-[22px] font-bold leading-tight" style={{ fontFamily: FONT_DISPLAY }}><bdi data-no-tr>{account.name}</bdi></div>
+        <div className="text-[12.5px] mt-1" style={{ color: t.textSoft }}>{kind}{account.status === "archived" ? " · Archived" : ""}</div>
+      </div>
+      <div className="px-4"><AccountDetail state={state} account={account} {...props} /></div>
+    </Screen>
   );
 }

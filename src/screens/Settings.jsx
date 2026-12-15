@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo } from "react";
-import { ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Copy, Smartphone } from "lucide-react";
+import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Copy, Smartphone } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, TextInput, IconBadge, CategoryIcon } from "../components/ui";
@@ -277,6 +277,15 @@ export default function SettingsScreen({
 
       <SectionTitle>Preferences</SectionTitle>
       <div className="px-4"><Card>
+        <Row left={<div className="flex items-center gap-2.5"><Languages size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{appearance?.lang === "ar" ? "اللغة" : "Language"}</span></div>}
+          right={
+            <div className="flex rounded-xl p-[3px] gap-[3px] shrink-0" style={{ background: t.bgAlt }} data-no-tr>
+              {[["en", "English"], ["ar", "العربية"]].map(([k, l]) => {
+                const on = (appearance?.lang === "ar" ? "ar" : "en") === k;
+                return <button key={k} onClick={() => onSetAppearance({ lang: k })} className="px-3 py-1.5 rounded-[9px] text-[13px] font-semibold" style={{ background: on ? t.card : "transparent", color: on ? t.text : t.textSoft, boxShadow: on ? "0 1px 3px rgba(0,0,0,.12)" : "none" }}>{l}</button>;
+              })}
+            </div>
+          } />
         <Row onClick={() => setLookOpen(true)} left={<div className="flex items-center gap-2.5"><Palette size={16} color={t.textSoft} /><span className="text-[14px]">Theme and font</span></div>}
           right={<div className="flex items-center gap-1.5" style={{ color: t.textSoft }}><span className="rounded-full" style={{ width: 12, height: 12, background: (THEMES.find((x) => x.id === appearance?.theme) || THEMES[0]).swatch }} /><span className="text-[13px]">{(FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label}</span><ChevronRight size={15} /></div>} />
         <Row left={<span className="text-[14px]">Currency</span>} onClick={() => setCurrencyOpen(true)}

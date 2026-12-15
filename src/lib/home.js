@@ -93,25 +93,32 @@ export function homeAlerts(state, fxRates = {}) {
   return out;
 }
 
+// The home page (Dec 2026 "tap to go deeper"): net worth, this month, 4 tiles and
+// recent activity are on; the earlier sections stay available in Edit home.
 export const HOME_SECTIONS = [
-  { id: "cards", label: "Summary cards" },
-  { id: "household", label: "مصروف البيت (shared)" },
+  { id: "hero", label: "Net worth" },
+  { id: "month", label: "This month" },
+  { id: "tiles", label: "Shortcuts (4 tiles)" },
+  { id: "recent", label: "Recent activity" },
+  { id: "cards", label: "Swipe cards" },
+  { id: "household", label: "Home money (shared)" },
   { id: "alerts", label: "Alerts strip" },
   { id: "quick", label: "Quick actions" },
   { id: "groups", label: "Top 4 categories" },
   { id: "flow", label: "Where the income went (bar)" },
   { id: "tabs", label: "Today · Upcoming · Recent" },
 ];
-export const DEFAULT_LAYOUT = HOME_SECTIONS.map((s) => ({ id: s.id, on: true }));
+const ON_BY_DEFAULT = new Set(["hero", "month", "tiles", "recent"]);
+export const DEFAULT_LAYOUT = HOME_SECTIONS.map((s) => ({ id: s.id, on: ON_BY_DEFAULT.has(s.id) }));
 export function homeLayout(state) {
-  const saved = state.meta.extras?.homeLayout;
+  const saved = state.meta.extras?.homeLayout2;
   if (!Array.isArray(saved)) return DEFAULT_LAYOUT;
   const known = saved.filter((s) => HOME_SECTIONS.some((h) => h.id === s.id));
   // a section added later goes right after the one it follows by default
   HOME_SECTIONS.forEach((h, i) => {
     if (known.some((s) => s.id === h.id)) return;
     const after = i > 0 ? known.findIndex((s) => s.id === HOME_SECTIONS[i - 1].id) : -1;
-    known.splice(after + 1, 0, { id: h.id, on: true });
+    known.splice(after + 1, 0, { id: h.id, on: ON_BY_DEFAULT.has(h.id) });
   });
   return known;
 }

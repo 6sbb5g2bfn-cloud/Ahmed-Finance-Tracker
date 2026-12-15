@@ -1,8 +1,9 @@
-import { Plus, X, Tag } from "lucide-react";
+import { Plus, X, Tag, ChevronLeft } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FONT_DISPLAY, FONT_UI, FONT_NUM, NUM_WEIGHT, ICONS } from "../lib/constants";
 import { fmtNum, clamp } from "../lib/utils";
+import { L } from "../lib/i18n";
 
 /* Where the last tap happened: a sheet opened right after it grows out of
    that card or row instead of just appearing. Anything with data-grow counts. */
@@ -29,10 +30,41 @@ export function IconBadge({ children, bg, size = 34 }) {
   );
 }
 
+/* Where you are: App fills this with the trail of pages you opened
+   (Home › Wealth › Accounts). Every page shows it on top, with a back button. */
+export const NavCtx = createContext(null);
+
+export function NavTrail() {
+  const t = useTheme();
+  const nav = useContext(NavCtx);
+  if (!nav || nav.trail.length < 2) return null;
+  return (
+    <div className="px-4 pt-3 flex items-center gap-2.5" data-no-tr>
+      <button onClick={nav.onBack} aria-label="Back" className="shrink-0 rounded-full flex items-center justify-center active:opacity-60"
+        style={{ width: 36, height: 36, background: t.card, border: `1px solid ${t.line}` }}>
+        <ChevronLeft size={18} color={t.text} />
+      </button>
+      <div className="flex items-center flex-wrap gap-x-1 gap-y-0.5 text-[12px] min-w-0">
+        {nav.trail.map((c, i) => {
+          const last = i === nav.trail.length - 1;
+          return (
+            <span key={i} className="flex items-center gap-1 min-w-0">
+              {i > 0 && <span style={{ color: t.textFaint }}>{L("›", "‹")}</span>}
+              {last ? <span className="font-semibold truncate" style={{ color: t.text, maxWidth: 160 }}><bdi>{c}</bdi></span>
+                : <button onClick={() => nav.onJump(i)} className="font-semibold truncate active:opacity-60" style={{ color: t.ink, maxWidth: 130 }}><bdi>{c}</bdi></button>}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function Screen({ children }) {
   const t = useTheme();
   return (
     <div className="min-h-full pb-28" style={{ background: t.bg, color: t.text, fontFamily: FONT_UI, paddingTop: "env(safe-area-inset-top)" }}>
+      <NavTrail />
       {children}
     </div>
   );
