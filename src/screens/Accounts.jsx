@@ -6,7 +6,7 @@ import { FONT_DISPLAY, ACCOUNT_TYPES, CURRENCIES } from "../lib/constants";
 import { todayISO, uid, fmtNum, fmtDate, fmtDateLong, addMonthsISO, daysBetween } from "../lib/utils";
 import { monthStatement, cardCycle } from "../lib/statements";
 import { categoryPath } from "../lib/categories";
-import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount, investValueTotal } from "../lib/calculations";
+import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount, investValueTotal, isYieldAccount, accountReturns } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle }) {
@@ -18,6 +18,7 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
   const [stmtDay, setStmtDay] = useState(cycle?.statementDay ? String(cycle.statementDay) : "");
   const [dueDay, setDueDay] = useState(cycle?.dueDay ? String(cycle.dueDay) : "");
   const [invest, setInvest] = useState(initial ? isInvestAccount(state, initial.id) : false);
+  const [earns, setEarns] = useState(initial ? isYieldAccount(state, initial.id) : false);
   const canSave = name.trim().length > 0;
   return (
     <div>
@@ -39,7 +40,17 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
         <TextInput type="number" inputMode="decimal" step="0.01" value={initialBalance} onChange={setInitialBalance} placeholder="0.00" />
       </div>
       {type !== "credit" && (
-        <button onClick={() => setInvest(!invest)} className="mt-5 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+        <>
+        <button onClick={() => { setEarns(!earns); if (!earns) setInvest(false); }} className="mt-5 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+          <span>
+            <span className="block text-[14px] font-medium">Earns a return (stays cash)</span>
+            <span className="block text-[11px]" style={{ color: t.textSoft }}>For money that grows a little every day and keeps the gain, like Thndr Clouds. Update its value and the growth is added as a return.</span>
+          </span>
+          <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: earns ? t.ink : t.line, transition: "background .2s" }}>
+            <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: earns ? 21 : 3, transition: "left .2s" }} />
+          </span>
+        </button>
+        <button onClick={() => { setInvest(!invest); if (!invest) setEarns(false); }} className="mt-2 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
           <span>
             <span className="block text-[14px] font-medium">Investment account (counts as an asset)</span>
             <span className="block text-[11px]" style={{ color: t.textSoft }}>For stocks and investments whose value goes up and down. Leave it off for money you spend from (a cash fund like Thndr Clouds stays cash).</span>
@@ -48,6 +59,7 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
             <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: invest ? 21 : 3, transition: "left .2s" }} />
           </span>
         </button>
+        </>
       )}
       {type === "credit" && (
         <div className="mt-5">
@@ -68,7 +80,7 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
         <PrimaryButton full disabled={!canSave} onClick={() => onSave({
           id: initial?.id || uid(), name: name.trim(), type, initialBalance: parseFloat(initialBalance || "0"),
           status: initial?.status || "active", currency, createdAt: initial?.createdAt || todayISO(),
-        }, type === "credit" && parseInt(stmtDay) && parseInt(dueDay) ? { statementDay: parseInt(stmtDay), dueDay: parseInt(dueDay) } : null, type !== "credit" && invest)}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
+        }, type === "credit" && parseInt(stmtDay) && parseInt(dueDay) ? { statementDay: parseInt(stmtDay), dueDay: parseInt(dueDay) } : null, type !== "credit" && invest, type !== "credit" && earns)}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
       </div>
     </div>
   );
@@ -172,7 +184,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
 }
 
 /* One account: its billing cycle (cards) and a monthly statement. */
-export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots }) {
+export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots, onAddReturn }) {
   const t = useTheme();
   const inv = isInvestAccount(state, account.id);
   const [newVal, setNewVal] = useState("");
@@ -212,6 +224,28 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
               </div>
             )}
             <div className="text-[11px] mt-1.5" style={{ color: t.textFaint }}>Copy the value from the app it lives in. Deposits and withdrawals you record here move it automatically.</div>
+          </div>
+        );
+      })()}
+
+      {isYieldAccount(state, account.id) && (() => {
+        const bal = accountBalance(state, account.id), r = accountReturns(state, account.id);
+        const v = parseFloat(String(newVal).replace(/,/g, ""));
+        const diff = v - bal;
+        return (
+          <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold"><TrendingUp size={15} /> Return</div>
+            <Line k="Balance now" v={`${fmtNum(bal)} ${cur}`} />
+            <Line k="Returns this month" v={`+${fmtNum(r.month)}`} tone={t.green} />
+            <Line k="Returns so far" v={`+${fmtNum(r.total)}`} strong tone={t.green} />
+            {onAddReturn && (
+              <div className="flex gap-2 mt-3">
+                <TextInput type="number" inputMode="decimal" step="0.01" value={newVal} onChange={setNewVal} placeholder="Value today (from the app)" />
+                <button disabled={!(diff > 0)} onClick={() => { onAddReturn(account, Math.round(diff * 100) / 100); setNewVal(""); }}
+                  className="px-4 rounded-xl text-[14px] font-semibold shrink-0" style={{ background: t.ink, color: "#fff", opacity: diff > 0 ? 1 : 0.5 }}>Update</button>
+              </div>
+            )}
+            <div className="text-[11px] mt-1.5" style={{ color: v > 0 && diff <= 0 ? t.red : t.textFaint }}>{v > 0 && diff <= 0 ? "That's not more than the balance — if you took money out, record it as a transfer or expense." : v > 0 ? `Adds +${fmtNum(diff)} as a return on this account. It stays here, and doesn't count as income in your month.` : "Type the value shown in the fund's app; the growth is added here as a return."}</div>
           </div>
         );
       })()}

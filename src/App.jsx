@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI } from "./lib/constants";
-import { debtRemaining, goalRequiredMonthly, installmentRemaining } from "./lib/calculations";
-import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden } from "./lib/utils";
+import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGORY } from "./lib/calculations";
+import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
 import { Sheet, Toast, HomeSkeleton } from "./components/ui";
@@ -315,6 +315,21 @@ function FinanceApp({ userId, userEmail }) {
       return true;
     } catch (e) { errorToast(e); return false; }
   };
+  // A return on cash that keeps growing (Thndr Clouds…): income on the same account,
+  // in "عائد استثمار", which is left out of the month's income.
+  const handleAddReturn = async (acc, amount) => {
+    try {
+      let cat = appState.categories.find((c) => c.type === "income" && c.name === RETURN_CATEGORY);
+      if (!cat) {
+        cat = await db.createCategory(userId, RETURN_CATEGORY, "income");
+        cat = await db.setCategoryExcluded(userId, cat.id, true);
+        replaceIn("categories", cat);
+      }
+      const saved = await db.createTransaction(userId, { type: "income", amount, categoryId: cat.id, accountId: acc.id, toAccountId: null, date: todayISO(), notes: "Return" });
+      replaceIn("transactions", saved);
+      sounds.added(); toast(`+${fmtNum(amount)} return added`);
+    } catch (e) { errorToast(e); }
+  };
   const handleDeleteTransaction = async (id) => {
     try {
       await db.deleteTransaction(userId, id);
@@ -356,7 +371,7 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- accounts ---- */
-  const handleSaveAccount = async (acc, cycle, invest = false) => {
+  const handleSaveAccount = async (acc, cycle, invest = false, earns = false) => {
     const isEdit = appState.accounts.some((a) => a.id === acc.id);
     const cycles = { ...(appState.meta.extras?.cardCycles || {}) };
     const had = !!cycles[acc.id];
@@ -368,6 +383,8 @@ function FinanceApp({ userId, userEmail }) {
     const patch = {};
     if (cycle || had) patch.cardCycles = cycles;
     if (invest !== wasInv) patch.investAccounts = invs;
+    const ys = { ...(appState.meta.extras?.yieldAccounts || {}) };
+    if (earns !== !!ys[acc.id]) { if (earns) ys[acc.id] = true; else delete ys[acc.id]; patch.yieldAccounts = ys; }
     if (Object.keys(patch).length) handleSaveExtras(patch, true);
     try {
       const saved = isEdit ? await db.updateAccount(userId, acc) : await db.createAccount(userId, acc);
@@ -908,6 +925,7 @@ function FinanceApp({ userId, userEmail }) {
           <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
             {accDetail && <AccountDetail state={appState} account={accDetail}
               onSavePots={(id, list) => handleSaveExtras({ pots: { ...(appState.meta.extras?.pots || {}), [id]: list } }, true)}
+              onAddReturn={handleAddReturn}
               onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}
           </Sheet>
           {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}

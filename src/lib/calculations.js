@@ -36,6 +36,17 @@ export function accountBalance(state, accountId) {
 // extras.investAccounts[accId] = { value, ledger, date } — `ledger` is the
 // balance when the value was set, so later deposits/withdrawals still move it.
 export const isInvestAccount = (state, id) => !!state.meta?.extras?.investAccounts?.[id];
+// Cash that earns a return and keeps it (money-market funds like Thndr Clouds, savings at a return):
+// stays cash; "Update" records the growth as a return on the same account. extras.yieldAccounts[accId] = true
+export const isYieldAccount = (state, id) => !!state.meta?.extras?.yieldAccounts?.[id];
+export const RETURN_CATEGORY = "عائد استثمار";
+export function accountReturns(state, id) {
+  const cat = state.categories.find((c) => c.type === "income" && c.name === RETURN_CATEGORY);
+  if (!cat) return { total: 0, month: 0, list: [] };
+  const list = state.transactions.filter((t) => t.type === "income" && t.accountId === id && t.categoryId === cat.id);
+  const key = new Date().toISOString().slice(0, 7);
+  return { total: list.reduce((s, t) => s + t.amount, 0), month: list.filter((t) => t.date.startsWith(key)).reduce((s, t) => s + t.amount, 0), list };
+}
 export function accountValue(state, id) {
   const bal = accountBalance(state, id);
   const v = state.meta?.extras?.investAccounts?.[id];
