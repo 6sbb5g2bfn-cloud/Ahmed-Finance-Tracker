@@ -150,7 +150,7 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, onSaveCardOrder, onSearch, motion = true }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, onSaveCardOrder, onSearch, onSaveExtras, motion = true }) {
   const look = cardStyle(cardStyleId);
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
@@ -301,11 +301,13 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
 
   // ---- sections ----
   const today = todayISO();
+  const rowsPref = state.meta.extras?.homeRows ?? 5; // 3, 5 or 0 = all
+  const nRows = rowsPref > 0 ? rowsPref : 1000;
   const tabRows = tab === "today"
-    ? state.transactions.filter((x) => x.date === today).slice(0, 6).map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: x.notes || "", brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : -x.amount, tap: () => onOpenTx(x) }))
+    ? state.transactions.filter((x) => x.date === today).slice(0, nRows).map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: x.notes || "", brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : -x.amount, tap: () => onOpenTx(x) }))
     : tab === "upcoming"
-      ? upcomingPayments(state, 30).slice(0, 5).map((u, i) => ({ key: `u${i}`, title: u.name, sub: fmtDate(u.date) + (u.date < today ? " · overdue" : ""), amount: u.amount, upcoming: true, tap: () => onOpenOccurrence(u) }))
-      : [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, 5)
+      ? upcomingPayments(state, rowsPref > 0 ? 30 : 45).slice(0, nRows).map((u, i) => ({ key: `u${i}`, title: u.name, sub: fmtDate(u.date) + (u.date < today ? " · overdue" : ""), amount: u.amount, upcoming: true, tap: () => onOpenOccurrence(u) }))
+      : [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, nRows)
           .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
 
   // Card order: yours if set, else accounts first
@@ -345,16 +347,20 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const nextOut = next.find((u) => u.kind !== "salary");
   const sal = next.find((u) => u.kind === "salary");
   const dIn = (iso) => { const d = daysBetween(todayISO(), iso); return d <= 0 ? L("today", "النهارده") : d === 1 ? L("tomorrow", "بكرة") : L(`in ${d} days`, `بعد ${d} يوم`); };
-  const tiles = [
-    house ? { icon: Users, color: "#D9488B", label: L("Home money", "مصروف البيت"), value: L(`${R(house.balance)} left`, `فاضل ${R(house.balance)}`), valueColor: house.balance >= 0 ? t.green : t.red, sub: L(`spent ${R(house.spent)} of ${R(house.pot)}`, `اتصرف ${R(house.spent)} من ${R(house.pot)}`), go: "household" }
-      : { icon: Landmark, color: "#2E6FD8", label: L("Accounts", "الحسابات"), value: R(bal), sub: L(`${accounts.length} accounts`, `${accounts.length} حساب`), go: "accounts" },
-    { icon: CalendarClock, color: "#0E8F9A", label: L("Coming up", "الجاي"), value: sal ? L("Payday", "المرتب") : nextOut ? nextOut.name : L("Nothing due", "مفيش حاجة"), sub: sal ? `${dIn(sal.date)}${nextOut ? L(` · then ${nextOut.name}`, ` · وبعده ${nextOut.name}`) : ""}` : nextOut ? `${dIn(nextOut.date)} · ${R(nextOut.amount)}${nextOut.cur !== currency ? " " + nextOut.cur : ""}` : "", go: "upcoming" },
-    efOn ? { icon: ShieldCheck, color: t.green, label: L("Emergency fund", "محفظة الطوارئ"), value: R(efHave), sub: efCfg.target > 0 ? (efHave >= efCfg.target ? L(`target ${R(efCfg.target)} ✓`, `الهدف ${R(efCfg.target)} ✓`) : L(`${Math.round((efHave / efCfg.target) * 100)}% of ${R(efCfg.target)}`, `${Math.round((efHave / efCfg.target) * 100)}% من ${R(efCfg.target)}`)) : "", go: "emergency" }
-      : { icon: BarChart3, color: "#5B4BDB", label: L("Reports", "التقارير"), value: L("Trends", "المقارنات"), sub: L("month by month", "شهر بشهر"), go: "reports" },
-    invList.length ? { icon: TrendingUp, color: "#7C5CD6", label: L("Investments", "الاستثمارات"), value: R(investValueTotal(state, fxRates)), sub: invList.map((a) => a.name).join(" · "), go: "investments" }
-      : { icon: Gem, color: "#B7791F", label: L("Assets", "الأصول"), value: R(assetsVal), sub: L("gold, property…", "دهب، عقارات…"), go: "assets" },
-  ];
-  const recent = [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, 4);
+  const TILE_DEFS = {
+    household: house && { icon: Users, color: "#D9488B", label: L("Home money", "مصروف البيت"), value: L(`${R(house.balance)} left`, `فاضل ${R(house.balance)}`), valueColor: house.balance >= 0 ? t.green : t.red, sub: L(`spent ${R(house.spent)} of ${R(house.pot)}`, `اتصرف ${R(house.spent)} من ${R(house.pot)}`), go: "household" },
+    accounts: { icon: Landmark, color: "#2E6FD8", label: L("Accounts", "الحسابات"), value: R(bal), sub: L(`${accounts.length} accounts`, `${accounts.length} حساب`), go: "accounts" },
+    upcoming: { icon: CalendarClock, color: "#0E8F9A", label: L("Coming up", "الجاي"), value: sal ? L("Payday", "المرتب") : nextOut ? nextOut.name : L("Nothing due", "مفيش حاجة"), sub: sal ? `${dIn(sal.date)}${nextOut ? L(` · then ${nextOut.name}`, ` · وبعده ${nextOut.name}`) : ""}` : nextOut ? `${dIn(nextOut.date)} · ${R(nextOut.amount)}${nextOut.cur !== currency ? " " + nextOut.cur : ""}` : "", go: "upcoming" },
+    emergency: efOn && { icon: ShieldCheck, color: t.green, label: L("Emergency fund", "محفظة الطوارئ"), value: R(efHave), sub: efCfg.target > 0 ? (efHave >= efCfg.target ? L(`target ${R(efCfg.target)} ✓`, `الهدف ${R(efCfg.target)} ✓`) : L(`${Math.round((efHave / efCfg.target) * 100)}% of ${R(efCfg.target)}`, `${Math.round((efHave / efCfg.target) * 100)}% من ${R(efCfg.target)}`)) : "", go: "emergency" },
+    investments: invList.length > 0 && { icon: TrendingUp, color: "#7C5CD6", label: L("Investments", "الاستثمارات"), value: R(investValueTotal(state, fxRates)), sub: invList.map((a) => a.name).join(" · "), go: "investments" },
+    assets: { icon: Gem, color: "#B7791F", label: L("Assets", "الأصول"), value: R(assetsVal), sub: L("gold, property…", "دهب، عقارات…"), go: "assets" },
+    reports: { icon: BarChart3, color: "#5B4BDB", label: L("Reports", "التقارير"), value: L("Trends", "المقارنات"), sub: L("month by month", "شهر بشهر"), go: "reports" },
+  };
+  const TILE_NAMES = { household: L("Home money", "مصروف البيت"), accounts: L("Accounts", "الحسابات"), upcoming: L("Coming up", "الجاي"), emergency: L("Emergency fund", "محفظة الطوارئ"), investments: L("Investments", "الاستثمارات"), assets: L("Assets", "الأصول"), reports: L("Reports", "التقارير") };
+  const autoTiles = [house ? "household" : "accounts", "upcoming", efOn ? "emergency" : "reports", invList.length ? "investments" : "assets"];
+  const tileIds = Array.isArray(state.meta.extras?.homeTiles) ? state.meta.extras.homeTiles : autoTiles;
+  const tiles = tileIds.map((id) => TILE_DEFS[id]).filter(Boolean);
+  const recent = [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || ""))).slice(0, rowsPref > 0 ? rowsPref : 1000);
 
   const SECTION = {
     hero: (
@@ -387,7 +393,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <div className="flex items-center gap-0.5 text-[12px] mt-1.5" style={{ color: t.ink }}>{L("See where it went", "شوف راحت فين")}<ChevronRight size={13} /></div>
       </Card>
     ),
-    tiles: <div className="grid grid-cols-2 gap-2.5">{tiles.map((x, i) => <Tile key={i} {...x} />)}</div>,
+    tiles: tiles.length > 0 && <div className="grid grid-cols-2 gap-2.5">{tiles.map((x, i) => <div key={x.go} className={tiles.length % 2 && i === tiles.length - 1 ? "col-span-2" : ""}><Tile {...x} /></div>)}</div>,
     recent: (
       <Card className="py-1">
         <div className="flex items-center justify-between px-4 pt-2.5 pb-1"><span className="text-[13px] font-bold">{L("Recent", "آخر المعاملات")}</span>
@@ -585,6 +591,27 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           );
         })}
         <button onClick={() => onSaveLayout(null)} className="mt-3 text-[13px]" style={{ color: t.ink }}>Reset to default</button>
+        <div className="text-[13px] font-semibold mt-6">{L("Shortcut tiles", "المربعات")}</div>
+        <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>{L("Pick which tiles show, in the order you tap them.", "اختار المربعات اللي تظهر، بالترتيب اللي تدوس بيه.")}</div>
+        <div className="flex flex-wrap gap-2">
+          {Object.keys(TILE_NAMES).map((id) => {
+            const on = tileIds.includes(id); const n = tileIds.indexOf(id) + 1; const avail = !!TILE_DEFS[id];
+            return (
+              <button key={id} disabled={!avail} onClick={() => onSaveExtras?.({ homeTiles: on ? tileIds.filter((x) => x !== id) : [...tileIds, id] })}
+                className="px-3 py-1.5 rounded-full text-[12.5px] font-medium flex items-center gap-1.5" style={{ background: on ? t.ink : t.bgAlt, color: on ? "#fff" : t.text, opacity: avail ? 1 : 0.4 }}>
+                {on && <span className="text-[10.5px] font-bold rounded-full flex items-center justify-center" style={{ width: 16, height: 16, background: "rgba(255,255,255,.25)" }}>{n}</span>}{TILE_NAMES[id]}
+              </button>
+            );
+          })}
+        </div>
+        <button onClick={() => onSaveExtras?.({ homeTiles: null })} className="mt-2 text-[12.5px]" style={{ color: t.ink }}>{L("Automatic tiles", "مربعات تلقائية")}</button>
+        <div className="text-[13px] font-semibold mt-6">{L("Rows in lists", "عدد الصفوف في القوايم")}</div>
+        <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>{L("For Today · Coming up · Recent and Recent activity.", "في النهارده · الجاي · الأخير وآخر المعاملات.")}</div>
+        <div className="flex gap-2">
+          {[[3, "3"], [5, "5"], [0, L("All", "الكل")]].map(([v, lbl]) => (
+            <button key={v} onClick={() => onSaveExtras?.({ homeRows: v })} className="flex-1 py-2 rounded-xl text-[13px] font-semibold" style={{ background: rowsPref === v ? t.ink : t.bgAlt, color: rowsPref === v ? "#fff" : t.text }}>{lbl}</button>
+          ))}
+        </div>
         <div className="text-[13px] font-semibold mt-6">{L("Card order", "ترتيب الكروت")}</div>
         <div className="text-[12px] mb-1" style={{ color: t.textSoft }}>{L("The top one shows first.", "اللي فوق هو اللي يظهر في الوش.")}</div>
         {cards.map((c, i) => (
