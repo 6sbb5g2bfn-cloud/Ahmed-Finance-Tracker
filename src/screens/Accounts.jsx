@@ -41,8 +41,8 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
       {type !== "credit" && (
         <button onClick={() => setInvest(!invest)} className="mt-5 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
           <span>
-            <span className="block text-[14px] font-medium">Investment account</span>
-            <span className="block text-[11px]" style={{ color: t.textSoft }}>Funds like Thndr Clouds or Darahim: keep moving money in and out here, and update its value to see your gain like an asset.</span>
+            <span className="block text-[14px] font-medium">Investment account (counts as an asset)</span>
+            <span className="block text-[11px]" style={{ color: t.textSoft }}>For stocks and investments whose value goes up and down. Leave it off for money you spend from (a cash fund like Thndr Clouds stays cash).</span>
           </span>
           <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: invest ? t.ink : t.line, transition: "background .2s" }}>
             <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: invest ? 21 : 3, transition: "left .2s" }} />
@@ -80,6 +80,17 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
   const archived = state.accounts.filter((a) => a.status === "archived");
   const [showArchived, setShowArchived] = useState(false);
   const total = totalBalance(state, fxRates);
+  const [showIdle, setShowIdle] = useState(false);
+  // Grouped so it reads at a glance: spendable money, cards, investments (assets), and empty/unused accounts tucked away.
+  const toMainV = (a, v) => { const c = a.currency || state.meta.currency; return c === state.meta.currency ? v : v * (fxRates[c] || 1); };
+  const since = addMonthsISO(todayISO(), -2);
+  const idle = (a) => Math.abs(accountValue(state, a.id)) < 0.5 && !state.transactions.some((x) => (x.accountId === a.id || x.toAccountId === a.id) && x.date >= since);
+  const groups = [
+    { id: "cash", label: "Cash & banks", list: active.filter((a) => a.type !== "credit" && !isInvestAccount(state, a.id) && !idle(a)) },
+    { id: "cards", label: "Credit cards", list: active.filter((a) => a.type === "credit" && !idle(a)) },
+    { id: "inv", label: "Investments", note: "Counted in your assets, not cash. Transfers in and out move their value.", list: active.filter((a) => isInvestAccount(state, a.id)) },
+    { id: "idle", label: "Empty & unused", list: active.filter((a) => !isInvestAccount(state, a.id) && idle(a)) },
+  ].map((g) => ({ ...g, total: g.list.reduce((s2, a) => s2 + toMainV(a, accountValue(state, a.id)), 0) }));
   return (
     <Screen>
       <div className="px-4 pt-6 flex items-center justify-between">
@@ -97,8 +108,16 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
       {active.length === 0 ? (
         <EmptyState icon={<Wallet size={34} strokeWidth={1.3} />} title="No accounts yet" subtitle="Add a bank, cash, or card account to start tracking." actionLabel="Add account" onAction={onAdd} />
       ) : (
-        <div className="px-4 mt-5 flex flex-col gap-3">
-          {active.map((a) => {
+        <div className="px-4 mt-5">
+          {groups.map((g) => g.list.length > 0 && (
+            <div key={g.id} className="mb-5">
+              <button onClick={() => g.id === "idle" && setShowIdle(!showIdle)} className="w-full flex items-baseline justify-between mb-2 text-start">
+                <span className="text-[13px] font-semibold">{g.label}{g.id === "idle" ? ` (${g.list.length}) ${showIdle ? "▴" : "▾"}` : ""}</span>
+                {g.id !== "idle" && <span className="text-[12px] tabular-nums" style={{ color: t.textSoft }}>{fmtNum(g.total)} {state.meta.currency}</span>}
+              </button>
+              {g.note && <div className="text-[11.5px] -mt-1 mb-2" style={{ color: t.textFaint }}>{g.note}</div>}
+              {(g.id !== "idle" || showIdle) && <div className="flex flex-col gap-3">
+              {g.list.map((a) => {
             const meta = ACCOUNT_TYPES.find((tp) => tp.id === a.type) || ACCOUNT_TYPES[0];
             const Icon = meta.icon;
             const bal = accountValue(state, a.id);
@@ -125,7 +144,10 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
                 </div>
               </Card>
             );
-          })}
+              })}
+              </div>}
+            </div>
+          ))}
         </div>
       )}
       {archived.length > 0 && onRestore && (
