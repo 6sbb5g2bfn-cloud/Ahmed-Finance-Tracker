@@ -170,7 +170,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
 
   const mc = useMemo(() => monthCard(state, fxRates), [state, fxRates]);
   const bal = totalBalance(state, fxRates);
-  const assetsVal = totalAssetsValue(state);
+  const assetsVal = totalAssetsValue(state, fxRates);
   const gold = state.assets.filter((a) => a.type === "gold").reduce((s, a) => s + (a.currentValue || 0), 0);
   const netW = bal + assetsVal;
   const alerts = useMemo(() => homeAlerts(state, fxRates), [state, fxRates]);

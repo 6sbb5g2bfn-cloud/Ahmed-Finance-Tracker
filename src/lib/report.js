@@ -69,7 +69,7 @@ export function monthReport(state, key, fxRates = {}) {
   const topShops = Object.values(shops).sort((a, b) => b.v - a.v).slice(0, 5);
 
   // where you stand (today's figures)
-  const cash = totalBalance(state, fx), assets = totalAssetsValue(state);
+  const cash = totalBalance(state, fx), assets = totalAssetsValue(state, fx);
   const debts = (state.debts || []).filter((d) => d.status !== "closed" && d.direction === "owe").reduce((s, d) => s + debtRemaining(d), 0);
   const ef = emergencyConfig(state), efHave = fundBalance(state, fx, ef);
 

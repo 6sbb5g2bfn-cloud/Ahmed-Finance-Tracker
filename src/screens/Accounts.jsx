@@ -6,7 +6,7 @@ import { FONT_DISPLAY, ACCOUNT_TYPES, CURRENCIES } from "../lib/constants";
 import { todayISO, uid, fmtNum, fmtDate, fmtDateLong, addMonthsISO, daysBetween } from "../lib/utils";
 import { monthStatement, cardCycle } from "../lib/statements";
 import { categoryPath } from "../lib/categories";
-import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount } from "../lib/calculations";
+import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount, investValueTotal } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle }) {
@@ -89,8 +89,9 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
         </button>
       </div>
       <div className="px-4 mt-3">
-        <div className="text-[12px]" style={{ color: t.textSoft }}>Total across all accounts</div>
+        <div className="text-[12px]" style={{ color: t.textSoft }}>Cash across your accounts</div>
         <div className="mt-1"><Amount value={total} size="xxl" /> <span className="text-[13px]" style={{ color: t.textSoft }}>{state.meta.currency}</span></div>
+        {investValueTotal(state, fxRates) > 0 && <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }}>+ {fmtNum(investValueTotal(state, fxRates))} in stocks & funds (counted under Assets)</div>}
       </div>
 
       {active.length === 0 ? (
