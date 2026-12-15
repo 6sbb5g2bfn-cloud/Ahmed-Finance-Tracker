@@ -97,8 +97,14 @@ export function totalAssetsCost(state, fxRates = {}) {
 export function totalAssetsGain(state, fxRates = {}) {
   return totalAssetsValue(state, fxRates) - totalAssetsCost(state, fxRates);
 }
+// What you still owe: open debts you owe + what's left on installment plans.
+export function totalOwed(state) {
+  const debts = (state.debts || []).filter((d) => d.status !== "closed" && d.direction === "owe").reduce((s, d) => s + Math.max(0, debtRemaining(d)), 0);
+  const inst = (state.installments || []).reduce((s, i) => { const r = installmentRemaining(i); return s + (r.complete ? 0 : Math.max(0, r.remaining || 0)); }, 0);
+  return debts + inst;
+}
 export function netWorth(state, fxRates = {}) {
-  return totalBalance(state, fxRates) + totalAssetsValue(state, fxRates);
+  return totalBalance(state, fxRates) + totalAssetsValue(state, fxRates) - totalOwed(state);
 }
 export function assetsByType(state, fxRates = {}) {
   const byType = {};

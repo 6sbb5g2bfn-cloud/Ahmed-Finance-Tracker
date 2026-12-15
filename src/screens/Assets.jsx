@@ -3,7 +3,7 @@ import { Plus, Gem, TrendingUp, TrendingDown, Trash2, RotateCcw } from "lucide-r
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ASSET_TYPES } from "../lib/constants";
-import { todayISO, fmtNum, uid } from "../lib/utils";
+import { todayISO, fmtNum, fmtDate, uid } from "../lib/utils";
 import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue, investAccountsList } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
@@ -261,7 +261,7 @@ export function SellAssetForm({ state, asset, onSave, onCancel }) {
   );
 }
 
-export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSell, onToggleGoldAuto }) {
+export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSell, onToggleGoldAuto, onOpen, onOpenAccount }) {
   const t = useTheme();
   const assets = state.assets || [];
   const value = totalAssetsValue(state, fxRates);
@@ -349,7 +349,7 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
               const g = (a.currentValue || 0) - (a.costBasis || 0);
               return (
                 <Card key={a.id} className="p-4">
-                  <div className="flex items-center justify-between" onClick={() => onEdit(a)}>
+                  <div className="flex items-center justify-between cursor-pointer" onClick={() => (onOpen ? onOpen(a) : onEdit(a))}>
                     <div className="flex items-center gap-3">
                       <IconBadge bg={t.bgAlt} size={40}><Icon size={18} color={t.text} strokeWidth={1.7} /></IconBadge>
                       <div>
@@ -384,7 +384,7 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
                   {inv.map((a) => {
                     const put = accountBalance(state, a.id), val = accountValue(state, a.id), g = val - put;
                     return (
-                      <div key={a.id} className="flex items-center justify-between text-[13px]">
+                      <div key={a.id} className="flex items-center justify-between text-[13px] cursor-pointer active:opacity-60" onClick={() => onOpenAccount?.(a)}>
                         <div><div className="font-medium">{a.name}</div><div className="text-[11px]" style={{ color: t.textSoft }}>put in {fmtNum(put)} {a.currency || state.meta.currency}</div></div>
                         <div className="text-right"><Amount value={val} size="base" /><div className="text-[11px]" style={{ color: g >= 0 ? t.green : t.red }}>{g >= 0 ? "+" : ""}{fmtNum(g)}{put > 0 ? ` (${g >= 0 ? "+" : ""}${((g / put) * 100).toFixed(1)}%)` : ""}</div></div>
                       </div>
@@ -398,6 +398,44 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
         </>
       )}
       <div className="h-6" />
+    </Screen>
+  );
+}
+/* One asset as its own page: value, what you paid, the gain, and its details. */
+export function AssetPage({ state, assetId, onEdit, onSell }) {
+  const t = useTheme();
+  const a = (state.assets || []).find((x) => x.id === assetId);
+  if (!a) return <Screen><div className="px-4 pt-6 text-[14px]" style={{ color: t.textSoft }}>This asset isn't there any more.</div></Screen>;
+  const meta = ASSET_TYPES.find((tp) => tp.id === a.type) || ASSET_TYPES[0];
+  const g = (a.currentValue || 0) - (a.costBasis || 0);
+  const links = Object.entries(state.meta.extras?.assetLinks || {}).filter(([, aid]) => aid === a.id).map(([pid]) => state.recurringPayments.find((r) => r.id === pid)).filter(Boolean);
+  const ga = state.meta.extras?.goldAuto;
+  const Line = ({ k, v }) => <div className="flex justify-between gap-3 py-2.5 text-[13.5px]" style={{ borderBottom: `1px solid ${t.line}` }}><span style={{ color: t.textSoft }}>{k}</span><span className="font-semibold text-end">{v}</span></div>;
+  return (
+    <Screen>
+      <div className="px-4 pt-5">
+        <div className="text-[22px] font-bold leading-tight" style={{ fontFamily: FONT_DISPLAY }}><bdi data-no-tr>{a.name}</bdi></div>
+        <div className="text-[12.5px] mt-1" style={{ color: t.textSoft }}>{meta.label}</div>
+      </div>
+      <div className="px-4 mt-4">
+        <Card className="p-4">
+          <div className="text-[12.5px]" style={{ color: t.textSoft }}>Value now</div>
+          <div className="mt-0.5"><Amount value={a.currentValue || 0} size="xl" /> <span className="text-[13px]" style={{ color: t.textSoft }}>{state.meta.currency}</span></div>
+          {a.costBasis > 0 && <div className="text-[12.5px] mt-1" style={{ color: g >= 0 ? t.green : t.red }}>{g >= 0 ? "▲ +" : "▼ −"}{fmtNum(Math.abs(Math.round(g)))} ({((g / a.costBasis) * 100).toFixed(1)}%) vs what you paid</div>}
+        </Card>
+        <Card className="px-4 py-1.5 mt-3">
+          <Line k="Paid" v={a.costBasis > 0 ? fmtNum(Math.round(a.costBasis)) : "—"} />
+          {a.purchaseDate && <Line k="Since" v={fmtDate(a.purchaseDate, { day: "numeric", month: "short", year: "numeric" })} />}
+          {a.weightGrams > 0 && <Line k="Weight" v={`${fmtNum(a.weightGrams)} g${a.karat ? ` · ${a.karat}K` : ""}`} />}
+          {a.type === "gold" && a.weightGrams > 0 && <Line k="Price" v={ga && !ga.off ? "Updates every morning" : "Updated by hand"} />}
+          {links.length > 0 && <Line k="Grows with" v={<bdi>{links.map((r) => r.name).join(", ")}</bdi>} />}
+          {a.notes && <Line k="Notes" v={<bdi>{a.notes}</bdi>} />}
+        </Card>
+        <div className="flex gap-2 mt-3">
+          <button onClick={() => onEdit(a)} className="flex-1 py-3 rounded-2xl text-[14px] font-semibold" style={{ background: t.card, border: `1px solid ${t.line}`, color: t.ink }}>Edit</button>
+          <button onClick={() => onSell(a)} className="flex-1 py-3 rounded-2xl text-[14px] font-semibold" style={{ background: t.bgAlt, color: t.text }}>Sell</button>
+        </div>
+      </div>
     </Screen>
   );
 }

@@ -6,10 +6,11 @@ import { fmtNum, fmtDate, todayISO, addMonthsISO, daysBetween, uid } from "../li
 import { lastSalary, paydayPlan, paydayTransfers, freedomTimeline, potsOf } from "../lib/plan";
 import { accountBalance } from "../lib/calculations";
 import { Screen, Card } from "./ui";
+import { dateLocale } from "../lib/i18n";
 
 const fr = (n) => fmtNum(Math.round(n || 0));
 const num = (s) => parseFloat(String(s).replace(/,/g, "")) || 0;
-const monthYr = (key) => new Date(`${key.slice(0, 7)}-01T12:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+const monthYr = (key) => new Date(`${key.slice(0, 7)}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "short", year: "numeric" });
 
 /* ================= Payday plan =================
    Shown in a sheet. The latest salary (or, once it's a week old / done,

@@ -1,5 +1,5 @@
 import { todayISO, addDaysISO, addMonthsISO, thisMonthKey, generateOccurrences, occurrencesInRange } from "./utils";
-import { accountBalance } from "./calculations";
+import { accountBalance, installmentRemaining, debtRemaining } from "./calculations";
 import { emergencyConfig, monthlyEquivalent } from "./emergency";
 import { monthCardConfig } from "./home";
 
@@ -125,3 +125,37 @@ export function freedomTimeline(state, fxRates = {}, today = todayISO()) {
 /* ---------- pots inside an account ---------- */
 export const potsOf = (state, accId) => state.meta.extras?.pots?.[accId] || [];
 export const potsTotal = (state, accId) => potsOf(state, accId).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+
+/* ---------- coming up ---------- */
+// Everything due from today to `days` ahead, in date order: unpaid recurring payments,
+// installment and debt dates, and the next salary (expected a month after the last one).
+export function comingUp(state, fxRates = {}, days = 45, today = todayISO()) {
+  const end = addDaysISO(today, days);
+  const out = [];
+  for (const r of state.recurringPayments || []) {
+    if (r.active === false) continue;
+    const income = isIncomeCat(state, r.categoryId);
+    for (const o of occurrencesInRange(r, today, end)) {
+      if (!(o.amountDue > 0)) continue;
+      const cur = accCur(state, r.accountId);
+      out.push({ kind: "recurring", ref: r, date: o.date, name: r.name, amount: o.amountDue, cur, main: o.amountDue * (rateOf(state, cur, fxRates) || 1), income });
+    }
+  }
+  for (const i of state.installments || []) {
+    const x = installmentRemaining(i);
+    if (!x.complete && x.nextDate && x.nextDate >= today && x.nextDate <= end) out.push({ kind: "installment", ref: i, date: x.nextDate, name: i.name, amount: x.nextAmount, cur: state.meta.currency, main: x.nextAmount });
+  }
+  for (const d of state.debts || []) {
+    const rem = debtRemaining(d);
+    if (rem > 0 && d.dueDate && d.dueDate <= end) out.push({ kind: "debt", ref: d, date: d.dueDate, name: d.person, amount: rem, cur: state.meta.currency, main: rem, income: d.direction !== "owe" });
+  }
+  const sal = lastSalary(state, today);
+  if (sal) {
+    const next = addMonthsISO(sal.date, 1);
+    if (next >= today && next <= end) {
+      const cur = accCur(state, sal.accountId);
+      out.push({ kind: "salary", date: next, name: "Salary", amount: sal.amount, cur, main: sal.amount * (rateOf(state, cur, fxRates) || 1), income: true, expected: true });
+    }
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTheme } from "../context/ThemeContext";
 import { fmtNum, fmtDate } from "../lib/utils";
 import { categoryPath } from "../lib/categories";
+import { dateLocale } from "../lib/i18n";
 
 const shade = (hex, k) => {
   const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -78,7 +79,7 @@ export function SalaryBar({ flow, currency }) {
     <div>
       <div className="flex items-center justify-between">
         <div>
-          <div className="text-[12px]" style={{ color: t.textSoft }}>{g ? g.name : `Where ${new Date(flow.key + "-01T12:00:00").toLocaleDateString("en-US", { month: "long" })}'s income went`}</div>
+          <div className="text-[12px]" style={{ color: t.textSoft }}>{g ? g.name : `Where ${new Date(flow.key + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "long" })}'s income went`}</div>
           <div className="text-[22px] font-extrabold tabular-nums">{fmtNum(g ? g.v : flow.income)} <span className="text-[12px] font-medium" style={{ color: t.textSoft }}>{currency}</span></div>
         </div>
         {g && <button onClick={() => setOpen(null)} className="px-3 py-1.5 rounded-full text-[12px] font-semibold" style={{ border: `1px solid ${t.line}` }}>‹ All</button>}
@@ -152,8 +153,8 @@ export function SpendCalendar({ state, monthKey, days, onOpenTx }) {
 export function MonthClose({ review, closed, onClose, currency }) {
   const t = useTheme();
   const [done, setDone] = useState(closed);
-  const label = new Date(review.key + "-01T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  const name = new Date(review.key + "-01T12:00:00").toLocaleDateString("en-US", { month: "long" });
+  const label = new Date(review.key + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
+  const name = new Date(review.key + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "long" });
   const checks = [];
   if (review.underLimit != null) checks.push({ ok: review.underLimit, t: review.underLimit ? "Under your limit" : "Over your limit", s: `Flexible ${fmtNum(review.flexSpent)} of ${fmtNum(review.limit)}` });
   else checks.push({ ok: null, t: `Flexible spending ${fmtNum(review.flexSpent)}`, s: "Set a monthly limit on the home card to track this" });

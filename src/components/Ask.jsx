@@ -4,12 +4,13 @@ import { useTheme } from "../context/ThemeContext";
 import { buildAskContext, askLedger } from "../lib/ask";
 import * as db from "../lib/db";
 import { fmtNum } from "../lib/utils";
+import { L } from "../lib/i18n";
 
-const SUGGEST = [
-  "صرفت كام على البيت آخر 3 شهور؟",
-  "أكتر فئة صرفت فيها الشهر ده؟",
-  "فاضلي كام من الليميت؟",
-  "قارن مصروفي الشهر ده بالشهر اللي فات",
+const SUGGEST = () => [
+  L("How much did I spend on the home in the last 3 months?", "صرفت كام على البيت آخر 3 شهور؟"),
+  L("Where did I spend the most this month?", "أكتر فئة صرفت فيها الشهر ده؟"),
+  L("How much is left of my limit?", "فاضلي كام من الليميت؟"),
+  L("Compare this month with last month", "قارن مصروفي الشهر ده بالشهر اللي فات"),
 ];
 
 // **bold** → <b>
@@ -60,7 +61,7 @@ export default function AskPanel({ state, fxRates }) {
     <div>
       <style>{`@keyframes ml-grow-bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}@keyframes ml-blink{0%,80%,100%{opacity:.25}40%{opacity:1}}`}</style>
       <div className="flex items-center gap-2 rounded-2xl ps-3 pe-1.5 py-1.5" style={{ background: t.card, border: `1px solid ${t.line}` }}>
-        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} dir="rtl" placeholder="اسأل عن فلوسك…"
+        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} dir="auto" placeholder={L("Ask about your money…", "اسأل عن فلوسك…")}
           className="flex-1 bg-transparent outline-none text-[14px]" style={{ color: t.text }} />
         <button onClick={() => ask()} disabled={!q.trim() || busy} className="rounded-xl flex items-center justify-center" style={{ width: 36, height: 36, background: t.ink, opacity: !q.trim() || busy ? 0.5 : 1 }}>
           <ArrowUp size={17} color="#fff" />
@@ -68,7 +69,7 @@ export default function AskPanel({ state, fxRates }) {
       </div>
       {items.length === 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2.5" dir="rtl">
-          {SUGGEST.map((s) => <button key={s} onClick={() => ask(s)} className="px-3 py-1.5 rounded-full text-[12.5px]" style={{ border: `1px solid ${t.line}`, background: t.card }}>{s}</button>)}
+          {SUGGEST().map((s) => <button key={s} onClick={() => ask(s)} className="px-3 py-1.5 rounded-full text-[12.5px]" style={{ border: `1px solid ${t.line}`, background: t.card }}>{s}</button>)}
         </div>
       )}
       <div className="flex flex-col gap-3 mt-3">

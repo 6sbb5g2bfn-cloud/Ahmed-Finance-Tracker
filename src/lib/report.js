@@ -5,6 +5,7 @@ import { splitSpending, salaryFlow, dailySpending } from "./flow";
 import { emergencyConfig, fundBalance } from "./emergency";
 import { brandOf } from "./brands";
 import { freedomTimeline } from "./plan";
+import { dateLocale } from "./i18n";
 
 /* Everything the monthly report shows, for one month. Main currency throughout. */
 
@@ -107,4 +108,4 @@ export function monthReport(state, key, fxRates = {}) {
 
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 const pct = (x) => `${Math.round(x * 100)}%`;
-export const monthName = (key, long = true) => new Date(`${key}-01T12:00:00`).toLocaleDateString("en-GB", { month: long ? "long" : "short", year: "numeric" });
+export const monthName = (key, long = true) => new Date(`${key}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: long ? "long" : "short", year: "numeric" });

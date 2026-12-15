@@ -9,8 +9,8 @@ export const TOUR_STEPS = [
   { target: "hide", title: "Hide amounts", text: "Showing the app to someone? Tap the eye and every number turns into dots. Tap again to bring them back." },
   { target: "add", title: "Add or scan", text: "Add an expense, income or transfer — or scan a receipt (photos or a PDF). The reader lists the items and files each one under the right category." },
   { target: "nav-transactions", title: "Activity", text: "Everything you've recorded. Search, filter and sort; a receipt split across categories shows one row per category." },
-  { target: "nav-recurring", title: "Recurring", text: "Salary, rent, installments, subscriptions and jamʿiyat. Mark one paid in a tap — and take off what someone owes you." },
-  { target: "nav-more", title: "More", text: "Accounts, budgets, reports, debts, assets, the emergency fund, zakat and your monthly recap." },
+  { target: "nav-wealth", title: "Wealth", text: "Everything you own and owe. Tap any number to go deeper — accounts, assets, investments, the emergency fund." },
+  { target: "nav-menu", title: "Menu", text: "Every screen in one place, with a search that also finds your accounts, assets and categories." },
   { target: "settings", title: "Settings", text: "Categories, currency, notifications, Face ID — and logging bank SMS automatically from your iPhone." },
   { title: "You're set", text: "Start by adding an account and your first transaction. Your recap arrives at the start of each month." },
 ];

@@ -1,3 +1,4 @@
+import { dateLocale } from "./i18n";
 // Client-side id for optimistic UI before the Supabase round-trip resolves.
 // Real rows use Postgres-generated uuids; this just needs to be unique
 // enough locally and is only ever used transiently.
@@ -28,7 +29,7 @@ export const fmtDate = (iso, opts) => {
   // Re-anchor to a plain local Date built from the UTC calendar components, so
   // toLocaleDateString can't shift the displayed day for the viewer's own zone.
   const local = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  return local.toLocaleDateString("en-US", opts || { month: "short", day: "numeric" });
+  return local.toLocaleDateString(dateLocale(), opts || { month: "short", day: "numeric" });
 };
 
 export const fmtDateLong = (iso) => fmtDate(iso, { month: "long", day: "numeric", year: "numeric" });
@@ -52,7 +53,7 @@ export const daysBetween = (aISO, bISO) => Math.round((parseISO(bISO) - parseISO
 
 export const monthLabel = (key) => {
   const [y, m] = key.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+  return new Date(y, m - 1, 1).toLocaleDateString(dateLocale(), { month: "short", year: "2-digit" });
 };
 
 // "Hide amounts" (for showing the app to someone): every formatted amount

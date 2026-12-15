@@ -6,6 +6,7 @@ import { splitSpending } from "../lib/flow";
 import { rollUp } from "../lib/categories";
 import { emergencyConfig, fundBalance } from "../lib/emergency";
 import { Screen, Card, SelectPills } from "../components/ui";
+import { dateLocale } from "../lib/i18n";
 
 /* Move a few sliders and see what happens to the emergency fund and your
    flexible spending — from your own last 3 months. */
@@ -35,7 +36,7 @@ export default function WhatIf({ state, fxRates }) {
   const gap = Math.max(0, (cfg.target || 0) - have - lump);
   const perMonth = (cfg.monthlyContribution || 0) + extra + saved;
   const months = !cfg.target ? null : gap === 0 ? 0 : perMonth > 0 ? Math.ceil(gap / perMonth) : null;
-  const when = months ? new Date(addMonthsISO(`${thisMonthKey()}-01`, months) + "T12:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : null;
+  const when = months ? new Date(addMonthsISO(`${thisMonthKey()}-01`, months) + "T12:00:00").toLocaleDateString(dateLocale(), { month: "long", year: "numeric" }) : null;
   const flexAfter = avg.flex - saved;
   const pct = cfg.target ? Math.min(100, ((have + lump) / cfg.target) * 100) : 0;
 

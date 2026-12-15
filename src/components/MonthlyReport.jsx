@@ -4,6 +4,7 @@ import { X, ChevronLeft, ChevronRight, Share } from "lucide-react";
 import { monthReport, monthName } from "../lib/report";
 import { thisMonthKey, addMonthsISO, fmtDate } from "../lib/utils";
 import { brandLogo } from "../lib/brands";
+import { dateLocale } from "../lib/i18n";
 
 /* A two-page monthly report, laid out for A4. "Save PDF / Share" opens the
    phone's print sheet, which saves it as a PDF or shares it straight away. */
@@ -68,7 +69,7 @@ function Trend({ data }) {
             <rect x={x} y={H - hI} width={w} height={hI} rx="3" fill="#1B1D2A" opacity={i === data.length - 1 ? 1 : 0.55} />
             <rect x={x + w + 2} y={H - hS} width={w} height={hS} rx="0" fill={C.flex} opacity={i === data.length - 1 ? 1 : 0.6} />
             <rect x={x + w + 2} y={H - hS - hV} width={w} height={hV} rx="0" fill={C.inst} opacity={i === data.length - 1 ? 1 : 0.6} />
-            <text x={i * bw + bw / 2} y={H + 13} fontSize="9.5" textAnchor="middle" fill={i === data.length - 1 ? C.text : C.faint} fontWeight={i === data.length - 1 ? 700 : 400}>{new Date(`${m.key}-01T12:00:00`).toLocaleDateString("en-GB", { month: "short" })}</text>
+            <text x={i * bw + bw / 2} y={H + 13} fontSize="9.5" textAnchor="middle" fill={i === data.length - 1 ? C.text : C.faint} fontWeight={i === data.length - 1 ? 700 : 400}>{new Date(`${m.key}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "short" })}</text>
           </g>
         );
       })}
@@ -275,7 +276,7 @@ export default function MonthlyReport({ state, fxRates, initialKey, name, onClos
           <div className="rp-keep">
             <div className="rp-h">Commitments ending</div>
             <table><tbody>
-              {r.free.items.slice(0, 7).map((it) => <tr key={it.id}><td className="bdi">{it.name}</td><td style={{ color: C.soft, fontSize: 11 }}>{new Date(`${it.endKey}-01T12:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</td><td className="n" style={{ color: C.green }}>+{f(it.monthly)}/mo</td></tr>)}
+              {r.free.items.slice(0, 7).map((it) => <tr key={it.id}><td className="bdi">{it.name}</td><td style={{ color: C.soft, fontSize: 11 }}>{new Date(`${it.endKey}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "short", year: "numeric" })}</td><td className="n" style={{ color: C.green }}>+{f(it.monthly)}/mo</td></tr>)}
             </tbody></table>
             <div style={{ fontSize: 10.5, color: C.soft, marginTop: 6 }}>Commitments today: <b>{f(r.free.now)}</b> a month.</div>
           </div>

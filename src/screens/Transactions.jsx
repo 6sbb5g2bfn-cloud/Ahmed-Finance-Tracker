@@ -10,6 +10,7 @@ import { fmtDate, fmtNum, todayISO, uid, addMonthsISO, addDaysISO, thisMonthKey 
 import { BRANDS, brandOf, usedBrands, lastCategoryFor } from "../lib/brands";
 import BrandLogo from "../components/BrandLogo";
 import VoiceAdd from "../components/VoiceAdd";
+import { dateLocale } from "../lib/i18n";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
   GhostButton, PrimaryButton, TextInput, ConfirmDialog, SwipeRow, QuickMenu,
@@ -515,7 +516,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
                 const max = Math.max(...summary.months.map(([, x]) => x.spent)) || 1;
                 return (
                   <div key={m} className="flex items-center gap-2 text-[12px]">
-                    <span className="w-16 shrink-0" style={{ color: t.textSoft }}>{new Date(m + "-01T12:00:00").toLocaleDateString("en-GB", { month: "short", year: "2-digit" })}</span>
+                    <span className="w-16 shrink-0" style={{ color: t.textSoft }}>{new Date(m + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "short", year: "2-digit" })}</span>
                     <div className="flex-1 rounded-full" style={{ height: 7, background: t.bgAlt }}><div className="rounded-full h-full" style={{ width: `${(v.spent / max) * 100}%`, background: t.ink }} /></div>
                     <span className="w-20 text-end font-semibold">{fmtNum(v.spent)}</span>
                   </div>

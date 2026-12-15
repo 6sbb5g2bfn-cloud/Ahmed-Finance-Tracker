@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI } from "./lib/constants";
@@ -6,13 +6,16 @@ import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGO
 import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
-import { Sheet, Toast, HomeSkeleton } from "./components/ui";
+import { Sheet, Toast, HomeSkeleton, NavCtx } from "./components/ui";
 import BottomNav from "./components/BottomNav";
-import MoreSheet from "./components/MoreSheet";
+import MenuScreen from "./screens/Menu";
+import { WealthScreen, InvestmentsScreen, MonthScreen, CategoryScreen, UpcomingScreen } from "./screens/Hub";
+import { setLang, L } from "./lib/i18n";
+import { startTranslator, stopTranslator } from "./lib/phrasebook";
 import Auth from "./screens/Auth";
 import Dashboard from "./screens/Dashboard";
 import TransactionsScreen, { TransactionForm } from "./screens/Transactions";
-import AccountsScreen, { AccountForm, AccountDetail } from "./screens/Accounts";
+import AccountsScreen, { AccountForm, AccountPage } from "./screens/Accounts";
 import AskPanel from "./components/Ask";
 import StatementImport from "./screens/StatementImport";
 import SubscriptionsScreen from "./screens/Subscriptions";
@@ -25,7 +28,7 @@ import { widgetSnapshot } from "./lib/widget";
 import { sounds, setSoundsEnabled } from "./lib/sound";
 import { MonthClose } from "./components/SalaryFlow";
 import { monthReview } from "./lib/flow";
-import AssetsScreen, { AssetForm, SellAssetForm } from "./screens/Assets";
+import AssetsScreen, { AssetForm, SellAssetForm, AssetPage } from "./screens/Assets";
 import BudgetsScreen, { BudgetForm } from "./screens/Budgets";
 import RecurringScreen, { RecurringForm } from "./screens/Recurring";
 import InstallmentsDebtsScreen, { InstallmentForm, DebtForm, RecordPaymentForm, RecurringPayForm } from "./screens/InstallmentsDebts";
@@ -44,6 +47,18 @@ import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
 import { enablePush, disablePush } from "./lib/push";
+
+// Page names for the trail on top (Home › Wealth › Accounts).
+const TITLES = {
+  dashboard: ["Home", "الرئيسية"], transactions: ["Activity", "المعاملات"], wealth: ["Wealth", "الثروة"], menu: ["Menu", "القائمة"],
+  accounts: ["Accounts", "الحسابات"], assets: ["Assets", "الأصول"], investments: ["Investments", "الاستثمارات"], emergency: ["Emergency fund", "محفظة الطوارئ"],
+  debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
+  household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
+  subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
+  freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"], achievements: ["Achievements", "الإنجازات"],
+  import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
+};
+const routeTitle = (r) => r.params?.name || (TITLES[r.id] ? L(...TITLES[r.id]) : r.id);
 
 /* =========================================================================
    ROOT — decides Auth vs the signed-in app based on the Supabase session.
@@ -81,11 +96,21 @@ function FinanceApp({ userId, userEmail }) {
   const [fxRates, setFxRates] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [activeTab, setActiveTab] = useState("dashboard");
-  const [moreOpen, setMoreOpen] = useState(false);
+  // Where you are: a trail of pages (Home › Wealth › Accounts › …). The last one is on screen.
+  const [nav, setNav] = useState([{ id: "dashboard" }]);
+  const route = nav[nav.length - 1];
+  const activeTab = route.id;
+  const navigate = useCallback((id, params = {}) => setNav((n) => {
+    const top = n[n.length - 1];
+    if (top.id === id && JSON.stringify(top.params || {}) === JSON.stringify(params)) return n;
+    return [...n, { id, params }];
+  }), []);
+  const setActiveTab = navigate;
+  const goTab = useCallback((id) => setNav([{ id }]), []);
+  const goBack = useCallback(() => setNav((n) => (n.length > 1 ? n.slice(0, -1) : n)), []);
+  useEffect(() => { window.scrollTo(0, 0); }, [nav]);
   const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
   const [tourOpen, setTourOpen] = useState(false);
-  const [accDetail, setAccDetail] = useState(null);
   const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
@@ -156,7 +181,7 @@ function FinanceApp({ userId, userEmail }) {
   };
   useEffect(() => {
     if (!appState || locked || tourDone()) return;
-    setActiveTab("dashboard");
+    goTab("dashboard");
     const id = setTimeout(() => setTourOpen(true), 900);
     return () => clearTimeout(id);
   }, [!!appState, locked]); // eslint-disable-line
@@ -225,6 +250,14 @@ function FinanceApp({ userId, userEmail }) {
   }, [appState?.meta?.faceIdEnabled]);
 
   const [appearance, setAppearance] = useState(() => { const a = loadAppearance(); applyFonts(a); return a; });
+  // Language (Settings → Language). Older English screens are translated on screen in Arabic.
+  const lang = appearance.lang === "ar" ? "ar" : "en";
+  setLang(lang);
+  useLayoutEffect(() => {
+    if (lang !== "ar") return undefined;
+    startTranslator(document.body);
+    return () => stopTranslator();
+  }, [lang]);
   useEffect(() => { setSoundsEnabled(appearance.sounds !== false); }, [appearance.sounds]);
   useEffect(() => { // the account's saved choice wins once loaded
     const saved = appState?.meta?.extras?.appearance;
@@ -669,7 +702,7 @@ function FinanceApp({ userId, userEmail }) {
     try { localStorage.setItem("ml-tour-done", "1"); } catch { /* private mode */ }
     handleSaveExtras({ tourDone: true });
   };
-  const replayTour = () => { setActiveTab("dashboard"); setTimeout(() => setTourOpen(true), 350); };
+  const replayTour = () => { goTab("dashboard"); setTimeout(() => setTourOpen(true), 350); };
   const handleCreateApiToken = async () => {
     try {
       const token = await db.createApiToken(userId);
@@ -899,17 +932,25 @@ function FinanceApp({ userId, userEmail }) {
   }
 
   const cur = appState.meta.currency;
+  const openFromMenu = (id, params) => {
+    if (id === "wrapped") return openWrapped(false);
+    if (id === "payday") return setPaydayOpen(true);
+    if (id === "report") return setReportKey(lastMonthKey());
+    return navigate(id, params || {});
+  };
+  const navValue = { trail: nav.map(routeTitle), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)) };
 
   return (
     <ThemeCtx.Provider value={theme}>
       <div className={darkMode ? "dark-scheme" : ""} style={{ minHeight: "100vh", background: theme.bg }}>
-        <div className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.bg }}>
-          {activeTab === "dashboard" && <Dashboard state={appState} onNav={setActiveTab} fxRates={fxRates} moneyHidden={moneyHidden} onToggleMoney={toggleMoneyHidden}
+        <NavCtx.Provider value={navValue}>
+        <div key={lang} className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.bg }}>
+          {activeTab === "dashboard" && <Dashboard state={appState} onNav={navigate} onSearch={() => navigate("menu", { focus: true })} fxRates={fxRates} moneyHidden={moneyHidden} onToggleMoney={toggleMoneyHidden}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }}
             onRepeat={handleRepeat} currency={cur}
             onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
             onOpenTx={openEditTx}
-            onSaveLayout={(l) => handleSaveExtras({ homeLayout: l }, true)}
+            onSaveLayout={(l) => handleSaveExtras({ homeLayout2: l }, true)}
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
@@ -921,14 +962,22 @@ function FinanceApp({ userId, userEmail }) {
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} motion={appearance.motion !== false} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} onDelete={handleDeleteTransaction} onRepeat={handleRepeat} />}
-          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => setAccDetail(a)} onRestore={handleRestoreAccount} />}
-          <Sheet open={!!accDetail} onClose={() => setAccDetail(null)} title={accDetail?.name || ""}>
-            {accDetail && <AccountDetail state={appState} account={accDetail}
+          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => navigate("account", { id: a.id, name: a.name })} onRestore={handleRestoreAccount} />}
+          {activeTab === "account" && <AccountPage state={appState} accountId={route.params?.id}
               onSavePots={(id, list) => handleSaveExtras({ pots: { ...(appState.meta.extras?.pots || {}), [id]: list } }, true)}
               onAddReturn={handleAddReturn}
-              onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }} onEdit={() => { const a = accDetail; setAccDetail(null); setAccSheet({ mode: "edit", data: a }); }} onOpenTx={(tx) => { setAccDetail(null); openEditTx(tx); }} />}
-          </Sheet>
-          {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
+              onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }}
+              onEdit={() => { const a = appState.accounts.find((x) => x.id === route.params?.id); if (a) setAccSheet({ mode: "edit", data: a }); }} onOpenTx={openEditTx} />}
+          {activeTab === "asset" && <AssetPage state={appState} assetId={route.params?.id} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
+          {activeTab === "wealth" && <WealthScreen state={appState} fxRates={fxRates} onNav={navigate} />}
+          {activeTab === "investments" && <InvestmentsScreen state={appState} fxRates={fxRates} onNav={navigate} />}
+          {activeTab === "month" && <MonthScreen key={route.params?.key || "now"} state={appState} fxRates={fxRates} onNav={navigate} initialKey={route.params?.key} />}
+          {activeTab === "category" && <CategoryScreen key={route.params?.id} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} />}
+          {activeTab === "upcoming" && <UpcomingScreen state={appState} fxRates={fxRates} onNav={navigate} onPayday={() => setPaydayOpen(true)}
+            onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }} />}
+          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} />}
+          {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)}
+            onOpen={(a) => navigate("asset", { id: a.id, name: a.name })} onOpenAccount={(a) => navigate("account", { id: a.id, name: a.name })} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}
           {activeTab === "recurring" && <RecurringScreen state={appState} onAdd={() => setRecSheet({ mode: "add", data: null })} onEdit={(r) => setRecSheet({ mode: "edit", data: r })} onMarkPaid={(item, date) => setPayRecurringTarget({ item, occurrenceDate: date })} />}
           {activeTab === "debts" && <InstallmentsDebtsScreen state={appState}
@@ -963,8 +1012,7 @@ function FinanceApp({ userId, userEmail }) {
               onUnshare={async (id) => { try { await db.unshareAccount(id); await loadShared(); toast("Stopped sharing"); } catch (e) { errorToast(e); } }} />}
             appearance={appearance} onSetAppearance={(patch) => { const a = { ...appearance, ...patch }; setAppearance(a); saveAppearanceLocal(a); handleSaveExtras({ appearance: a }, true); }} />}
 
-          <BottomNav active={activeTab} onNav={setActiveTab} onAdd={openAddTx} onMore={() => setMoreOpen(true)} />
-          <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onNav={(id) => (id === "wrapped" ? openWrapped(false) : id === "payday" ? setPaydayOpen(true) : id === "report" ? setReportKey(lastMonthKey()) : setActiveTab(id))} />
+          <BottomNav active={nav[0].id} onNav={goTab} onAdd={openAddTx} />
           {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
           {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
@@ -975,7 +1023,7 @@ function FinanceApp({ userId, userEmail }) {
               onSplit={async (txs, p) => { if (txs.length && !(await handleAddMany(txs))) return; await handleSaveExtras({ payday: p }, true); sounds.closed(); if (!txs.length) toast("Planned ✓"); }} />}
           </Sheet>
           {reportKey && <MonthlyReport state={appState} fxRates={fxRates} initialKey={reportKey} name={appState.meta.extras?.displayName} onClose={() => setReportKey(null)} />}
-          <Sheet open={askOpen} onClose={() => setAskOpen(false)} title="اسأل Mega Ledger">
+          <Sheet open={askOpen} onClose={() => setAskOpen(false)} title={L("Ask Mega Ledger", "اسأل Mega Ledger")}>
             {askOpen && <AskPanel state={appState} fxRates={fxRates} />}
           </Sheet>
           <Sheet open={!!monthCloseKey} onClose={() => setMonthCloseKey(null)} title="Close the month">
@@ -1051,6 +1099,7 @@ function FinanceApp({ userId, userEmail }) {
 
           <Toast message={toastMsg} />
         </div>
+        </NavCtx.Provider>
       </div>
     </ThemeCtx.Provider>
   );
