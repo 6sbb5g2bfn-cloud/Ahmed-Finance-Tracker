@@ -54,8 +54,10 @@ export function investGainTotal(state, fxRates = {}) {
   }, 0);
 }
 
+// Cash in your accounts. Investment accounts are left out here: they count as
+// assets ("Stocks & funds"), see totalAssetsValue.
 export function totalBalance(state, fxRates = {}) {
-  return state.accounts.filter((a) => a.status === "active").reduce((s, a) => {
+  return state.accounts.filter((a) => a.status === "active" && !isInvestAccount(state, a.id)).reduce((s, a) => {
     const bal = accountValue(state, a.id);
     const currency = a.currency || state.meta.currency;
     if (currency === state.meta.currency) return s + bal;
@@ -64,23 +66,36 @@ export function totalBalance(state, fxRates = {}) {
   }, 0);
 }
 
-export function totalAssetsValue(state) {
-  return (state.assets || []).reduce((s, a) => s + (a.currentValue || 0), 0);
+// Investment accounts (Thndr, Darahim…) as assets: value now, and what you put in.
+const toMain = (state, a, v, fxRates) => { const c = a.currency || state.meta.currency; return c === state.meta.currency ? v : v * (fxRates[c] || 1); };
+export function investAccountsList(state) {
+  return state.accounts.filter((a) => a.status === "active" && isInvestAccount(state, a.id));
 }
-export function totalAssetsCost(state) {
-  return (state.assets || []).reduce((s, a) => s + (a.costBasis || 0), 0);
+export function investValueTotal(state, fxRates = {}) {
+  return investAccountsList(state).reduce((s, a) => s + toMain(state, a, accountValue(state, a.id), fxRates), 0);
 }
-export function totalAssetsGain(state) {
-  return totalAssetsValue(state) - totalAssetsCost(state);
+export function investPutInTotal(state, fxRates = {}) {
+  return investAccountsList(state).reduce((s, a) => s + toMain(state, a, accountBalance(state, a.id), fxRates), 0);
+}
+export function totalAssetsValue(state, fxRates = {}) {
+  return (state.assets || []).reduce((s, a) => s + (a.currentValue || 0), 0) + investValueTotal(state, fxRates);
+}
+export function totalAssetsCost(state, fxRates = {}) {
+  return (state.assets || []).reduce((s, a) => s + (a.costBasis || 0), 0) + investPutInTotal(state, fxRates);
+}
+export function totalAssetsGain(state, fxRates = {}) {
+  return totalAssetsValue(state, fxRates) - totalAssetsCost(state, fxRates);
 }
 export function netWorth(state, fxRates = {}) {
-  return totalBalance(state, fxRates) + totalAssetsValue(state);
+  return totalBalance(state, fxRates) + totalAssetsValue(state, fxRates);
 }
-export function assetsByType(state) {
+export function assetsByType(state, fxRates = {}) {
   const byType = {};
   for (const a of state.assets || []) {
     byType[a.type] = (byType[a.type] || 0) + (a.currentValue || 0);
   }
+  const inv = investValueTotal(state, fxRates);
+  if (inv) byType.stocks = (byType.stocks || 0) + inv;
   return ASSET_TYPES.map((tp) => ({ type: tp.id, label: tp.label, value: byType[tp.id] || 0 })).filter((r) => r.value > 0);
 }
 

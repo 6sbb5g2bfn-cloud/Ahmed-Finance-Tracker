@@ -58,11 +58,11 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
     return { cat: state.categories.find((c) => c.id === b.categoryId), spent, amount: b.amount, pct: b.amount > 0 ? (spent / b.amount) * 100 : 0 };
   });
 
-  const assetsVal = totalAssetsValue(state);
-  const assetsCost = totalAssetsCost(state);
-  const assetsGain = totalAssetsGain(state) + investGainTotal(state, fxRates);
+  const assetsVal = totalAssetsValue(state, fxRates);
+  const assetsCost = totalAssetsCost(state, fxRates);
+  const assetsGain = totalAssetsGain(state, fxRates);
   const assetsGainPct = assetsCost > 0 ? (assetsGain / assetsCost) * 100 : null;
-  const assetBreakdown = assetsByType(state);
+  const assetBreakdown = assetsByType(state, fxRates);
   const netW = totalBalance(state, fxRates) + assetsVal;
 
   const Delta = ({ now, prev, invert }) => {

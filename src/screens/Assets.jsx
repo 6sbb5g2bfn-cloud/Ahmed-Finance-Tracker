@@ -4,7 +4,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ASSET_TYPES } from "../lib/constants";
 import { todayISO, fmtNum, uid } from "../lib/utils";
-import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue } from "../lib/calculations";
+import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue, investAccountsList } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 const KARATS = [
@@ -261,14 +261,14 @@ export function SellAssetForm({ state, asset, onSave, onCancel }) {
   );
 }
 
-export default function AssetsScreen({ state, onAdd, onEdit, onSell, onToggleGoldAuto }) {
+export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSell, onToggleGoldAuto }) {
   const t = useTheme();
   const assets = state.assets || [];
-  const value = totalAssetsValue(state);
-  const cost = totalAssetsCost(state);
-  const gain = totalAssetsGain(state);
+  const value = totalAssetsValue(state, fxRates);
+  const cost = totalAssetsCost(state, fxRates);
+  const gain = totalAssetsGain(state, fxRates);
   const gainPct = cost > 0 ? (gain / cost) * 100 : null;
-  const breakdown = assetsByType(state);
+  const breakdown = assetsByType(state, fxRates);
   const palette = chartPalette(t);
 
   return (
@@ -280,7 +280,7 @@ export default function AssetsScreen({ state, onAdd, onEdit, onSell, onToggleGol
         </button>
       </div>
 
-      {assets.length === 0 ? (
+      {assets.length === 0 && !investAccountsList(state).length ? (
         <EmptyState icon={<Gem size={34} strokeWidth={1.3} />} title="No assets yet" subtitle="Track gold, property, stocks and other holdings alongside your cash." actionLabel="Add asset" onAction={onAdd} />
       ) : (
         <>
@@ -379,7 +379,7 @@ export default function AssetsScreen({ state, onAdd, onEdit, onSell, onToggleGol
             if (!inv.length) return null;
             return (
               <div className="px-4 mt-5">
-                <div className="text-[13px] font-semibold mb-2">Investment accounts</div>
+                <div className="text-[13px] font-semibold mb-2">Stocks & funds <span className="font-normal" style={{ color: t.textSoft }}>· counted in your assets</span></div>
                 <Card className="p-4 flex flex-col gap-2.5">
                   {inv.map((a) => {
                     const put = accountBalance(state, a.id), val = accountValue(state, a.id), g = val - put;
@@ -390,7 +390,7 @@ export default function AssetsScreen({ state, onAdd, onEdit, onSell, onToggleGol
                       </div>
                     );
                   })}
-                  <div className="text-[11px]" style={{ color: t.textFaint }}>Update their value from the account page.</div>
+                  <div className="text-[11px]" style={{ color: t.textFaint }}>Money you transfer in or out moves the value by itself. Update the market value from the account page.</div>
                 </Card>
               </div>
             );
