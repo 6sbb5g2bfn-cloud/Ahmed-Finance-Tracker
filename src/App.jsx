@@ -951,6 +951,7 @@ function FinanceApp({ userId, userEmail }) {
             onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
             onOpenTx={openEditTx}
             onSaveLayout={(l) => handleSaveExtras({ homeLayout2: l }, true)}
+            onSaveExtras={(patch) => handleSaveExtras(patch, true)}
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
