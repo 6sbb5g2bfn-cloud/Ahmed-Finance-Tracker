@@ -1003,7 +1003,8 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
-          {activeTab === "funds" && <FundsScreen state={appState} fxRates={fxRates} dark={darkMode} onTransfer={openFundTransfer} />}
+          {activeTab === "funds" && <FundsScreen state={appState} fxRates={fxRates} dark={darkMode} onTransfer={openFundTransfer}
+            onSaveFunds={(f) => { handleSaveExtras({ funds: f }); toast(L("Fund saved", "الصندوق اتحفظ")); }} />}
           {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
