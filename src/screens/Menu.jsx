@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
+  Hourglass, SlidersHorizontal, LockKeyhole, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -16,6 +16,7 @@ import { Item, Box, Sec } from "./Hub";
 
 const groups = () => [
   [L("Money", "الفلوس"), [
+    ["funds", L("My funds", "صناديقي"), LockKeyhole, "#17A67A"],
     ["wealth", L("Wealth", "الثروة"), Gem, "#5B4BDB"],
     ["accounts", L("Accounts", "الحسابات"), Landmark, "#2E6FD8"],
     ["assets", L("Assets", "الأصول"), Wallet, "#B7791F"],

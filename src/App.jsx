@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } fr
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI } from "./lib/constants";
-import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGORY } from "./lib/calculations";
+import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGORY, accountValue } from "./lib/calculations";
 import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
@@ -37,6 +37,7 @@ import ReportsScreen from "./screens/Reports";
 import SettingsScreen from "./screens/Settings";
 import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
 import ZakatScreen from "./screens/Zakat";
+import FundsScreen from "./screens/Funds";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
 import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark } from "./lib/appearance";
@@ -51,7 +52,7 @@ import { enablePush, disablePush } from "./lib/push";
 // Page names for the trail on top (Home › Wealth › Accounts).
 const TITLES = {
   dashboard: ["Home", "الرئيسية"], transactions: ["Activity", "المعاملات"], wealth: ["Wealth", "الثروة"], menu: ["Menu", "القائمة"],
-  accounts: ["Accounts", "الحسابات"], assets: ["Assets", "الأصول"], investments: ["Investments", "الاستثمارات"], emergency: ["Emergency fund", "محفظة الطوارئ"],
+  accounts: ["Accounts", "الحسابات"], assets: ["Assets", "الأصول"], investments: ["Investments", "الاستثمارات"], emergency: ["Emergency fund", "محفظة الطوارئ"], funds: ["My funds", "صناديقي"],
   debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
@@ -771,6 +772,19 @@ function FinanceApp({ userId, userEmail }) {
     } });
   };
 
+  // صناديقي: "Transfer" on a drawer opens the normal transfer form, filled in.
+  const openFundTransfer = (fund, item) => {
+    const to = item.acc;
+    if (!to) return;
+    const pool = appState.accounts.filter((a) => a.status === "active" && a.id !== to.id && a.type !== "credit");
+    const same = pool.filter((a) => (a.currency || cur) === (to.currency || cur));
+    const source = (same.length ? same : pool).sort((a, b) => accountValue(appState, b.id) - accountValue(appState, a.id))[0];
+    setTxSheet({ mode: "add", data: {
+      type: "transfer", accountId: source?.id || null, toAccountId: to.id,
+      amount: item.monthly || "", date: todayISO(), notes: L(`To ${fund.name[0]} fund`, `تحويل لصندوق ${fund.name[1]}`),
+    } });
+  };
+
   /* ---- categories ---- */
   const handleAddCategory = async (name, type, parentId = null) => {
     try {
@@ -989,6 +1003,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
+          {activeTab === "funds" && <FundsScreen state={appState} fxRates={fxRates} dark={darkMode} onTransfer={openFundTransfer} />}
           {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
