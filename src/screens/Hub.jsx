@@ -310,7 +310,7 @@ export function UpcomingScreen({ state, fxRates, onNav, onOpenOccurrence, onPayd
       })}
       <Sec>{L("Plan ahead", "خطط لقدام")}</Sec>
       <Box>
-        <Item icon={<CalendarRange size={17} color={t.green} />} bg={t.green + "1F"} title={L("Payday plan", "خطة المرتب")} sub={L("Split the salary when it lands", "قسّم المرتب لما ينزل")} onClick={onPayday} />
+        {onPayday && <Item icon={<CalendarRange size={17} color={t.green} />} bg={t.green + "1F"} title={L("Payday plan", "خطة المرتب")} sub={L("Split the salary when it lands", "قسّم المرتب لما ينزل")} onClick={onPayday} />}
         <Item icon={<Hourglass size={17} color={t.ink} />} bg={t.ink + "1A"} title={L("Freedom timeline", "الالتزامات لحد ما تخلص")} sub={L("When each commitment ends", "كل التزام بيخلص إمتى")} onClick={() => onNav("freedom")} />
         <Item last icon={<Repeat size={17} color="#B7791F" />} bg="#E0A52622" title={L("Recurring & bills", "المتكرر والفواتير")} sub={L("Everything that repeats", "كل اللي بيتكرر")} onClick={() => onNav("recurring")} />
       </Box>

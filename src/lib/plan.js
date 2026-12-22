@@ -1,7 +1,7 @@
 import { todayISO, addDaysISO, addMonthsISO, thisMonthKey, generateOccurrences, occurrencesInRange } from "./utils";
 import { accountBalance, installmentRemaining, debtRemaining } from "./calculations";
 import { emergencyConfig, monthlyEquivalent } from "./emergency";
-import { monthCardConfig, lastSalary } from "./home";
+import { monthCardConfig, lastSalary, salaryExpected } from "./home";
 export { lastSalary };
 
 /* Payday plan and the freedom timeline. Amounts are in the main currency
@@ -120,7 +120,8 @@ export const potsTotal = (state, accId) => potsOf(state, accId).reduce((s, p) =>
 
 /* ---------- coming up ---------- */
 // Everything due from today to `days` ahead, in date order: unpaid recurring payments,
-// installment and debt dates, and the next salary (expected a month after the last one).
+// installment and debt dates, and the next salary (expected a month after the last one)
+// unless that guess is switched off.
 export function comingUp(state, fxRates = {}, days = 45, today = todayISO()) {
   const end = addDaysISO(today, days);
   const out = [];
@@ -141,7 +142,7 @@ export function comingUp(state, fxRates = {}, days = 45, today = todayISO()) {
     const rem = debtRemaining(d);
     if (rem > 0 && d.dueDate && d.dueDate <= end) out.push({ kind: "debt", ref: d, date: d.dueDate, name: d.person, amount: rem, cur: state.meta.currency, main: rem, income: d.direction !== "owe" });
   }
-  const sal = lastSalary(state, today);
+  const sal = salaryExpected(state) ? lastSalary(state, today) : null;
   if (sal) {
     const next = addMonthsISO(sal.date, 1);
     if (next >= today && next <= end) {

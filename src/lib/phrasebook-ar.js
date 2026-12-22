@@ -265,6 +265,7 @@ export const AR = {
   "Every screen in one place, with a search that also finds your accounts, assets and categories.": "كل الشاشات في مكان واحد، وبحث بيلاقي كمان حساباتك وأصولك والكاتيجوريز.",
   "Everything here is private to your account, protected by row-level security in the database — only accounts you choose to share are visible to the person you share them with.": "كل حاجة هنا خاصة بحسابك ومحمية في قاعدة البيانات — بس الحسابات اللي تختار تشاركها بتظهر للي بتشاركها معاه.",
   "Every card keeps its number in view. Tap one to bring it to the front, then tap it again to open its page.": "كل كارت رقمه باين طول الوقت. دوس على أي كارت ييجي قدام، ودوس عليه تاني يفتح صفحته.",
+  "Expected salary and payday plan": "المرتب المتوقع وخطة المرتب",
   "Everything you own and owe. Tap any number to go deeper — accounts, assets, investments, the emergency fund.": "كل اللي تملكه واللي عليك. دوس على أي رقم وادخل أعمق — حسابات، أصول، استثمار، محفظة الطوارئ.",
   "Everything you've recorded. Search, filter and sort; a receipt split across categories shows one row per category.": "كل اللي سجلته. دوّر وفلتر ورتّب؛ الفاتورة المقسومة على كاتيجوريز بتظهر سطر لكل كاتيجوري.",
   "Expected (same as last)": "متوقع (زي آخر مرة)",

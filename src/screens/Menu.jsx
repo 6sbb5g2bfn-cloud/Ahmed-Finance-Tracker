@@ -7,6 +7,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum } from "../lib/utils";
 import { accountValue } from "../lib/calculations";
+import { salaryExpected } from "../lib/home";
 import { L } from "../lib/i18n";
 import { Screen } from "../components/ui";
 import { Item, Box, Sec } from "./Hub";
@@ -14,7 +15,7 @@ import { Item, Box, Sec } from "./Hub";
 /* Every screen in one place, grouped, with a search that also finds your
    accounts, assets and categories. Replaces the old "More" list. */
 
-const groups = () => [
+const groups = (salary) => [
   [L("Money", "الفلوس"), [
     ["funds", L("Pots", "الصناديق"), GalleryVerticalEnd, "#17A67A"],
     ["wealth", L("Wealth", "الثروة"), Gem, "#5B4BDB"],
@@ -35,7 +36,7 @@ const groups = () => [
   ]],
   [L("Plan", "التخطيط"), [
     ["upcoming", L("Coming up", "الجاي"), CalendarClock, "#0E8F9A"],
-    ["payday", L("Payday plan", "خطة المرتب"), CalendarRange, "#0F8A63"],
+    ...(salary ? [["payday", L("Payday plan", "خطة المرتب"), CalendarRange, "#0F8A63"]] : []),
     ["freedom", L("Freedom timeline", "الالتزامات لحد ما تخلص"), Hourglass, "#5B4BDB"],
     ["goals", L("Savings goals", "أهداف الادخار"), Target, "#0F8A63"],
     ["whatif", L("What if…", "ماذا لو…"), SlidersHorizontal, "#B7791F"],
@@ -59,7 +60,7 @@ export default function MenuScreen({ state, onOpen, focus }) {
   const [q, setQ] = useState("");
   const ref = useRef(null);
   useEffect(() => { if (focus) setTimeout(() => ref.current?.focus(), 250); }, [focus]);
-  const G = groups();
+  const G = groups(salaryExpected(state));
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return null;
