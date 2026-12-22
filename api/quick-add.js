@@ -40,7 +40,7 @@ export default async function handler(req, res) {
 
     const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
     const st = await supabase.from("user_settings").select("user_id, currency").eq("api_token", token).maybeSingle();
-    if (st.error || !st.data) return res.status(401).json({ ok: false, message: "This key isn't valid — make a new one in Mega Ledger settings" });
+    if (st.error || !st.data) return res.status(401).json({ ok: false, message: "This key isn't valid. Make a new one in Mega Ledger settings" });
     const userId = st.data.user_id;
     const main = st.data.currency || "EGP";
 
@@ -92,7 +92,7 @@ export default async function handler(req, res) {
     if (!resp.ok) return res.status(502).json({ ok: false, message: "Couldn't read the message right now" });
     const out = await resp.json();
     const r = (out.content || []).find((b) => b.type === "tool_use")?.input || {};
-    if (!r.is_transaction || !(Number(r.amount) > 0)) return res.status(200).json({ ok: true, skipped: true, message: "Not a payment — nothing added" });
+    if (!r.is_transaction || !(Number(r.amount) > 0)) return res.status(200).json({ ok: true, skipped: true, message: "Not a payment, nothing added" });
 
     const account = accounts.find((a) => a.id === r.account_id)
       || accounts.find((a) => (a.currency || main) === (r.currency || main) && a.type !== "credit")

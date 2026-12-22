@@ -38,3 +38,7 @@ input[type="date"] {
 [dir="rtl"] .pl-3 { padding-left: 0; padding-right: .75rem; }
 [dir="rtl"] .pl-5 { padding-left: 0; padding-right: 1.25rem; }
 [dir="rtl"] body { font-family: inherit; }
+
+/* A name cut short keeps to its side of the row, whichever way it's written. */
+.l-cut { text-align: left; }
+[dir="rtl"] .l-cut { text-align: right; }

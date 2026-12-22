@@ -4,7 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { buildAskContext, askLedger } from "../lib/ask";
 import * as db from "../lib/db";
 import { fmtNum } from "../lib/utils";
-import { L } from "../lib/i18n";
+import { L, isAr } from "../lib/i18n";
 
 const SUGGEST = () => [
   L("How much did I spend on the home in the last 3 months?", "صرفت كام على البيت آخر 3 شهور؟"),
@@ -62,29 +62,30 @@ export default function AskPanel({ state, fxRates, first }) {
   return (
     <div>
       <style>{`@keyframes ml-grow-bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}@keyframes ml-blink{0%,80%,100%{opacity:.25}40%{opacity:1}}`}</style>
-      <div className="flex items-center gap-2 rounded-2xl ps-3 pe-1.5 py-1.5" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className="l-field flex items-center gap-2 rounded-2xl ps-3 pe-1.5 py-1.5" style={{ background: t.card, border: `1px solid ${t.line}` }}>
         <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} dir="auto" placeholder={L("Ask about your money…", "اسأل عن فلوسك…")}
           className="flex-1 bg-transparent outline-none text-[14px]" style={{ color: t.text }} />
         <button onClick={() => ask()} disabled={!q.trim() || busy} className="rounded-xl flex items-center justify-center" style={{ width: 36, height: 36, background: t.ink, opacity: !q.trim() || busy ? 0.5 : 1 }}>
           <ArrowUp size={17} color="#fff" />
         </button>
       </div>
-      {items.length === 0 && (
-        <div className="flex flex-wrap gap-1.5 mt-2.5" dir="rtl">
+      {items.length === 0 && t.lux && <div className="mt-2" data-no-tr>{SUGGEST().map((s, i, all) => <button key={s} onClick={() => ask(s)} className="w-full text-[15px] text-start active:opacity-60" style={{ minHeight: 50, padding: "8px 0", borderBottom: i === all.length - 1 ? "none" : `1px solid ${t.line}` }}>{s}</button>)}</div>}
+      {items.length === 0 && !t.lux && (
+        <div className="flex flex-wrap gap-1.5 mt-2.5" dir={isAr() ? "rtl" : "ltr"}>
           {SUGGEST().map((s) => <button key={s} onClick={() => ask(s)} className="px-3 py-1.5 rounded-full text-[12.5px]" style={{ border: `1px solid ${t.line}`, background: t.card }}>{s}</button>)}
         </div>
       )}
       <div className="flex flex-col gap-3 mt-3">
         {items.slice().reverse().map((x, i) => (
-          <div key={items.length - i} className="rounded-2xl p-3.5" style={{ background: t.card, border: `1px solid ${t.line}` }}>
-            <div className="text-[12.5px] font-semibold" dir="rtl" style={{ color: t.textSoft }}>{x.q}</div>
+          <div key={items.length - i} className="l-block rounded-2xl p-3.5" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+            <div className="text-[12.5px] font-semibold" dir="auto" style={{ color: t.textSoft }}>{x.q}</div>
             {x.loading ? (
               <div className="mt-2 flex gap-1">{[0, 1, 2].map((k) => <span key={k} className="rounded-full" style={{ width: 6, height: 6, background: t.textFaint, animation: `ml-blink 1s ${k * 0.15}s infinite` }} />)}</div>
             ) : x.error ? (
               <div className="mt-1.5 text-[13px]" style={{ color: t.red }}>{x.error}</div>
             ) : (
               <>
-                <div className="mt-1.5 text-[14.5px] leading-7" dir="rtl">{rich(x.a)}</div>
+                <div className="mt-1.5 text-[14.5px] leading-7" dir="auto">{rich(x.a)}</div>
                 {x.chart && <Bars chart={x.chart} />}
               </>
             )}

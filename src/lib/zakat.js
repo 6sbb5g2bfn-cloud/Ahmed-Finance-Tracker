@@ -163,7 +163,7 @@ export function computeZakat(state, fxRates = {}, cfg = zakatConfig(state), Z) {
       const byWeight = as.weightGrams && p24 ? as.weightGrams * p24 * (k / 24) : null;
       push({
         group: "gold", kind: "asset", id: as.id, label: as.name,
-        sub: as.weightGrams ? `${as.weightGrams} g · ${k}k` : "no weight — using its value",
+        sub: as.weightGrams ? `${as.weightGrams} g · ${k}k` : "no weight, using its value",
         amount: r2(byWeight ?? as.currentValue), included: mode !== "skip", estimated: byWeight == null,
       });
     } else {
@@ -193,7 +193,7 @@ export function computeZakat(state, fxRates = {}, cfg = zakatConfig(state), Z) {
       const st = jamiyaStatus(state, rec, role, Z, fxRates);
       if (st.collected) {
         push({ group: "jamiya", kind: "jamiya", id: rid, label: rec.name, status: st,
-          sub: st.needsEnd ? "Collected — set its end date in Recurring" : `Collected · ${st.left} payments left`,
+          sub: st.needsEnd ? "Collected: set its end date in Recurring" : `Collected · ${st.left} payments left`,
           amount: -(st.owe || 0) });
       } else {
         push({ group: "jamiya", kind: "jamiya", id: rid, label: rec.name, status: st,

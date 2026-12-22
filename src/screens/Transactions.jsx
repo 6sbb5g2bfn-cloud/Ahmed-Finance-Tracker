@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
-import { topLevel, childrenOf, rootOf, categoryPath, categoryHue } from "../lib/categories";
+import { topLevel, childrenOf, rootOf, categoryPath, categoryHue, ownIcon } from "../lib/categories";
 import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
 import * as db from "../lib/db";
@@ -12,11 +12,23 @@ import BrandLogo from "../components/BrandLogo";
 import VoiceAdd from "../components/VoiceAdd";
 import { ConvertBox, useConversion } from "../components/Convert";
 import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
+import { IconBtn, dot, plain } from "../components/Ledger";
 import { dateLocale, L } from "../lib/i18n";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
   GhostButton, PrimaryButton, TextInput, ConfirmDialog, SwipeRow, QuickMenu,
 } from "../components/ui";
+
+// How often each account and category came up in the last four months: the forms and the filter start with those.
+function usesOf(state) {
+  const acc = {}, cat = {}, since = addDaysISO(todayISO(), -120), up = (m, k) => { if (k) m[k] = (m[k] || 0) + 1; };
+  for (const x of state.transactions) if (x.date >= since) {
+    up(acc, x.accountId); up(acc, x.toAccountId); up(cat, x.categoryId);
+    const root = x.categoryId && rootOf(state.categories, x.categoryId);
+    if (root !== x.categoryId) up(cat, root);
+  }
+  return { acc, cat };
+}
 
 export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel }) {
   const t = useTheme();
@@ -69,6 +81,8 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   }, [type]);
 
   const activeAccounts = state.accounts.filter((a) => a.status === "active");
+  // how often each account and category was used lately: the ones you use come first
+  const used = useMemo(() => usesOf(state), [state.transactions, state.categories]);
   const canSave = amount && parseFloat(amount) > 0 && accountId && (type !== "transfer" || (toAccountId && toAccountId !== accountId)) && conv.ok;
 
   const submit = () => {
@@ -98,7 +112,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
     try {
       const prepared = await Promise.all(picked.map(prepareReceiptFile));
       const total = prepared.reduce((s, p) => s + p.blob.size, 0);
-      if (total > MAX_TOTAL_BYTES) throw new Error("Those files are too big together — try fewer pages, or screenshots instead of the PDF.");
+      if (total > MAX_TOTAL_BYTES) throw new Error("Those files are too big together. Try fewer pages, or screenshots instead of the PDF.");
       const [paths, files, token] = await Promise.all([
         // keeping the files is a bonus; reading them is the point
         Promise.all(prepared.map((p) => db.uploadReceipt(userId, p.blob, p.mediaType).catch(() => null))),
@@ -195,7 +209,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         <div className="flex items-center justify-between">
           <FieldLabel>Amount</FieldLabel>
         </div>
-        {type !== "transfer" && (
+        {type !== "transfer" && !t.lux && (
           <div className="mb-2">
             <SelectPills
               options={CURRENCIES.map((c) => ({ id: c, label: c }))}
@@ -204,13 +218,15 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
             />
           </div>
         )}
-        <div className="flex items-center gap-2" style={{ borderBottom: `2px solid ${t.line}` }}>
-          <AmountInput autoFocus placeholder="0.00" value={amount} onChange={setAmount} aria-label="Amount"
-            className="flex-1 min-w-0 text-3xl bg-transparent outline-none py-1" style={{ fontFamily: FONT_DISPLAY, color: t.text }} />
+        <div className="flex items-center gap-2" style={{ borderBottom: t.lux ? `1px solid ${t.lineStrong}` : `2px solid ${t.line}` }}>
+          <AmountInput autoFocus placeholder={t.lux ? "0" : "0.00"} value={amount} onChange={setAmount} aria-label="Amount"
+            className={`flex-1 min-w-0 bg-transparent outline-none py-1 ${t.lux ? "l-fig" : "text-3xl"}`} style={{ fontFamily: FONT_DISPLAY, color: t.text }} />
+          {t.lux && (type === "transfer" ? <span className="text-[14px]" style={{ color: t.textSoft }}>{accountCurrency}</span>
+            : <select value={txCurrency} onChange={(e) => setTxCurrency(e.target.value)} aria-label={L("Currency", "العملة")} className="bg-transparent outline-none text-[15px]" style={{ height: 44, color: t.blue }}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>)}
           <CalcToggle open={pad} onClick={() => setPad(!pad)} />
         </div>
         {pad && <CalcPad value={amount} onChange={setAmount} onDone={() => setPad(false)} />}
-        {type === "transfer" && <div className="mt-1 text-[11px]" style={{ color: t.textFaint }} data-no-tr>{L(`In ${accountCurrency}, the currency of ${account?.name}`, `بالـ ${accountCurrency}، عملة ${account?.name}`)}</div>}
+        {type === "transfer" && !t.lux && <div className="mt-1 text-[11px]" style={{ color: t.textFaint }} data-no-tr>{L(`In ${accountCurrency}, the currency of ${account?.name}`, `بالـ ${accountCurrency}، عملة ${account?.name}`)}</div>}
       </div>
 
       {needsRate && <ConvertBox c={conv}
@@ -219,14 +235,14 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         change={type === "expense" ? L("At the market rate. If they took a different amount, type it.", "بسعر السوق. لو اتخصم مبلغ تاني، اكتبه.") : L("At the market rate. If a different amount arrived, type it.", "بسعر السوق. لو وصل مبلغ تاني، اكتبه.")} />}
 
       {type === "expense" && (
-        <div className="mt-5 rounded-[22px] p-3.5" style={{ background: t.ink + "12", border: `1px dashed ${t.ink}55` }}>
+        <div className={t.lux ? "mt-6" : "mt-5 rounded-[22px] p-3.5"} style={t.lux ? { borderBlock: `1px solid ${t.line}`, padding: "8px 0" } : { background: t.ink + "12", border: `1px dashed ${t.ink}55` }}>
           <label className="flex items-center gap-3 cursor-pointer active:opacity-70">
-            <div className="rounded-xl flex items-center justify-center shrink-0" style={{ width: 40, height: 40, background: t.ink }}>
-              {scanning ? <Loader2 size={18} color="#FFFFFF" className="animate-spin" /> : <ScanLine size={18} color="#FFFFFF" />}
+            <div className="rounded-xl flex items-center justify-center shrink-0" style={{ width: t.lux ? 28 : 40, height: 40, background: t.lux ? "transparent" : t.ink }}>
+              {scanning ? <Loader2 size={t.lux ? 22 : 18} color={t.lux ? t.text : "#FFFFFF"} className="animate-spin" /> : <ScanLine size={t.lux ? 23 : 18} color={t.lux ? t.text : "#FFFFFF"} />}
             </div>
             <div className="flex-1">
               <div className="text-[13.5px] font-semibold">{scanning ? "Reading the receipt…" : items.length ? "Scan again" : "Scan receipt or order screenshot"}</div>
-              <div className="text-[11.5px]" style={{ color: t.textSoft }}>Up to {MAX_RECEIPT_FILES} photos, screenshots or a PDF — read together</div>
+              <div className="text-[11.5px]" style={{ color: t.textSoft }}>Up to {MAX_RECEIPT_FILES} photos, screenshots or a PDF, read together</div>
             </div>
             <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={onPickReceipt} disabled={scanning} />
           </label>
@@ -288,14 +304,15 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         return (
           <div className="mt-5">
             <FieldLabel>Where (optional)</FieldLabel>
-            <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: "none" }}>
+            {t.lux && <SelectPills options={list} value={cur?.id} onChange={(id) => pick(list.find((b) => b.id === id))} getLabel={(b) => b.name} />}
+            {!t.lux && <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: "none" }}>
               {list.map((b) => (
                 <button key={b.id} onClick={() => pick(b)} className="flex flex-col items-center gap-1 shrink-0" style={{ width: 54 }}>
                   <span className="rounded-[14px] p-[2px]" style={{ border: `2px solid ${cur?.id === b.id ? t.ink : "transparent"}` }}><BrandLogo brand={b} size={40} radius={12} /></span>
                   <span className="text-[10.5px] truncate w-full text-center" style={{ color: cur?.id === b.id ? t.text : t.textSoft, fontWeight: cur?.id === b.id ? 700 : 500 }}>{b.name}</span>
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
         );
       })()}
@@ -307,11 +324,11 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         return (
           <div className="mt-5">
             <FieldLabel>Category</FieldLabel>
-            <SelectPills options={tops} value={selRoot} onChange={(id) => { setCategoryId(id); setOpenParent(id); }} getLabel={(c) => c.name} />
+            <SelectPills rows={2} rank={(id) => used.cat[id]} options={tops} value={selRoot} onChange={(id) => { setCategoryId(id); setOpenParent(id); }} getLabel={(c) => c.name} />
             {kids.length > 0 && (
-              <div className="mt-3 pl-3" style={{ borderLeft: `2px solid ${t.ink}44` }}>
+              <div className={t.lux ? "mt-4" : "mt-3 pl-3"} style={t.lux ? undefined : { borderLeft: `2px solid ${t.ink}44` }}>
                 <div className="text-[11px] font-medium mb-1.5" style={{ color: t.textSoft }}>Sub-category (optional)</div>
-                <SelectPills options={kids} value={categoryId} onChange={(id) => setCategoryId(id === categoryId ? openParent : id)} getLabel={(c) => c.name} />
+                <SelectPills rows={2} rank={(id) => used.cat[id]} options={kids} value={categoryId} onChange={(id) => setCategoryId(id === categoryId ? openParent : id)} getLabel={(c) => c.name} />
               </div>
             )}
           </div>
@@ -320,13 +337,13 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
 
       <div className="mt-5">
         <FieldLabel>{type === "transfer" ? "From account" : "Account"}</FieldLabel>
-        <SelectPills options={activeAccounts} value={accountId} onChange={setAccountId} getLabel={(a) => a.name} />
+        <SelectPills rank={(id) => used.acc[id]} options={activeAccounts} value={accountId} onChange={setAccountId} getLabel={(a) => a.name} />
       </div>
 
       {type === "transfer" && (
         <div className="mt-5">
           <FieldLabel>To account</FieldLabel>
-          <SelectPills options={activeAccounts.filter((a) => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} getLabel={(a) => a.name} />
+          <SelectPills rank={(id) => used.acc[id]} options={activeAccounts.filter((a) => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} getLabel={(a) => a.name} />
         </div>
       )}
 
@@ -342,7 +359,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
 
       <div className="mt-6 flex gap-2">
         {initial && !isNew && onDelete && (
-          <button onClick={() => setConfirmDel(true)} className="p-3 rounded-full active:opacity-60" style={{ border: `1px solid ${t.line}` }}>
+          <button aria-label="Delete" onClick={() => setConfirmDel(true)} className="p-3 rounded-full active:opacity-60" style={{ border: `1px solid ${t.line}` }}>
             <Trash2 size={18} color={t.red} />
           </button>
         )}
@@ -374,6 +391,8 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
 
   const catName = (id) => state.categories.find((c) => c.id === id)?.name || "";
   const accName = (id) => state.accounts.find((a) => a.id === id)?.name || "";
+  const uses = useMemo(() => usesOf(state).acc, [state.transactions, state.categories]);
+  const closed = new Set(state.accounts.filter((a) => a.status === "archived").map((a) => a.id));
 
   const filtered = useMemo(() => {
     // a purchase whose receipt items sit in different categories shows as one row
@@ -435,10 +454,22 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
     fAccount !== "all" && { k: "acc", l: accName(fAccount), clear: () => setFAccount("all") },
   ].filter(Boolean);
 
+  const SORTS = [{ id: "newest", l: "Newest" }, { id: "oldest", l: "Oldest" }, { id: "highest", l: "Highest" }, { id: "lowest", l: "Lowest" }];
   return (
     <Screen>
-      <div className="px-4 pt-6">
-        <div className="text-[20px] font-medium mb-3" style={{ fontFamily: FONT_DISPLAY }}>Transactions</div>
+      <div className={t.lux ? "l-head px-4" : "px-4 pt-6"}>
+        <div className="l-title text-[20px] font-medium mb-3" style={{ fontFamily: FONT_DISPLAY }}>{t.lux ? L("Activity", "المعاملات") : "Transactions"}</div>
+        {t.lux ? <>
+          <div className="l-field flex items-center gap-3" style={{ height: 50 }}>
+            <Search size={21} color={t.textSoft} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search transactions" className="flex-1 min-w-0 bg-transparent outline-none text-[16px]" style={{ color: t.text }} />
+            {q && <IconBtn label={L("Clear", "امسح")} onClick={() => setQ("")}><X size={20} color={t.textSoft} /></IconBtn>}
+          </div>
+          <div className="flex items-center justify-between mt-2">
+            <div className="flex gap-5">{SORTS.map((s) => <button key={s.id} onClick={() => setSort(s.id)} aria-pressed={sort === s.id} className={`l-tab text-[14px] ${sort === s.id ? "on" : ""}`}>{s.l}</button>)}</div>
+            <button onClick={() => setFilterOpen(true)} className="text-[14px] font-semibold active:opacity-60" style={{ minHeight: 44, color: t.ink }}>{L("Filter", "فلتر")}{activeFilters > 0 ? ` (${activeFilters})` : ""}</button>
+          </div>
+        </> : <>
         <div className="flex gap-2">
           <div className="flex-1 flex items-center gap-2 px-3.5 rounded-xl" style={{ background: t.card, border: `1px solid ${t.line}` }}>
             <Search size={15} color={t.textFaint} />
@@ -453,13 +484,14 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
           </button>
         </div>
         <div className="flex gap-2 mt-3 overflow-x-auto">
-          {[{ id: "newest", l: "Newest" }, { id: "oldest", l: "Oldest" }, { id: "highest", l: "Highest" }, { id: "lowest", l: "Lowest" }].map((s) => (
+          {SORTS.map((s) => (
             <button key={s.id} onClick={() => setSort(s.id)} className="px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap"
               style={{ background: sort === s.id ? t.ink : t.bgAlt, color: sort === s.id ? t.bg : t.textSoft }}>
               {s.l}
             </button>
           ))}
         </div>
+        </>}
         {chips.length > 0 && <div className="flex gap-1.5 mt-2.5 flex-wrap">
           {chips.map((c) => <button key={c.k} onClick={c.clear} className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px]" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }}>{c.l}<X size={12} /></button>)}
         </div>}
@@ -488,10 +520,10 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
       {groups.length === 0 ? (
         <EmptyState icon={<Receipt size={34} strokeWidth={1.3} />} title="No transactions yet" subtitle="Add your first transaction to see it here." actionLabel="Add transaction" onAction={onAdd} />
       ) : (
-        <div className="px-4 mt-4 flex flex-col gap-4">
+        <div className={`px-4 mt-4 flex flex-col ${t.lux ? "gap-7" : "gap-4"}`}>
           {groups.map(([date, rows]) => (
             <div key={date}>
-              <div className="text-[12px] font-medium mb-1.5 px-1" style={{ color: t.textSoft }}>{fmtDate(date, { weekday: "short", month: "short", day: "numeric" })}</div>
+              <div className={`${t.lux ? "text-[13px]" : "text-[12px] px-1"} font-medium mb-1.5`} style={{ color: t.textSoft }}>{fmtDate(date, { weekday: "short", month: "short", day: "numeric" })}</div>
               <Card>
                 {rows.map((r, i) => {
                   const cat = state.categories.find((c) => c.id === r.categoryId);
@@ -504,17 +536,17 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
                     <Row noBorder={i === rows.length - 1} onClick={() => onEdit(r.tx)}
                       left={
                         <div className="flex items-center gap-3 min-w-0">
-                          {!isTransfer && brandOf(r.tx || r) ? <BrandLogo brand={brandOf(r.tx || r)} size={34} /> : (
+                          {t.lux ? <span className="shrink-0" style={{ width: 24 }}>{isTransfer ? <ArrowLeftRight size={20} color={t.textSoft} /> : <CategoryIcon category={ownIcon(state.categories, cat)} color={cat ? categoryHue(state.categories, cat.id) : t.textSoft} size={20} />}</span> : !isTransfer && brandOf(r.tx || r) ? <BrandLogo brand={brandOf(r.tx || r)} size={34} /> : (
                           <IconBadge bg={isTransfer ? t.blueSoft : r.type === "income" ? t.greenSoft : t.bgAlt}>
                             {isTransfer ? <ArrowLeftRight size={15} color={t.blue} /> : <CategoryIcon category={cat} color={r.type === "income" ? t.green : t.text} />}
                           </IconBadge>)}
                           <div className="min-w-0">
-                            <div className="text-[14px] font-medium truncate">{isTransfer ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
-                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? " · " + r.notes : ""}{r.splitTotal ? ` · part of ${fmtNum(r.splitTotal)}` : ""}</div>
+                            <div dir={t.lux ? "auto" : undefined} className={`l-cut ${t.lux ? "text-[15px]" : "text-[14px]"} font-medium truncate`}>{isTransfer ? (t.lux ? <bdi>{L(`${accName(r.accountId)} to ${accName(r.toAccountId)}`, `${accName(r.accountId)} لـ ${accName(r.toAccountId)}`)}</bdi> : `${accName(r.accountId)} → ${accName(r.toAccountId)}`) : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
+                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? (t.lux ? L(", ", "، ") + r.notes.replace(/^→\s*/, "").replace(/ [—·] /g, L(", ", "، ")) : " · " + r.notes) : ""}{r.splitTotal ? (t.lux ? L(`, part of ${fmtNum(r.splitTotal)}`, `، جزء من ${fmtNum(r.splitTotal)}`) : ` · part of ${fmtNum(r.splitTotal)}`) : ""}</div>
                           </div>
                         </div>
                       }
-                      right={<Amount value={r.amount} size="sm" tone={isTransfer ? undefined : r.type === "income" ? "pos" : "neg"} prefix={isTransfer ? "" : r.type === "income" ? "+" : "-"} />}
+                      right={<Amount value={r.amount} size="sm" tone={isTransfer ? undefined : r.type === "income" ? "pos" : t.lux ? undefined : "neg"} prefix={isTransfer ? "" : r.type === "income" ? "+" : "-"} />}
                     />
                     </SwipeRow>
                   );
@@ -529,13 +561,13 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
         preview={menu && (() => { const r = menu.r, cat = state.categories.find((c) => c.id === r.categoryId); return (
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0"><div className="text-[14px] font-medium truncate">{r.type === "transfer" ? "Transfer" : cat ? categoryPath(state.categories, cat.id) : "Uncategorized"}</div>
-              <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{r.notes ? " · " + r.notes : ""}</div></div>
+              <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{r.notes ? dot(t) + r.notes : ""}</div></div>
             <Amount value={r.amount} size="sm" tone={r.type === "income" ? "pos" : r.type === "expense" ? "neg" : undefined} />
           </div>); })()}
         actions={menu ? [
-          { label: "Edit", icon: <span>✎</span>, onClick: () => onEdit(menu.r.tx) },
-          ...(onRepeat && menu.r.type !== "transfer" ? [{ label: "Repeat today", icon: <span>↻</span>, onClick: () => onRepeat(menu.r.tx) }] : []),
-          ...(onDelete ? [{ label: "Delete", icon: <span>🗑</span>, danger: true, onClick: () => { if (window.confirm("Delete this transaction?")) onDelete(menu.r.tx.id); } }] : []),
+          { label: "Edit", icon: t.lux ? null : <span>✎</span>, onClick: () => onEdit(menu.r.tx) },
+          ...(onRepeat && menu.r.type !== "transfer" ? [{ label: "Repeat today", icon: t.lux ? null : <span>↻</span>, onClick: () => onRepeat(menu.r.tx) }] : []),
+          ...(onDelete ? [{ label: "Delete", icon: t.lux ? null : <span>🗑</span>, danger: true, onClick: () => { if (window.confirm("Delete this transaction?")) onDelete(menu.r.tx.id); } }] : []),
         ] : []} />
 
       <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filter transactions"
@@ -546,7 +578,8 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
         <FieldLabel>Type</FieldLabel>
         <SelectPills value={fType} onChange={setFType} options={[{ id: "all", label: "All" }, { id: "expense", label: "Expense" }, { id: "income", label: "Income" }, { id: "transfer", label: "Transfer" }]} />
         <div className="mt-5"><FieldLabel>Account</FieldLabel>
-          <SelectPills value={fAccount} onChange={setFAccount} options={[{ id: "all", label: "All" }, ...state.accounts]} getLabel={(a) => a.name || a.label} />
+          <SelectPills value={fAccount} onChange={setFAccount} options={[{ id: "all", label: "All" }, ...state.accounts]} rank={(id) => (id === "all" ? Infinity : closed.has(id) ? -1 : uses[id] || 0)}
+            getLabel={(a) => (t.lux && closed.has(a.id) ? `${a.name} (${L("closed", "مقفول")})` : a.name || a.label)} />
         </div>
         <div className="mt-5"><FieldLabel>Date</FieldLabel>
           <SelectPills value={fRange} onChange={setFRange} options={RANGES} getLabel={(a) => a.label} />
@@ -556,7 +589,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
           </div>}
         </div>
         <div className="mt-5"><FieldLabel>Categories</FieldLabel>
-          <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Pick a whole group or single categories — you can pick more than one.</div>
+          <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Pick a whole group or single categories. You can pick more than one.</div>
           {["expense", "income"].map((ty) => (
             <div key={ty}>
               <div className="text-[11px] font-semibold uppercase mt-2 mb-1.5" style={{ color: t.textFaint }}>{ty === "expense" ? "Expenses" : "Income"}</div>
@@ -569,7 +602,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
                   <div key={g.id} className="rounded-2xl p-2.5 mb-2" style={{ border: `1px solid ${gOn ? hue : t.line}` }}>
                     <button onClick={() => setFCats(gOn ? fCats.filter((x) => x !== g.id) : [...fCats.filter((x) => !kids.some((k) => k.id === x)), g.id])} className="flex items-center justify-between w-full text-[13px] font-semibold">
                       <span style={{ color: hue }}>{g.name}</span>
-                      <span className="text-[11px] px-2 py-1 rounded-full" style={{ background: gOn ? hue : t.bgAlt, color: gOn ? "#fff" : t.textSoft }}>{gOn ? "✓ Whole group" : "Whole group"}</span>
+                      <span className="text-[11px] px-2 py-1 rounded-full" style={{ background: gOn ? hue : t.bgAlt, color: gOn ? "#fff" : t.textSoft }}>{gOn ? plain(t, "✓ Whole group") : "Whole group"}</span>
                     </button>
                     {kids.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">
                       {kids.map((k) => {

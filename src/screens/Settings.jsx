@@ -3,9 +3,10 @@ import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Tras
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, TextInput, IconBadge, CategoryIcon } from "../components/ui";
+import { plain } from "../components/Ledger";
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
-import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded } from "../lib/appearance";
+import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded, themeOf } from "../lib/appearance";
 import { CARD_STYLES, CARD_FAMILIES, cardStyle } from "../lib/cardStyles";
 import { scriptableCode } from "../lib/widget";
 
@@ -44,7 +45,7 @@ function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, ind
           {!indent && onToggleExcluded && (
             <button onClick={() => onToggleExcluded(!cat.excludeFromSpending)} className="block text-[11px] font-medium mt-0.5"
               style={{ color: cat.excludeFromSpending ? t.green : t.textFaint }}>
-              {cat.excludeFromSpending ? "✓ Not counted as spending" : "Counted as spending"}
+              {cat.excludeFromSpending ? plain(t, "✓ Not counted as spending") : "Counted as spending"}
             </button>
           )}
         </div>
@@ -105,7 +106,7 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
           <Plus size={18} color={t.bg} />
         </button>
       </div>
-      <div className="text-[11px] mt-2" style={{ color: t.textFaint }}>Categories in use can't be deleted — rename them instead, or stop using them first.</div>
+      <div className="text-[11px] mt-2" style={{ color: t.textFaint }}>Categories in use can't be deleted. Rename them instead, or stop using them first.</div>
     </div>
   );
 }
@@ -126,7 +127,7 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
       {[["motion", "Cards move with your phone", "Tilt and a soft light on the home cards"], ["sounds", "Sounds", "A soft sound when you add, close a month or earn a badge"]].map(([k, l, d]) => {
         const on = a[k] !== false;
         return (
-          <button key={k} onClick={() => onSet({ [k]: !on })} className="mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+          <button key={k} onClick={() => onSet({ [k]: !on })} className="l-option mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
             <span><span className="block text-[14px] font-medium">{l}</span><span className="block text-[11px]" style={{ color: t.textSoft }}>{d}</span></span>
             <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} /></span>
           </button>
@@ -143,7 +144,7 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
           onSet({ shake: !on });
         };
         return (
-          <button onClick={toggle} className="mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+          <button onClick={toggle} className="l-option mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
             <span><span className="block text-[14px] font-medium">Shake to hide amounts</span><span className="block text-[11px]" style={{ color: t.textSoft }}>Shake the phone and every number hides; shake again to show</span></span>
             <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} /></span>
           </button>
@@ -165,7 +166,7 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
       </div>
       <div className="flex items-center justify-between mt-3 px-1">
         <span className="text-[13px]">Dark mode</span>
-        <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? t.green : t.line }}>
+        <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
           <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: darkMode ? 22 : 2 }} />
         </button>
       </div>
@@ -193,13 +194,13 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
           return (
             <button key={n.id} onClick={() => onSet({ numbers: n.id })} className="py-3 rounded-2xl"
               style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent" }}>
-              <div style={{ fontFamily: n.id === "serif" ? "'Instrument Serif', serif" : "var(--ml-font)", fontWeight: n.id === "serif" ? 400 : 700, fontSize: 22 }}>4,039</div>
+              <div style={{ fontFamily: n.id === "serif" ? "'Instrument Serif', serif" : "var(--ml-font)", fontWeight: n.id === "serif" ? 400 : t.lux ? 300 : 700, fontSize: 22 }}>4,039</div>
               <div className="text-[11px]" style={{ color: t.textSoft }}>{n.label}</div>
             </button>
           );
         })}
       </div>
-      <div className="mt-3 text-[11px]" style={{ color: t.textFaint }}>Saved on your account — the same look on every device.</div>
+      <div className="mt-3 text-[11px]" style={{ color: t.textFaint }}>Saved on your account, so it looks the same on every device.</div>
     </div>
   );
 }
@@ -226,11 +227,11 @@ function AutoLogSetup({ hasApiToken, onCreateApiToken }) {
   );
   return (
     <div className="pb-2">
-      <div className="text-[13px]" style={{ color: t.textSoft }}>When your bank texts you about a payment, your iPhone sends the message to Mega Ledger, which reads it and adds the transaction — amount, account and category.</div>
-      <div className="mt-4 text-[13px] font-semibold">1 · Your personal key</div>
+      <div className="text-[13px]" style={{ color: t.textSoft }}>When your bank texts you about a payment, your iPhone sends the message to Mega Ledger, which reads it and adds the transaction: amount, account and category.</div>
+      <div className="mt-4 text-[13px] font-semibold">1. Your personal key</div>
       {token ? (
         <>
-          <Box label="Key — copy it now, it won't show again" value={token} what="key" />
+          <Box label="Key (copy it now, it won't show again)" value={token} what="key" />
           <Box label="Address" value={url} what="url" />
         </>
       ) : (
@@ -238,15 +239,15 @@ function AutoLogSetup({ hasApiToken, onCreateApiToken }) {
           <button onClick={make} disabled={busy} className="w-full py-3 rounded-2xl text-[14px] font-medium" style={{ background: t.ink, color: t.bg }}>{busy ? "Making…" : hasApiToken ? "Make a new key (the old one stops working)" : "Make my key"}</button>
         </div>
       )}
-      <div className="mt-5 text-[13px] font-semibold">2 · The automation in the Shortcuts app</div>
+      <div className="mt-5 text-[13px] font-semibold">2. The automation in the Shortcuts app</div>
       <Step n="1">Open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Message</b>.</Step>
       <Step n="2"><b>Sender</b>: pick your bank (e.g. AlRajhiBank). <b>Message contains</b>: a word every payment SMS has, e.g. <b>SAR</b> or <b>مبلغ</b>. Choose <b>Run Immediately</b>.</Step>
       <Step n="3">Add the action <b>Get Contents of URL</b>: paste the address, <b>Method</b> POST, <b>Request Body</b> JSON with two text fields: <b>token</b> = your key, <b>text</b> = <i>Shortcut Input</i> (the message).</Step>
       <Step n="4">Optional: add <b>Get Dictionary Value</b> for <b>message</b> and <b>Show Notification</b> with it, so you see "Added 45 SAR · Coffee".</Step>
-      <div className="mt-5 text-[13px] font-semibold">3 · Back Tap for a quick add (optional)</div>
+      <div className="mt-5 text-[13px] font-semibold">3. Back Tap for a quick add (optional)</div>
       <Step n="1">Make a shortcut with one action <b>Open URLs</b>: <span className="break-all">{origin}/?add=expense</span></Step>
       <Step n="2">iPhone <b>Settings → Accessibility → Touch → Back Tap → Double Tap</b> → pick that shortcut. Double-tap the back of your phone and the add screen opens.</Step>
-      <div className="mt-4 text-[11px] flex items-start gap-1.5" style={{ color: t.textFaint }}><Smartphone size={13} className="shrink-0 mt-0.5" />Messages that aren't payments (codes, offers) are skipped. Anyone with your key can add transactions to your account, so keep it private — make a new one if it leaks.</div>
+      <div className="mt-4 text-[11px] flex items-start gap-1.5" style={{ color: t.textFaint }}><Smartphone size={13} className="shrink-0 mt-0.5" />Messages that aren't payments (codes, offers) are skipped. Anyone with your key can add transactions to your account, so keep it private, and make a new one if it leaks.</div>
     </div>
   );
 }
@@ -273,8 +274,8 @@ export default function SettingsScreen({
   const [lookOpen, setLookOpen] = useState(false);
 
   return (
-    <Screen>
-      <div className="px-4 pt-6"><div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Settings</div></div>
+    <Screen><div className="l-settings">
+      <div className="l-head px-4 pt-6"><div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Settings</div></div>
 
       <SectionTitle>Preferences</SectionTitle>
       <div className="px-4"><Card>
@@ -288,18 +289,18 @@ export default function SettingsScreen({
             </div>
           } />
         <Row onClick={() => setLookOpen(true)} left={<div className="flex items-center gap-2.5"><Palette size={16} color={t.textSoft} /><span className="text-[14px]">Theme and font</span></div>}
-          right={<div className="flex items-center gap-1.5" style={{ color: t.textSoft }}><span className="rounded-full" style={{ width: 12, height: 12, background: (THEMES.find((x) => x.id === appearance?.theme) || THEMES[0]).swatch }} /><span className="text-[13px]">{(FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label}</span><ChevronRight size={15} /></div>} />
+          right={<div className="flex items-center gap-1.5" style={{ color: t.textSoft }}><span className="rounded-full" style={{ width: 12, height: 12, background: themeOf(appearance).swatch }} /><span className="text-[13px]">{(FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label}</span><ChevronRight size={15} /></div>} />
         <Row left={<span className="text-[14px]">Currency</span>} onClick={() => setCurrencyOpen(true)}
           right={<div className="flex items-center gap-1" style={{ color: t.textSoft }}><span className="text-[13px]">{state.meta.currency}</span><ChevronRight size={15} /></div>} />
         <Row left={<span className="text-[14px]">Dark mode</span>}
           right={
-            <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? t.green : t.line }}>
+            <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
               <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: darkMode ? 22 : 2 }} />
             </button>
           } />
         <Row noBorder left={<span className="text-[14px]">Expected salary and payday plan</span>}
           right={
-            <button onClick={() => setExpectSalary(!expectSalary)} aria-pressed={expectSalary} aria-label="Expected salary and payday plan" className="w-11 h-6 rounded-full relative shrink-0" style={{ background: expectSalary ? t.green : t.line }}>
+            <button onClick={() => setExpectSalary(!expectSalary)} aria-pressed={expectSalary} aria-label="Expected salary and payday plan" className="w-11 h-6 rounded-full relative shrink-0" style={{ background: expectSalary ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
               <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: expectSalary ? 22 : 2 }} />
             </button>
           } />
@@ -309,21 +310,21 @@ export default function SettingsScreen({
       <div className="px-4"><Card>
         <Row left={<div className="flex items-center gap-2.5"><Mail size={16} color={t.textSoft} /><span className="text-[14px]">Email reminders</span></div>}
           right={
-            <button onClick={() => setRemindersEnabled(!remindersEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: remindersEnabled ? t.green : t.line }}>
+            <button onClick={() => setRemindersEnabled(!remindersEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: remindersEnabled ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
               <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: remindersEnabled ? 22 : 2 }} />
             </button>
           } />
         {pushSupported() && (
           <Row noBorder left={<div className="flex items-center gap-2.5"><Bell size={16} color={t.textSoft} /><span className="text-[14px]">Push notifications</span></div>}
             right={
-              <button onClick={() => setPushEnabled(!pushEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: pushEnabled ? t.green : t.line }}>
+              <button onClick={() => setPushEnabled(!pushEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: pushEnabled ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
                 <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: pushEnabled ? 22 : 2 }} />
               </button>
             } />
         )}
       </Card></div>
       <div className="px-4 mt-2 text-[11px]" style={{ color: t.textFaint }}>
-        A daily email before anything's due — 1 day ahead for monthly bills and installments, 3 days for quarterly and debts, a week for yearly.
+        A daily email before anything's due: 1 day ahead for monthly bills and installments, 3 days for quarterly and debts, a week for yearly.
         {pushSupported() && " Push notifications cover the same reminders, plus a nightly spending summary."}
       </div>
 
@@ -333,13 +334,13 @@ export default function SettingsScreen({
           <div className="px-4"><Card>
             <Row noBorder left={<div className="flex items-center gap-2.5"><ScanFace size={16} color={t.textSoft} /><span className="text-[14px]">Face ID lock</span></div>}
               right={
-                <button onClick={() => setFaceIdEnabled(!faceIdEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: faceIdEnabled ? t.green : t.line }}>
+                <button onClick={() => setFaceIdEnabled(!faceIdEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: faceIdEnabled ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
                   <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: faceIdEnabled ? 22 : 2 }} />
                 </button>
               } />
           </Card></div>
           <div className="px-4 mt-2 text-[11px]" style={{ color: t.textFaint }}>
-            Require Face ID to open the app. This is a local device lock — your account stays signed in and protected separately.
+            Require Face ID to open the app. It locks this phone only: your account stays signed in.
           </div>
         </>
       )}
@@ -383,7 +384,7 @@ export default function SettingsScreen({
           right={<button onClick={() => setConfirmSignOut(true)} className="flex items-center gap-1.5 text-[13px] font-medium" style={{ color: t.red }}><LogOut size={14} /> Sign out</button>} />
       </Card></div>
       <div className="px-4 mt-3 text-[11px]" style={{ color: t.textFaint }}>
-        Everything here is private to your account, protected by row-level security in the database — only accounts you choose to share are visible to the person you share them with.
+        Everything here is private to your account. Only the accounts you choose to share can be seen, and only by the person you share them with.
       </div>
 
       <Sheet open={currencyOpen} onClose={() => setCurrencyOpen(false)} title="Currency">
@@ -405,7 +406,7 @@ export default function SettingsScreen({
         onCancel={() => setConfirmDemo(false)} onConfirm={() => { setConfirmDemo(false); onResetDemo(); }} />
       <ConfirmDialog open={confirmSignOut} title="Sign out?" message="You'll need your email and password to sign back in." danger={false} confirmLabel="Sign out"
         onCancel={() => setConfirmSignOut(false)} onConfirm={() => { setConfirmSignOut(false); onSignOut(); }} />
-    </Screen>
+    </div></Screen>
   );
 }
 

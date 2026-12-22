@@ -43,12 +43,12 @@ export default function VoiceAdd({ onFill }) {
   const stop = () => { if (rec.current && listening) rec.current.stop(); };
 
   return (
-    <div className="mb-4 rounded-2xl p-2.5 flex items-center gap-2" style={{ background: t.bgAlt, border: `1px solid ${t.line}` }}>
+    <div className={t.lux ? "l-field mb-5 flex items-center gap-1" : "mb-4 rounded-2xl p-2.5 flex items-center gap-2"} style={t.lux ? { minHeight: 48 } : { background: t.bgAlt, border: `1px solid ${t.line}` }}>
       {SR && (
         <button onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onContextMenu={(e) => e.preventDefault()} aria-label="Hold to talk"
-          className="rounded-full flex items-center justify-center shrink-0 select-none" style={{ width: 42, height: 42, background: listening ? t.red : t.ink, touchAction: "none",
-            boxShadow: listening ? `0 0 0 6px ${t.red}33` : "none", transition: "all .2s" }}>
-          <Mic size={18} color="#fff" />
+          className="l-keep rounded-full flex items-center justify-center shrink-0 select-none" style={{ width: 42, height: 42, background: listening ? t.red : t.lux ? "transparent" : t.ink, touchAction: "none",
+            boxShadow: listening ? `0 0 0 6px ${t.red}33` : "none", transition: "all .2s", marginInlineStart: t.lux ? -10 : 0 }}>
+          <Mic size={t.lux ? 23 : 18} color={t.lux && !listening ? t.text : "#fff"} />
         </button>
       )}
       <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && parse()} dir="rtl"

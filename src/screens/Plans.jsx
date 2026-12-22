@@ -6,9 +6,10 @@ import { fmtDate, uid } from "../lib/utils";
 import { L, isAr } from "../lib/i18n";
 import { savedPlans, blankPlan, newLine, isBlank, planTotals, dueLines } from "../lib/plans";
 import { POT_LOOKS } from "../lib/pots";
-import { Screen, EmptyState, PrimaryButton, ConfirmDialog } from "../components/ui";
+import { Screen, EmptyState, ConfirmDialog } from "../components/ui";
 import { AmountInput } from "../components/Calc";
 import { cardBg, money, Num } from "../components/Wallet";
+import { Head } from "./Hub";
 
 /* خططي — a place to think out loud: write freely, add what may come in and go
    out, and see what's left. It never touches your real numbers. */
@@ -24,10 +25,10 @@ export default function PlansScreen({ state, fxRates, onOpen }) {
   const add = () => onOpen(uid(), "");
   return (
     <Screen>
-      <div className="px-4 pt-3 pb-1" data-no-tr>
+      {t.lux ? <Head note title={L("My plans", "خططي")} /> : <div className="px-4 pt-3 pb-1" data-no-tr>
         <h1 className="text-[24px] font-bold" style={{ fontFamily: FONT_DISPLAY, lineHeight: "30px" }}>{L("My plans", "خططي")}</h1>
         <div className="text-[13px] mt-1" style={{ color: t.textSoft, lineHeight: "19px" }}>{L("A place to think. Nothing here is recorded or changes your numbers.", "مساحة للتفكير. مفيش حاجة هنا بتتسجل أو بتغيّر أرقامك.")}</div>
-      </div>
+      </div>}
       {!plans.length ? (
         <EmptyState icon={<NotebookPen size={34} strokeWidth={1.3} />} title={L("What are you thinking about?", "بتفكر في إيه؟")}
           subtitle={L("The next salary and where it could go, a trip, a big buy. Write it down and it adds up for you.", "المرتب الجاي وممكن يروح فين، سفرية، حاجة كبيرة عايز تشتريها. اكتبها وهي تتجمع لوحدها.")}
@@ -43,7 +44,7 @@ export default function PlansScreen({ state, fxRates, onOpen }) {
                   <span className="text-[16px] font-semibold truncate"><bdi>{p.title.trim() || L("Untitled", "من غير اسم")}</bdi></span>
                   <span className="shrink-0 text-[12px]" style={{ color: k.sub }}>{fmtDate(p.at.slice(0, 10))}</span>
                 </span>
-                {words && <span className="block text-[13px] mt-1 truncate" style={{ color: k.sub }}><bdi>{words.split("\n")[0]}</bdi></span>}
+                {words && <span dir="auto" className="l-cut block text-[13px] mt-1 truncate" style={{ color: k.sub }}>{words.split("\n")[0]}</span>}
                 {T.any && <span className="flex items-baseline justify-between gap-3 mt-3 pt-3 text-[13px]" style={{ borderTop: `1px solid ${k.ink}1F` }}>
                   <span>{leftLabel(T)}</span><Num className="text-[17px] font-bold">{money(leftValue(T))} <span className="text-[12px] font-medium" style={{ color: k.sub }}>{main}</span></Num></span>}
               </button>

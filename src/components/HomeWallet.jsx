@@ -18,7 +18,7 @@ const RED = "#A3202F";
 const inDays = (n) => (n <= 0 ? L("today", "النهارده") : n === 1 ? L("tomorrow", "بكرة") : L(`in ${n} days`, n <= 10 ? `بعد ${n} أيام` : `بعد ${n} يوم`));
 const dayMonth = (iso) => fmtDate(iso, { day: "numeric", month: "long" });
 const AR_HIJRI = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
-const hijri = (h) => `${h.d} ${L((HIJRI_MONTHS[h.m - 1] || "").replace("'", "’"), AR_HIJRI[h.m - 1])}`;
+export const hijri = (h) => `${h.d} ${L((HIJRI_MONTHS[h.m - 1] || "").replace("'", "’"), AR_HIJRI[h.m - 1])}`;
 
 function Cells({ look, items }) {
   return (
@@ -46,7 +46,7 @@ function Spark({ values, color }) {
 }
 
 // The moon from tonight until zakat is due, as it will look in the sky.
-function Moons({ from, to, color }) {
+export function Moons({ from, to, color }) {
   const days = Math.max(1, daysBetween(from, to)), n = Math.min(19, days + 1), r = 5.5;
   return (
     <svg viewBox="0 0 314 14" width="100%" role="img" aria-label={L("The moon from tonight until it's due", "القمر من الليلة لحد ميعادها")} style={{ display: "block" }}>
@@ -155,12 +155,21 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
 export function QuickRow({ onThndr, onAdd, onSendHome }) {
   const t = useTheme();
   const items = [
-    onThndr && [L("Update Thndr", "حدّث ثاندر"), RefreshCw, onThndr],
+    onThndr && [t.lux ? L("Thndr", "ثاندر") : L("Update Thndr", "حدّث ثاندر"), RefreshCw, onThndr],
     [L("Transfer", "تحويل"), ArrowLeftRight, () => onAdd("transfer")],
     onSendHome && [L("Send home", "ابعت للبيت"), Send, onSendHome],
     [L("Scan", "صوّر فاتورة"), ScanLine, () => onAdd("expense")],
   ].filter(Boolean);
   if (items.length < 4) items.unshift([L("Expense", "مصروف"), Plus, () => onAdd("expense")]);
+  if (t.lux) return (
+    <div className="grid" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`, borderBlock: `1px solid ${t.line}` }}>
+      {items.map(([label, I, go], i) => (
+        <button key={label} onClick={go} className="flex flex-col items-center justify-center active:opacity-60" style={{ height: 74, gap: 7, color: t.text, borderInlineStart: i ? `1px solid ${t.line}` : "none" }}>
+          <I size={21} /><span className="text-[12px] leading-4 text-center">{label}</span>
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="grid" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map(([label, I, go]) => (
@@ -187,15 +196,15 @@ export function NextUp({ state, fxRates, rows = 3, onOpen, onPayday, onAll }) {
   return (
     <div data-no-tr>
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[15px] font-bold leading-5">{L("Coming up", "الجاي")}</h2>
-        <button onClick={onAll} className="text-[13px] font-semibold leading-5 active:opacity-60" style={{ color: t.ink, padding: "12px 0 12px 20px", margin: "-12px 0" }}>{L("All", "الكل")}</button>
+        <h2 className={t.lux ? "text-[14px] leading-5" : "text-[15px] font-bold leading-5"} style={t.lux ? { color: t.textSoft } : undefined}>{L("Coming up", "الجاي")}</h2>
+        <button onClick={onAll} className="text-[13px] font-semibold leading-5 active:opacity-60" style={{ color: t.ink, paddingBlock: 12, paddingInlineStart: 20, margin: "-12px 0" }}>{L("All", "الكل")}</button>
       </div>
-      <div className="mt-2 rounded-[22px] px-4 py-0.5" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className={t.lux ? "mt-2" : "mt-2 rounded-[22px] px-4 py-0.5"} style={t.lux ? { borderTop: `1px solid ${t.lineStrong}` } : { background: t.card, border: `1px solid ${t.line}` }}>
         {!shown.length && <div className="py-4 text-[13px] text-center" style={{ color: t.textSoft }}>{L("Nothing due in the next 45 days", "مفيش حاجة مستحقة في الـ45 يوم الجايين")}</div>}
         {shown.map((x, i) => (
-          <button key={x.date + i} onClick={() => tap(x)} className="w-full flex items-center gap-2 text-start active:opacity-60" style={{ minHeight: 42, borderBottom: i === shown.length - 1 ? "none" : `1px solid ${t.line}` }}>
-            <span className="shrink-0 text-[12.5px] whitespace-nowrap" style={{ width: L(52, 76), color: t.textSoft }}>{fmtDate(x.date)}</span>
-            <span className="flex-1 min-w-0 text-[13.5px] font-medium truncate">{x.salary ? L("Salary", "المرتب") : <bdi>{x.list[0].name}</bdi>}{x.list.length > 1 && <span style={{ color: t.textSoft }}> {L(`+ ${x.list.length - 1} more`, `و${x.list.length - 1} كمان`)}</span>}</span>
+          <button key={x.date + i} onClick={() => tap(x)} className="w-full flex items-center gap-2 text-start active:opacity-60" style={{ minHeight: t.lux ? 46 : 42, borderBottom: i === shown.length - 1 ? "none" : `1px solid ${t.line}` }}>
+            <span className="shrink-0 text-[12.5px] whitespace-nowrap" style={{ width: L(t.lux ? 58 : 52, 76), color: t.textSoft }}>{fmtDate(x.date)}</span>
+            <span className={`flex-1 min-w-0 ${t.lux ? "text-[14.5px]" : "text-[13.5px]"} font-medium truncate`}>{x.salary ? L("Salary", "المرتب") : <bdi>{x.list[0].name}</bdi>}{x.list.length > 1 && <span style={{ color: t.textSoft }}> {L(`+ ${x.list.length - 1} more`, `و${x.list.length - 1} كمان`)}</span>}</span>
             <Num className="shrink-0 text-[13.5px] font-semibold" style={{ color: x.in ? t.green : t.text }}>{x.in ? "+" : ""}{money(x.amount)} <span className="text-[11px] font-medium" style={{ color: t.textSoft }}>{x.cur}</span></Num>
           </button>
         ))}

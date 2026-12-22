@@ -4,6 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, fmtDate, addDaysISO } from "../lib/utils";
 import { categoryPath } from "../lib/categories";
+import { dot, plain } from "../components/Ledger";
 import { Screen, Card, SelectPills, PrimaryButton } from "../components/ui";
 import * as db from "../lib/db";
 
@@ -56,7 +57,7 @@ export default function StatementImport({ state, onAddMany }) {
 
   return (
     <Screen>
-      <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Import a statement</div>
+      <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Import a statement</div>
       <div className="px-4 mt-1 text-[13px]" style={{ color: t.textSoft }}>Upload your bank or card statement (PDF or screenshots). Lines already in the app are skipped; you choose what to add.</div>
       <div className="px-4 mt-4">
         <div className="text-[12px] mb-1.5" style={{ color: t.textSoft }}>Which account is this statement for?</div>
@@ -68,7 +69,7 @@ export default function StatementImport({ state, onAddMany }) {
         </label>
         {busy && <div className="mt-2 h-1.5 rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: "70%", background: t.ink, animation: "ml-fadein 1s ease infinite alternate" }} /></div>}
         {err && <div className="mt-3 text-[13px]" style={{ color: t.red }}>{err}</div>}
-        {done > 0 && <div className="mt-3 text-[13px] font-semibold" style={{ color: t.green }}>{done} transactions added ✓</div>}
+        {done > 0 && <div className="mt-3 text-[13px] font-semibold" style={{ color: t.green }}>{done}{plain(t, " transactions added ✓")}</div>}
       </div>
       {rows && (
         <div className="px-4 mt-4">
@@ -79,7 +80,7 @@ export default function StatementImport({ state, onAddMany }) {
                 <span className="rounded-md flex items-center justify-center shrink-0" style={{ width: 20, height: 20, border: `2px solid ${t.ink}`, background: r.on ? t.ink : "transparent" }}>{r.on && <Check size={12} color="#fff" />}</span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-[13px] font-semibold truncate">{r.merchant || r.description}</span>
-                  <span className="block text-[11.5px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)} · {r.dup ? "Already recorded" : r.isTransfer ? "Looks like a transfer — record it as one yourself" : r.categoryId ? categoryPath(state.categories, r.categoryId) : "No category"}</span>
+                  <span className="block text-[11.5px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{dot(t)}{r.dup ? "Already recorded" : r.isTransfer ? "Looks like a transfer. Record it as one yourself" : r.categoryId ? categoryPath(state.categories, r.categoryId) : "No category"}</span>
                 </span>
                 <span className="text-[13px] font-bold tabular-nums shrink-0" style={{ color: r.direction === "in" ? t.green : t.text }}>{r.direction === "in" ? "+" : "−"}{fmtNum(r.amount)}</span>
               </button>

@@ -133,10 +133,10 @@ async function readPots(blocks, res) {
   const data = await resp.json();
   if (!resp.ok) {
     const msg = data?.error?.message || `Anthropic API error ${resp.status}`;
-    return res.status(502).json({ error: /credit|billing/i.test(msg) ? "Your Anthropic API balance is empty — top it up at console.anthropic.com." : msg });
+    return res.status(502).json({ error: /credit|billing/i.test(msg) ? "Your Anthropic API balance is empty. Top it up at console.anthropic.com." : msg });
   }
   const r = (data.content || []).find((b) => b.type === "tool_use")?.input;
-  if (!r) return res.status(502).json({ error: "Couldn't read that image — try a clearer screenshot." });
+  if (!r) return res.status(502).json({ error: "Couldn't read that image. Try a clearer screenshot." });
   const amount = (v) => { const n = v == null || v === "" ? NaN : Number(v); return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null; };
   return res.status(200).json({
     pots: (Array.isArray(r.pots) ? r.pots : []).map((x) => ({ name: String(x?.name || "").trim().slice(0, 60), value: amount(x?.value) })).filter((x) => x.name && x.value != null).slice(0, 20),
@@ -159,7 +159,7 @@ export default async function handler(req, res) {
       process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY,
     );
     const { data: userData, error: userErr } = await supabase.auth.getUser(token);
-    if (userErr || !userData?.user) return res.status(401).json({ error: "Your session expired — sign in again." });
+    if (userErr || !userData?.user) return res.status(401).json({ error: "Your session expired. Sign in again." });
 
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const IMG = ["image/jpeg", "image/png", "image/webp"];
@@ -219,10 +219,10 @@ export default async function handler(req, res) {
     const data = await resp.json();
     if (!resp.ok) {
       const msg = data?.error?.message || `Anthropic API error ${resp.status}`;
-      return res.status(502).json({ error: /credit|billing/i.test(msg) ? "Your Anthropic API balance is empty — top it up at console.anthropic.com." : msg });
+      return res.status(502).json({ error: /credit|billing/i.test(msg) ? "Your Anthropic API balance is empty. Top it up at console.anthropic.com." : msg });
     }
     const block = (data.content || []).find((b) => b.type === "tool_use");
-    if (!block) return res.status(502).json({ error: "Couldn't read that image — try a clearer, straighter photo." });
+    if (!block) return res.status(502).json({ error: "Couldn't read that image. Try a clearer, straighter photo." });
     const r = block.input || {};
     const raw2 = (r.items || []).filter((it) => it && it.name && Number.isFinite(Number(it.amount)));
     reconcile(raw2, Number(r.subtotal), Number(r.total));

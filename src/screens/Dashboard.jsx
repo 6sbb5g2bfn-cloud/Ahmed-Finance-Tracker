@@ -505,7 +505,18 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <span>{refreshing ? L("Refreshing…", "بيحدّث…") : pull > 60 ? L("Release to refresh", "سيب للتحديث") : L("Pull to refresh", "اسحب للتحديث")}</span>
       </div>
       <style>{`@keyframes ml-fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}`}</style>
-      {wallet ? (
+      {wallet && t.lux ? (
+        <div className="px-5 pt-1 flex items-center justify-between gap-2" data-no-tr style={{ minHeight: 60 }}>
+          <div className="min-w-0">
+            <h1 className="truncate" style={{ fontSize: "min(21px, 5.3vw)", lineHeight: "28px", letterSpacing: isAr() ? 0 : -0.3 }}>{new Date().toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" })}</h1>
+            <div className="text-[13px] truncate" style={{ lineHeight: "18px", color: t.textSoft }}>{hijriToday()}</div>
+          </div>
+          <div className="flex shrink-0" style={{ marginInlineEnd: -12 }}>
+            {onSearch && <button onClick={onSearch} aria-label={L("Search or ask", "دوّر أو اسأل")} className="flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44 }}><Search size={22} /></button>}
+            <button data-tour="hide" onClick={onToggleMoney} aria-label={moneyHidden ? L("Show amounts", "اظهر الأرقام") : L("Hide amounts", "اخفي الأرقام")} aria-pressed={moneyHidden} className="flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44 }}>{moneyHidden ? <EyeOff size={22} /> : <Eye size={22} />}</button>
+          </div>
+        </div>
+      ) : wallet ? (
         <div className="px-4 pt-2 flex items-center justify-between gap-2" data-no-tr>
           <div className="min-w-0">
             <div className="text-[12.5px] truncate" style={{ lineHeight: "17px", color: t.textSoft }}>{new Date().toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" })} · {hijriToday()}</div>
@@ -554,9 +565,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         return (
           <div className="px-4 mt-3">
             <button onClick={onPayday} className="w-full flex items-center justify-between rounded-2xl px-4 py-3 text-start"
-              style={{ background: "linear-gradient(135deg, #0F8A63, #2E9E78)", color: "#fff", boxShadow: "0 10px 24px -14px rgba(10,80,60,.6)" }}>
-              <span><span className="block text-[14px] font-bold">{L("Salary’s in 🎉 Split it", "المرتب نزل 🎉 قسّمه")}</span><span className="block text-[12px] opacity-85">{L("Every part goes to its place in one tap", "كل جزء يروح مكانه في لمسة واحدة")}</span></span>
-              <span className="text-[18px]">›</span>
+              style={t.lux ? { background: t.ink, color: "#fff" } : { background: "linear-gradient(135deg, #0F8A63, #2E9E78)", color: "#fff", boxShadow: "0 10px 24px -14px rgba(10,80,60,.6)" }}>
+              <span><span className="block text-[14px] font-bold">{t.lux ? L("Your salary is in", "المرتب نزل") : L("Salary’s in 🎉 Split it", "المرتب نزل 🎉 قسّمه")}</span><span className="block text-[12px] opacity-85">{L("Every part goes to its place in one tap", "كل جزء يروح مكانه في لمسة واحدة")}</span></span>
+              {t.lux ? <ChevronRight size={19} /> : <span className="text-[18px]">›</span>}
             </button>
           </div>
         );
@@ -571,23 +582,23 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         return (
           <div className="px-4 mt-3">
             <button onClick={() => onReviewMonth(prev)} className="w-full flex items-center justify-between rounded-2xl px-4 py-3 text-start"
-              style={{ background: `linear-gradient(135deg, ${t.ink}, ${t.ink}cc)`, color: "#fff", boxShadow: "0 10px 24px -14px rgba(20,20,60,.6)" }}>
+              style={t.lux ? { background: t.ink, color: "#fff" } : { background: `linear-gradient(135deg, ${t.ink}, ${t.ink}cc)`, color: "#fff", boxShadow: "0 10px 24px -14px rgba(20,20,60,.6)" }}>
               <span><span className="block text-[14px] font-bold">{L(`Close ${nm}`, `قفّل شهر ${nm}`)}</span><span className="block text-[12px] opacity-80">{L("See how the month went, in a second", "شوف الشهر عدّى إزاي في ثانية")}</span></span>
-              <span className="text-[18px]">✓</span>
+              {t.lux ? <ChevronRight size={19} /> : <span className="text-[18px]">✓</span>}
             </button>
           </div>
         );
       })()}
-      {layout.filter((s) => s.on && SECTION[s.id]).map((s) => <div key={s.id} className={`px-4 ${wallet ? "mt-3.5" : "mt-3"}`}>{SECTION[s.id]}</div>)}
+      {layout.filter((s) => s.on && SECTION[s.id]).map((s) => <div key={s.id} className={`${t.lux && s.id === "cards" ? "px-3.5" : "px-4"} ${t.lux ? (s.id === "cards" ? "mt-2.5" : "mt-5") : wallet ? "mt-3.5" : "mt-3"}`}>{SECTION[s.id]}</div>)}
 
       <div className="px-4 mt-4 flex justify-center">
-        <button onClick={() => setEditOpen(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-medium" style={{ color: t.textSoft, border: `1px solid ${t.line}` }}>
-          <SlidersHorizontal size={13} /> {L("Edit home", "تخصيص الصفحة")}
+        <button onClick={() => setEditOpen(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-medium" style={{ color: t.textSoft, border: t.lux ? "none" : `1px solid ${t.line}`, minHeight: t.lux ? 44 : undefined }}>
+          {!t.lux && <SlidersHorizontal size={13} />} {L("Edit home", "تخصيص الصفحة")}
         </button>
       </div>
 
       <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Edit home">
-        <div className="text-[12px] mb-1" style={{ color: t.textSoft }}>Your name (for the greeting)</div>
+        <div className="text-[12px] mb-1" style={{ color: t.textSoft }}>{t.lux ? L("Your name, for the monthly report", "اسمك، علشان الريبورت الشهري") : "Your name (for the greeting)"}</div>
         <input defaultValue={state.meta.extras?.displayName || ""} placeholder={L("Ahmed", "أحمد")} onBlur={(e) => onSaveName(e.target.value.trim())}
           className="w-full px-3 py-2.5 rounded-xl text-[14px] outline-none mb-4" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
         <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Show, hide and reorder what's on your home page.</div>
@@ -600,7 +611,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
                 <button onClick={() => move(i, 1)} disabled={i === layout.length - 1} aria-label="Move down" className="p-0.5" style={{ opacity: i === layout.length - 1 ? 0.3 : 1 }}><ChevronDown size={16} /></button>
               </div>
               <span className="flex-1 text-[14px]">{meta?.label}</span>
-              <button onClick={() => onSaveLayout(layout.map((x) => (x.id === s.id ? { ...x, on: !x.on } : x)))} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: s.on ? t.green : t.line }}>
+              <button onClick={() => onSaveLayout(layout.map((x) => (x.id === s.id ? { ...x, on: !x.on } : x)))} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: s.on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
                 <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: s.on ? 22 : 2 }} />
               </button>
             </div>

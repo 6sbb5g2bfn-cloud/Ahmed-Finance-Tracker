@@ -140,7 +140,7 @@ export default async function handler(req, res) {
       const currency = currencyByUser[userId] || "EGP";
       const title = "Today's spending";
       const top = Object.entries(byGroup[userId] || {}).sort((a, b) => b[1] - a[1])[0];
-      const body = Math.round(t.sum).toLocaleString() + " " + currency + " across " + t.count + " transaction" + (t.count > 1 ? "s" : "") + (top ? " · mostly " + top[0] : "");
+      const body = Math.round(t.sum).toLocaleString() + " " + currency + " across " + t.count + " transaction" + (t.count > 1 ? "s" : "") + (top ? ", mostly " + top[0] : "");
       const ok = await pushToUser(supabase, subs, title, body);
       if (ok) sent++;
       else skipped.push({ userId, reason: "all sends failed" });
@@ -186,7 +186,7 @@ export default async function handler(req, res) {
         const above = rate >= Number(a.above);
         if (above && !a.lastAbove) {
           const subs = subscriptionsByUser[row.user_id] || [];
-          if (subs.length && await pushToUser(supabase, subs, `${a.from} → ${a.to} is ${rate.toFixed(2)}`, `Above your ${Number(a.above).toFixed(2)} alert — a good time to send money.`)) fxAlerts++;
+          if (subs.length && await pushToUser(supabase, subs, `${a.from} → ${a.to} is ${rate.toFixed(2)}`, `Above your ${Number(a.above).toFixed(2)} alert. A good time to send money.`)) fxAlerts++;
         }
         if (above !== !!a.lastAbove) {
           await supabase.from("user_settings").update({ extras: { ...row.extras, fxAlert: { ...a, lastAbove: above, lastRate: rate } } }).eq("user_id", row.user_id);

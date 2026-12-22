@@ -6,13 +6,14 @@ import { splitSpending } from "../lib/flow";
 import { rollUp } from "../lib/categories";
 import { emergencyConfig, fundGoal } from "../lib/emergency";
 import { Screen, Card, SelectPills } from "../components/ui";
-import { dateLocale } from "../lib/i18n";
+import { dateLocale, isAr } from "../lib/i18n";
+import { money } from "../components/Wallet";
 
 /* Move a few sliders and see what happens to the emergency fund and your
    flexible spending — from your own last 3 months. */
 export default function WhatIf({ state, fxRates }) {
   const t = useTheme();
-  const cur = state.meta.currency;
+  const cur = state.meta.currency, plain = t.lux && !isAr(); // whole numbers, and words instead of signs
   const avg = useMemo(() => {
     const keys = [1, 2, 3].map((i) => addMonthsISO(`${thisMonthKey()}-01`, -i).slice(0, 7));
     const tot = {}; let flex = 0;
@@ -42,13 +43,13 @@ export default function WhatIf({ state, fxRates }) {
 
   return (
     <Screen>
-      <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>What if…</div>
+      <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>What if…</div>
       <div className="px-4 mt-1 text-[12.5px]" style={{ color: t.textSoft }}>From your average of the last 3 months.</div>
       <div className="px-4 mt-3">
         <Card className="p-4">
           <div className="text-[13px] font-semibold">Spend less on</div>
           <div className="mt-2"><SelectPills value={gid} onChange={setGid} options={avg.groups} getLabel={(x) => x.name} /></div>
-          <div className="flex justify-between text-[13px] mt-3"><span>Cut by</span><b>{cut}% {g ? `· saves ${fmtNum(saved)}/mo` : ""}</b></div>
+          <div className="flex justify-between text-[13px] mt-3"><span>Cut by</span><b>{cut}%{g ? (plain ? `, saves ${money(saved)} a month` : ` · saves ${fmtNum(saved)}/mo`) : ""}</b></div>
           <input type="range" min="0" max="60" step="5" value={cut} onChange={(e) => setCut(+e.target.value)} className="w-full" style={{ accentColor: t.ink }} />
           <div className="flex justify-between text-[13px] mt-3"><span>Extra to the emergency fund / month</span><b className="tabular-nums">{fmtNum(extra)}</b></div>
           <input type="range" min="0" max="100000" step="5000" value={extra} onChange={(e) => setExtra(+e.target.value)} className="w-full" style={{ accentColor: t.ink }} />
@@ -58,12 +59,12 @@ export default function WhatIf({ state, fxRates }) {
         <Card className="p-4 mt-3">
           <div className="text-[12px]" style={{ color: t.textSoft }}>Emergency fund full ({fmtNum(target)} {cur})</div>
           <div className="text-[22px] font-extrabold mt-0.5" style={{ color: months === 0 ? t.green : months == null ? t.red : t.text }}>
-            {!target ? "Set a target on the Emergency fund page" : months === 0 ? "Already full ✓" : months == null ? "Not at this pace" : `${when} · ${months} months`}
+            {!target ? "Set a target on the Emergency fund page" : months === 0 ? (t.lux ? "Already full" : "Already full ✓") : months == null ? "Not at this pace" : plain ? `${when}, in ${months} months` : `${when} · ${months} months`}
           </div>
-          <div className="mt-2 h-2.5 rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct}%`, background: t.ink, transition: "width .5s" }} /></div>
+          <div className="l-bar mt-2 h-2.5 rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct}%`, background: t.ink, transition: "width .5s" }} /></div>
           <div className="flex justify-between text-[13px] mt-3"><span style={{ color: t.textSoft }}>Going in each month</span><b className="tabular-nums">{fmtNum(perMonth)}</b></div>
-          {g && <div className="flex justify-between text-[13px] mt-1.5"><span style={{ color: t.textSoft }}>{g.name} / month</span><b className="tabular-nums">{fmtNum(g.v)} → {fmtNum(g.v - saved)}</b></div>}
-          <div className="flex justify-between text-[13px] mt-1.5"><span style={{ color: t.textSoft }}>Flexible spending / month</span><b className="tabular-nums" style={{ color: limit && flexAfter > limit ? t.red : t.text }}>{fmtNum(avg.flex)} → {fmtNum(flexAfter)}{limit ? ` (limit ${fmtNum(limit)})` : ""}</b></div>
+          {g && <div className="flex justify-between text-[13px] mt-1.5"><span style={{ color: t.textSoft }}>{g.name} / month</span><b className="tabular-nums">{plain ? `${money(g.v)} to ${money(g.v - saved)}` : <>{fmtNum(g.v)} → {fmtNum(g.v - saved)}</>}</b></div>}
+          <div className="flex justify-between text-[13px] mt-1.5"><span style={{ color: t.textSoft }}>Flexible spending / month</span><b className="tabular-nums" style={{ color: limit && flexAfter > limit ? t.red : t.text }}>{plain ? `${money(avg.flex)} to ${money(flexAfter)}` : <>{fmtNum(avg.flex)} → {fmtNum(flexAfter)}</>}{limit ? ` (limit ${fmtNum(limit)})` : ""}</b></div>
         </Card>
       </div>
     </Screen>

@@ -5,6 +5,8 @@ import { FONT_DISPLAY, FONT_UI, FONT_NUM, NUM_WEIGHT, ICONS } from "../lib/const
 import { fmtNum, clamp } from "../lib/utils";
 import { L } from "../lib/i18n";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
+import { Face, cardBg } from "./Wallet";
+import { POT_LOOKS } from "../lib/pots";
 
 /* Where the last tap happened: a sheet opened right after it grows out of
    that card or row instead of just appearing. Anything with data-grow counts. */
@@ -25,7 +27,7 @@ export function CategoryIcon({ category, size = 16, color }) {
 
 export function IconBadge({ children, bg, size = 34 }) {
   return (
-    <div className="flex items-center justify-center rounded-xl shrink-0" style={{ width: size, height: size, background: bg }}>
+    <div className="l-badge flex items-center justify-center rounded-xl shrink-0" style={{ width: size, height: size, background: bg }}>
       {children}
     </div>
   );
@@ -35,10 +37,27 @@ export function IconBadge({ children, bg, size = 34 }) {
    (Home › Wealth › Accounts). Every page shows it on top, with a back button. */
 export const NavCtx = createContext(null);
 
-export function NavTrail() {
+export function NavTrail({ look, right }) {
   const t = useTheme();
   const nav = useContext(NavCtx);
-  if (!nav || nav.trail.length < 2) return null;
+  const deep = !!nav && nav.trail.length > 1;
+  if (t.lux) {
+    // The page's own name is printed right under this, so the trail stops at the page before it.
+    if (!deep && !right) return <div style={{ height: 14 }} />;
+    const ink = look ? POT_LOOKS[look].ink : t.text, soft = look ? POT_LOOKS[look].sub : t.textSoft;
+    return (
+      <div className="px-5 flex items-center justify-between gap-3" data-no-tr style={{ minHeight: 52, color: ink }}>
+        <div className="flex items-center min-w-0">
+          {deep && <button onClick={nav.onBack} aria-label={L("Back", "رجوع")} className="shrink-0 flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44, marginInlineStart: -15 }}><ChevronLeft size={24} /></button>}
+          {deep && nav.trail.slice(0, -1).map((c, i) => (
+            <button key={i} onClick={() => nav.onJump(i)} className="text-[14px] truncate active:opacity-60" style={{ color: soft, maxWidth: nav.trail.length > 3 ? 110 : 210, minHeight: 44 }}>{i > 0 && <span className="mx-1.5">{L("›", "‹")}</span>}<bdi>{c}</bdi></button>
+          ))}
+        </div>
+        {right && <div className="shrink-0 flex items-center" style={{ marginInlineEnd: -12 }}>{right}</div>}
+      </div>
+    );
+  }
+  if (!deep) return null;
   return (
     <div className="px-4 pt-3 flex items-center gap-2.5" data-no-tr>
       <button onClick={nav.onBack} aria-label="Back" className="shrink-0 rounded-full flex items-center justify-center active:opacity-60"
@@ -61,8 +80,23 @@ export function NavTrail() {
   );
 }
 
-export function Screen({ children }) {
+/* `band` is the card this page belongs to: in the ledger look the page opens as that card. */
+export function Screen({ children, band }) {
   const t = useTheme();
+  const top = t.lux && band;
+  useEffect(() => { // the phone's status bar carries on the colour of the page's top
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", top ? POT_LOOKS[band.look].from : t.lux ? t.bg : "#F4F5FA");
+  }, [top ? band.look : "", t.bg]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (top) return (
+    <div className="min-h-full pb-28" style={{ background: t.bg, color: t.text, fontFamily: FONT_UI }}>
+      <header style={{ background: cardBg(band.look), paddingTop: "env(safe-area-inset-top)", borderRadius: "0 0 24px 24px" }}>
+        <NavTrail look={band.look} right={band.right} />
+        <Face {...band} />
+      </header>
+      {children}
+    </div>
+  );
   return (
     <div className="min-h-full pb-28" style={{ background: t.bg, color: t.text, fontFamily: FONT_UI, paddingTop: "env(safe-area-inset-top)" }}>
       <NavTrail />
@@ -74,7 +108,7 @@ export function Screen({ children }) {
 export function SectionTitle({ children, right }) {
   const t = useTheme();
   return (
-    <div className="flex items-center justify-between px-4 mt-6 mb-2">
+    <div className="l-sec flex items-center justify-between px-4 mt-6 mb-2">
       <h2 className="text-[15px] font-bold" style={{ color: t.text }}>{children}</h2>
       {right}
     </div>
@@ -84,7 +118,7 @@ export function SectionTitle({ children, right }) {
 export function Card({ children, className = "", style = {}, onClick }) {
   const t = useTheme();
   return (
-    <div onClick={onClick} data-grow={onClick ? "" : undefined} className={"rounded-[22px] " + (onClick ? "active:opacity-80 " : "") + className} style={{ background: t.card, border: `1px solid ${t.cardBorder || t.line}`, boxShadow: t.cardShadow || "none", ...style }}>
+    <div onClick={onClick} data-grow={onClick ? "" : undefined} className={"l-card rounded-[22px] " + (onClick ? "active:opacity-80 " : "") + className} style={{ background: t.card, border: `1px solid ${t.cardBorder || t.line}`, boxShadow: t.cardShadow || "none", ...style }}>
       {children}
     </div>
   );
@@ -93,7 +127,7 @@ export function Card({ children, className = "", style = {}, onClick }) {
 export function Row({ left, right, onClick, className = "", noBorder }) {
   const t = useTheme();
   return (
-    <div onClick={onClick} data-grow={onClick ? "" : undefined} className={"flex items-center justify-between gap-3 px-4 py-3 " + (onClick ? "active:opacity-60 " : "") + className}
+    <div onClick={onClick} data-grow={onClick ? "" : undefined} className={"l-row flex items-center justify-between gap-3 px-4 py-3 " + (onClick ? "active:opacity-60 " : "") + className}
       style={{ borderBottom: noBorder ? "none" : `1px solid ${t.line}` }}>
       {left}
       {right}
@@ -124,8 +158,8 @@ export function Amount({ value, size = "base", tone, prefix = "" }) {
   const sizeClass = { xs: "text-xs", sm: "text-sm", base: "text-base", lg: "text-xl", xl: "text-3xl", xxl: "text-4xl" }[size];
   const hero = size === "xl" || size === "xxl";
   return (
-    <span className={sizeClass} style={{ fontFamily: hero ? FONT_NUM : FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: hero ? NUM_WEIGHT : 700, ...(hero ? { fontSize: size === "xxl" ? 42 : 34, letterSpacing: -0.5 } : {}) }}>
-      {prefix}{hero ? <Odometer value={value} /> : fmtNum(value)}
+    <span className={sizeClass} style={{ fontFamily: hero ? FONT_NUM : FONT_DISPLAY, fontVariantNumeric: "tabular-nums", color, fontWeight: hero ? NUM_WEIGHT : t.lux ? 500 : 700, ...(hero ? { fontSize: size === "xxl" ? 42 : 34, letterSpacing: -0.5 } : {}) }}>
+      {t.lux && prefix === "-" ? "−" : prefix}{hero ? <Odometer value={value} /> : fmtNum(value)}
     </span>
   );
 }
@@ -134,8 +168,8 @@ export function ProgressBar({ pct, color, bg, height = 8 }) {
   const t = useTheme();
   const p = clamp(pct, 0, 100);
   return (
-    <div className="w-full rounded-full overflow-hidden" style={{ height, background: bg || t.bgAlt }}>
-      <div className="h-full rounded-full" style={{ width: `${p}%`, background: color || t.green, transition: "width .4s ease" }} />
+    <div className="l-bar w-full rounded-full overflow-hidden" style={{ height, background: bg || t.bgAlt }}>
+      <div className="h-full rounded-full" style={{ width: `${p}%`, background: t.lux && (!color || color === t.green) ? t.ink : color || t.green, transition: "width .4s ease" }} />
     </div>
   );
 }
@@ -143,12 +177,12 @@ export function ProgressBar({ pct, color, bg, height = 8 }) {
 export function EmptyState({ icon, title, subtitle, actionLabel, onAction }) {
   const t = useTheme();
   return (
-    <div className="flex flex-col items-center text-center px-8 py-12">
-      <div className="mb-3" style={{ color: t.textFaint }}>{icon}</div>
+    <div className="l-empty flex flex-col items-center text-center px-8 py-12">
+      <div className="l-empty-icon mb-3" style={{ color: t.textFaint }}>{icon}</div>
       <div className="text-[15px] font-medium mb-1" style={{ color: t.text }}>{title}</div>
       {subtitle && <div className="text-[13px] mb-4" style={{ color: t.textSoft }}>{subtitle}</div>}
       {actionLabel && (
-        <button onClick={onAction} className="flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium" style={{ background: t.ink, color: t.bg }}>
+        <button onClick={onAction} className="l-btn flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium" style={{ background: t.ink, color: t.lux ? "#fff" : t.bg }}>
           <Plus size={15} /> {actionLabel}
         </button>
       )}
@@ -160,8 +194,8 @@ export function PrimaryButton({ children, onClick, full, disabled, style = {} })
   const t = useTheme();
   return (
     <button onClick={onClick} disabled={disabled}
-      className={"flex items-center justify-center gap-1.5 rounded-full text-[14px] font-medium px-5 py-3 active:opacity-70 " + (full ? "w-full" : "")}
-      style={{ background: disabled ? t.textFaint : t.ink, color: "#FFFFFF", fontWeight: 600, opacity: disabled ? 0.5 : 1, ...style }}>
+      className={"l-btn flex items-center justify-center gap-1.5 rounded-full text-[14px] font-medium px-5 py-3 active:opacity-70 " + (full ? "w-full" : "")}
+      style={{ background: disabled ? t.textFaint : t.ink, color: "#FFFFFF", fontWeight: t.lux ? 500 : 600, opacity: disabled ? 0.5 : 1, ...style }}>
       {children}
     </button>
   );
@@ -170,7 +204,7 @@ export function PrimaryButton({ children, onClick, full, disabled, style = {} })
 export function GhostButton({ children, onClick, full, danger }) {
   const t = useTheme();
   return (
-    <button onClick={onClick} className={"flex items-center justify-center gap-1.5 rounded-full text-[14px] font-medium px-5 py-3 active:opacity-60 " + (full ? "w-full" : "")}
+    <button onClick={onClick} className={"l-btn flex items-center justify-center gap-1.5 rounded-full text-[14px] font-medium px-5 py-3 active:opacity-60 " + (full ? "w-full" : "")}
       style={{ background: "transparent", color: danger ? t.red : t.text, border: `1px solid ${danger ? t.red : t.lineStrong}` }}>
       {children}
     </button>
@@ -179,7 +213,7 @@ export function GhostButton({ children, onClick, full, danger }) {
 
 export function FieldLabel({ children }) {
   const t = useTheme();
-  return <div className="text-[12px] font-medium mb-1.5" style={{ color: t.textSoft }}>{children}</div>;
+  return <div className="l-label text-[12px] font-medium mb-1.5" style={{ color: t.textSoft }}>{children}</div>;
 }
 
 // `calc` puts a calculator next to the field.
@@ -190,11 +224,11 @@ export function TextInput({ value, onChange, placeholder, type = "text", inputMo
   if (!calc) return (
     <input autoFocus={autoFocus} type={type} step={step} inputMode={inputMode} value={value}
       onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder}
-      className="w-full px-3.5 py-3 rounded-2xl text-[15px] outline-none" style={look} />
+      className="l-field w-full px-3.5 py-3 rounded-2xl text-[15px] outline-none" style={look} />
   );
   return (
     <div>
-      <div className="flex items-center rounded-2xl ps-3.5 pe-2" style={look}>
+      <div className="l-field flex items-center rounded-2xl ps-3.5 pe-2" style={look}>
         <AmountInput autoFocus={autoFocus} value={value} onChange={onChange} onBlur={onBlur} placeholder={placeholder} className="flex-1 min-w-0 py-3 text-[15px] outline-none bg-transparent" style={{ color: t.text }} />
         <CalcToggle open={pad} onClick={() => setPad(!pad)} />
       </div>
@@ -203,8 +237,36 @@ export function TextInput({ value, onChange, placeholder, type = "text", inputMo
   );
 }
 
-export function SelectPills({ options, value, onChange, getLabel, getId }) {
+/* The ledger look's choices. A few short ones share one ruled strip; a long list
+   keeps to a line or two, yours first, with the rest behind "More". */
+function Choice({ options, value, onChange, idOf, labelOf, rank, rows = 1 }) {
   const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const [lead, setLead] = useState(value); // what the short version starts with
+  const mine = useRef(value);
+  useEffect(() => { if (value !== mine.current) { mine.current = value; setLead(value); } }, [value]); // filled in by a scan, or your voice
+  const pick = (id) => { mine.current = id; if (open) { setLead(id); setOpen(false); } onChange(id); };
+  const room = (Math.min(window.innerWidth, 480) - 40 - options.length * 16) / 7.9; // letters that fit on one strip
+  if (options.length < 5 && options.reduce((s, o) => s + String(labelOf(o)).length, 0) <= room) return (
+    <div className="l-seg flex">
+      {options.map((o) => { const id = idOf(o), on = value === id; return <button key={id} type="button" onClick={() => pick(id)} aria-pressed={on} className="flex-auto px-2 text-[14px] whitespace-nowrap active:opacity-70" style={{ minHeight: 44, background: on ? t.ink : "transparent", color: on ? "#fff" : t.text }}>{labelOf(o)}</button>; })}
+    </div>
+  );
+  const long = options.length > 6, short = long && !open;
+  const list = short ? [...options].sort((a, b) => (idOf(b) === lead) - (idOf(a) === lead) || (rank ? (rank(idOf(b)) || 0) - (rank(idOf(a)) || 0) : 0)) : options;
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex-1 min-w-0 flex flex-wrap gap-2 overflow-hidden" style={{ maxHeight: short ? rows * 42 + (rows - 1) * 8 + 2 : "none", padding: 1, margin: -1 }}>
+        {list.map((o) => { const id = idOf(o), on = value === id; return <button key={id} type="button" onClick={() => pick(id)} aria-pressed={on} className="l-chip text-[14px] active:opacity-70 truncate" style={{ height: 42, maxWidth: "100%", padding: "0 13px", borderRadius: 10, background: on ? t.ink : "transparent", color: on ? "#fff" : t.text, border: `1px solid ${on ? t.ink : t.lineStrong}` }}>{labelOf(o)}</button>; })}
+      </div>
+      {long && <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="shrink-0 text-[14px] active:opacity-60" data-no-tr style={{ height: 42, color: t.blue }}>{open ? L("Less", "أقل") : L("More", "أكتر")}</button>}
+    </div>
+  );
+}
+
+export function SelectPills({ options, value, onChange, getLabel, getId, rank, rows }) {
+  const t = useTheme();
+  if (t.lux) return <Choice options={options} value={value} onChange={onChange} rank={rank} rows={rows} idOf={getId || ((o) => o.id)} labelOf={getLabel || ((o) => o.label)} />;
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((opt) => {
@@ -212,7 +274,7 @@ export function SelectPills({ options, value, onChange, getLabel, getId }) {
         const label = getLabel ? getLabel(opt) : opt.label;
         const active = value === id;
         return (
-          <button key={id} onClick={() => onChange(id)} className="px-3.5 py-2 rounded-full text-[13px] font-medium active:opacity-70"
+          <button key={id} onClick={() => onChange(id)} className="l-chip px-3.5 py-2 rounded-full text-[13px] font-medium active:opacity-70"
             style={{ background: active ? t.ink : t.card, color: active ? "#FFFFFF" : t.text, border: `1px solid ${active ? t.ink : t.line}` }}>
             {label}
           </button>
@@ -249,12 +311,12 @@ export function Sheet({ open, onClose, title, children, footer }) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end" style={{ maxWidth: 480, margin: "0 auto" }}>
       <div ref={shade} className="absolute inset-0" style={{ background: "rgba(10,14,12,0.5)" }} onClick={onClose} />
-      <div ref={panel} className="relative rounded-t-3xl flex flex-col" style={{ background: t.bg, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)", transformOrigin: "center" }}>
+      <div ref={panel} className="l-sheet relative rounded-t-3xl flex flex-col" style={{ background: t.bg, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)", transformOrigin: "center" }}>
         <div ref={body} className="flex flex-col min-h-0">
-        <div className="flex items-center justify-between px-4 pt-4 pb-3" style={{ borderBottom: `1px solid ${t.line}` }}>
+        <div className="l-sheet-head flex items-center justify-between px-4 pt-4 pb-3" style={{ borderBottom: `1px solid ${t.line}` }}>
           <div className="text-[17px] font-bold" style={{ fontFamily: FONT_DISPLAY }}>{title}</div>
-          <button onClick={onClose} className="p-1.5 rounded-full active:opacity-60" style={{ background: t.bgAlt }}>
-            <X size={16} color={t.text} />
+          <button onClick={onClose} aria-label={t.lux ? L("Close", "اقفل") : undefined} className="l-round p-1.5 rounded-full active:opacity-60" style={{ background: t.bgAlt }}>
+            <X size={t.lux ? 22 : 16} color={t.text} />
           </button>
         </div>
         <div className="overflow-y-auto px-4 py-4">{children}</div>
@@ -285,6 +347,7 @@ export function ConfirmDialog({ open, title, message, onCancel, onConfirm, confi
 
 // Island-style toast: a black pill that grows out of the top of the screen, then shrinks away.
 export function Toast({ message }) {
+  const t = useTheme();
   const [shown, setShown] = useState(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -301,7 +364,7 @@ export function Toast({ message }) {
         style={{ background: "#000", color: "#fff", borderRadius: 26, height: open ? 46 : 30, maxWidth: open ? 360 : 110, width: "auto",
           padding: open ? "0 18px" : "0 12px", opacity: open ? 1 : 0.85, transition: "all .42s cubic-bezier(.2,.8,.2,1)", boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>
         <span style={{ width: 8, height: 8, borderRadius: 4, background: bad ? "#FF6B8A" : "#5DCAA5", flexShrink: 0 }} />
-        <span className="truncate" style={{ opacity: open ? 1 : 0, transition: "opacity .2s .15s" }}>{shown}</span>
+        <span className="truncate" style={{ opacity: open ? 1 : 0, transition: "opacity .2s .15s" }}>{t.lux ? shown.replace(/\s*✓$/, "") : shown}</span>
       </div>
     </div>
   );
@@ -408,7 +471,7 @@ export function SwipeRow({ children, onRepeat, onDelete, onLongPress }) {
   return (
     <div className="relative overflow-hidden" style={{ touchAction: "pan-y" }}>
       <div className="absolute inset-0 flex items-center justify-between px-4 text-[12px] font-bold" style={{ background: bg, color: "#fff" }}>
-        <span>↻ Repeat today</span>
+        <span>{t.lux ? "Repeat today" : "↻ Repeat today"}</span>
         <button onClick={(e) => { e.stopPropagation(); st.current.open = false; set(0); onDelete?.(); }} className="h-full px-2 font-bold" style={{ color: "#fff" }}>Delete</button>
       </div>
       <div ref={front} style={{ background: t.card, position: "relative", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}

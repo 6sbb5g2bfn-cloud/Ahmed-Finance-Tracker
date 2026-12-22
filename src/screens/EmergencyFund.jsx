@@ -11,6 +11,8 @@ import {
 } from "../lib/emergency";
 import { safetyPot, tr } from "../lib/pots";
 import { L } from "../lib/i18n";
+import { Bar, Two, money } from "../components/Wallet";
+import { IconBtn, dot, plain } from "../components/Ledger";
 import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, EmptyState, FieldLabel, TextInput, PrimaryButton, LiquidGlass } from "../components/ui";
 
 const fmtMonths = (m) => (m == null ? "—" : m >= 10 ? String(Math.round(m)) : String(Math.round(m * 10) / 10));
@@ -38,7 +40,7 @@ function MultiPills({ options, values, onToggle, getLabel, getSub }) {
 function Toggle({ on, onChange }) {
   const t = useTheme();
   return (
-    <button onClick={() => onChange(!on)} className="relative rounded-full shrink-0" style={{ width: 42, height: 24, background: on ? t.green : t.lineStrong, transition: "background .2s" }}>
+    <button onClick={() => onChange(!on)} className="relative rounded-full shrink-0" style={{ width: 42, height: 24, background: on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.lineStrong, transition: "background .2s" }}>
       <span className="absolute rounded-full" style={{ top: 3, left: on ? 21 : 3, width: 18, height: 18, background: "#fff", transition: "left .2s" }} />
     </button>
   );
@@ -72,10 +74,10 @@ export function EmergencyFundSetupForm({ state, onSave }) {
         <TextInput type="number" inputMode="decimal" value={target} onChange={setTarget} placeholder="250000" /></div>}
       <div className="mt-5"><FieldLabel>Planned monthly top-up ({state.meta.currency})</FieldLabel>
         <TextInput type="number" inputMode="decimal" value={monthly} onChange={setMonthly} placeholder="30000" /></div>
-      <div className="mt-5"><FieldLabel>Essential monthly cost — lean budget ({state.meta.currency})</FieldLabel>
+      <div className="mt-5"><FieldLabel>Essential monthly cost, on a lean budget ({state.meta.currency})</FieldLabel>
         <TextInput type="number" inputMode="decimal" value={essential} onChange={setEssential} placeholder="77000" />
         <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>
-          Rent, food, bills — what you'd still spend if you cut everything optional. Used for "covers N months".
+          Rent, food, bills: what you'd still spend if you cut everything optional. Used for "covers N months".
         </div>
       </div>
       <div className="mt-6">
@@ -168,7 +170,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
   if (!configured) {
     return (
       <Screen>
-        <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Emergency fund</div>
+        <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Emergency fund</div>
         <EmptyState icon={<ShieldCheck size={34} strokeWidth={1.3} />} title="No emergency fund yet"
           subtitle="Pick the accounts that hold it (cash at home, a savings account), set a target, and see how many months it covers."
           actionLabel="Set it up" onAction={onEditSetup} />
@@ -177,10 +179,14 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
   }
 
   return (
-    <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Emergency fund</div>
-        <button onClick={onEditSetup} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+    <Screen band={{ look: "blue", seal: "rosette", name: L("Emergency fund", "محفظة الطوارئ"), amount: bal, sub: target > 0 ? L(`${cur} of ${money(target)}`, `${cur} من ${money(target)}`) : cur,
+      right: <IconBtn label={L("Fund settings", "إعدادات المحفظة")} onClick={onEditSetup}><SettingsIcon size={21} /></IconBtn>,
+      foot: target > 0 ? <><Bar look="blue" h={6} parts={[[Math.min(100, pct), "#16305C"]]} /><Two look="blue" start={`${Math.round(pct)}%`} end={eta.done ? L("Target reached", "وصلت للهدف") : L(`${money(left)} to go`, `باقي ${money(left)}`)} />
+        {(cover != null || eta.date) && <div style={{ marginTop: 10 }}>{cover != null ? L(`Covers ${fmtMonths(cover)} months at ${fmtNum(cfg.essentialMonthly)} a month`, `تكفي ${fmtMonths(cover)} شهور بـ ${fmtNum(cfg.essentialMonthly)} في الشهر`) : L(`At ${fmtNum(cfg.monthlyContribution)} a month it’s full by ${fmtDate(eta.date, { month: "long", year: "numeric" })}`, `بـ ${fmtNum(cfg.monthlyContribution)} في الشهر تكمل ${fmtDate(eta.date, { month: "long", year: "numeric" })}`)}</div>}</> : null }}>
+      {!t.lux && <>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Emergency fund</div>
+        <button onClick={onEditSetup} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
           <SettingsIcon size={17} color={t.text} />
         </button>
       </div>
@@ -208,8 +214,9 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
           )}
         </div>
       </div>
+      </>}
 
-      <div className="px-4 mt-3">
+      <div className={t.lux ? "px-4 mt-5" : "px-4 mt-3"}>
         <PrimaryButton full onClick={() => onAddMoney(accounts[0]?.id)}><Plus size={16} /> Add money to the fund</PrimaryButton>
       </div>
 
@@ -256,7 +263,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
             <div className="mt-1 text-[12.5px] font-medium" style={{ color: t.gold }} data-no-tr>{L("Type your monthly cost below to see how long it lasts.", "اكتب تكلفة الشهر تحت علشان تعرف تكفي قد إيه.")}</div>
           ) : (
           <div className="mt-1 text-[12px]" style={{ color: t.textSoft }}>
-            {fmtNum(runway.resources)} {cur} available · about {fmtNum(runway.avgMonthlyBurn)} {cur}/mo going out
+            {fmtNum(runway.resources)} {cur}{plain(t, " available · about ")}{fmtNum(runway.avgMonthlyBurn)} {cur}/mo going out
           </div>
           )}
 
@@ -275,9 +282,9 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
               <div className="text-[12px]" style={{ color: t.textFaint }}>No recurring payments yet.</div>
             ) : (
               <MultiPills options={activeRecurring} values={cfg.recurringIds} onToggle={(id) => toggleIn("recurringIds", id)}
-                getLabel={(r) => r.name} getSub={(r) => `${fmtNum(r.amount)} · ${freqLabel(r.frequency)}`} />
+                getLabel={(r) => r.name} getSub={(r) => `${fmtNum(r.amount)}${dot(t)}${freqLabel(r.frequency)}`} />
             )}
-            <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Counted in the exact months they fall due, until their end date. Rent and allowances you already put in the essential cost — don't pick them twice.</div>
+            <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Counted in the exact months they fall due, until their end date. If rent and allowances are already in the essential cost, don't pick them here too.</div>
           </div>
 
           <div className="mt-5 flex items-center justify-between gap-3">
@@ -342,7 +349,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
               <Row key={m.month} noBorder={i === arr.length - 1}
                 left={<div>
                   <div className="text-[13px] font-medium">{fmtDate(`${m.month}-01`, { month: "short", year: "numeric" })}</div>
-                  <div className="text-[11px]" style={{ color: t.textSoft }}>Living {fmtNum(m.living)} · Commitments {fmtNum(m.commitments)}</div>
+                  <div className="text-[11px]" style={{ color: t.textSoft }}>Living {fmtNum(m.living)}{plain(t, " · Commitments ")}{fmtNum(m.commitments)}</div>
                 </div>}
                 right={<div className="text-right">
                   <div className="text-[11px]" style={{ color: t.textSoft }}>left after</div>
@@ -358,7 +365,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
       <div className="px-4">
         <Card>
           {moves.length === 0 ? (
-            <div className="px-4 py-6 text-center text-[13px]" style={{ color: t.textFaint }}>Nothing yet — add your first top-up above.</div>
+            <div className="px-4 py-6 text-center text-[13px]" style={{ color: t.textFaint }}>Nothing yet. Add your first top-up above.</div>
           ) : moves.map((mv, i) => (
             <Row key={mv.id} noBorder={i === moves.length - 1} onClick={() => onOpenTx(mv.tx)}
               left={<div className="flex items-center gap-3">
@@ -376,7 +383,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
       </div></>}
 
       <div className="px-4 mt-4 text-[11px] leading-relaxed" style={{ color: t.textFaint }}>
-        Asset values are what you entered in Assets — a quick sale can bring in less, so leave yourself some margin.
+        Asset values are what you entered in Assets. A quick sale can bring in less, so leave yourself some margin.
       </div>
       <div className="h-6" />
     </Screen>

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Plus, PieChart as PieIcon, Trash2 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
+import { L } from "../lib/i18n";
 import { FONT_DISPLAY } from "../lib/constants";
 import { uid, thisMonthKey, fmtNum } from "../lib/utils";
 import { categorySpend } from "../lib/calculations";
 import { spendIncludingChildren, categoryHue } from "../lib/categories";
 import { Screen, Card, ProgressBar, EmptyState, IconBadge, CategoryIcon, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
+import { plain } from "../components/Ledger";
 
 export function BudgetForm({ state, initial, onSave, onCancel, onDelete, usedCategoryIds }) {
   const expenseCats = state.categories.filter((c) => c.type === "expense" && (!usedCategoryIds.includes(c.id) || c.id === initial?.categoryId));
@@ -26,7 +28,7 @@ export function BudgetForm({ state, initial, onSave, onCancel, onDelete, usedCat
             <div key={g.id} className="rounded-2xl p-2.5" style={{ background: t.card, border: `1px solid ${groupOn ? hue : t.line}` }}>
               <button onClick={() => setCategoryId(g.id)} className="w-full flex items-center justify-between text-left">
                 <span className="flex items-center gap-2 text-[14px] font-semibold"><span className="rounded-full" style={{ width: 9, height: 9, background: hue }} />{g.name}</span>
-                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: groupOn ? hue : t.bgAlt, color: groupOn ? "#fff" : t.textSoft }}>{groupOn ? "Whole group ✓" : "Whole group"}</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: groupOn ? hue : t.bgAlt, color: groupOn ? "#fff" : t.textSoft }}>{groupOn ? plain(t, "Whole group ✓") : "Whole group"}</span>
               </button>
               {kids.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -71,9 +73,9 @@ export default function BudgetsScreen({ state, onAdd, onEdit, fxRates }) {
 
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Budgets</div>
-        <button onClick={onAdd} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{t.lux ? L("Budgets and limit", "الميزانيات والليميت") : "Budgets"}</div>
+        <button onClick={onAdd} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
           <Plus size={17} color={t.text} />
         </button>
       </div>
@@ -91,7 +93,7 @@ export default function BudgetsScreen({ state, onAdd, onEdit, fxRates }) {
       {rows.length === 0 ? (
         <EmptyState icon={<PieIcon size={34} strokeWidth={1.3} />} title="No budgets yet" subtitle="Set a monthly limit for a category to track your spending." actionLabel="Add budget" onAction={onAdd} />
       ) : (
-        <div className="px-4 mt-4 flex flex-col gap-3">
+        <div className="l-list px-4 mt-4 flex flex-col gap-3">
           {rows.map((b) => (
             <Card key={b.id} className="p-4" onClick={() => onEdit(b)}>
               <div className="flex items-center justify-between mb-2">

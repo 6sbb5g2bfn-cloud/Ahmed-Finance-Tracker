@@ -31,7 +31,19 @@ export const DARK = {
 };
 
 // One colour per top-level category, in order — used for chips, bars, charts.
-export const CATEGORY_HUES = ["#FF8A3D", "#2EB8A6", "#F25C8A", "#F6B93B", "#5B4BDB", "#3BA3F6", "#8BC34A", "#B06CE0", "#EF6B4A", "#14A3A3", "#9AA0B8"];
+const BRIGHT_HUES = ["#FF8A3D", "#2EB8A6", "#F25C8A", "#F6B93B", "#5B4BDB", "#3BA3F6", "#8BC34A", "#B06CE0", "#EF6B4A", "#14A3A3", "#9AA0B8"];
+// The ledger look uses the inks of the wallet cards instead.
+const INK_HUES = ["#B4694D", "#3F8577", "#B8698A", "#A98424", "#5D62A8", "#4F86A3", "#6F9A5E", "#8A6CB0", "#8C3B4A", "#2F5F73", "#B98F5A", "#4A7A4E", "#A0588F", "#5E7FB8", "#7A5C3A", "#5BA093", "#C2776B", "#7C8590"];
+export const CATEGORY_HUES = [...BRIGHT_HUES];
+const NIGHT_HUES = ["#E0A088", "#7FC0B2", "#DBA0BB", "#D8B95C", "#A0A4DE", "#8FBFD8", "#A5C79A", "#BBA3DA", "#D08997", "#7FA9BC", "#D9B88C", "#8DBB91", "#CC95BF", "#9BB5E0", "#C0A07C", "#98CDC2", "#E0A69D", "#A3ACB8"]; // the same inks on a dark page
+const BRIGHT_FLOW = { inst: "#6E5BD6", fixed: "#3B82B0", flex: "#E08A3C", left: "#2E9E78", deficit: "#C2364F", income: "#1B1D2A" };
+const INK_FLOW = { inst: "#5D62A8", fixed: "#4F86A3", flex: "#B4694D", left: "#3F8577", deficit: "#A1223C", income: "#1C2C54" };
+const NIGHT_FLOW = { inst: "#A0A4DE", fixed: "#8FBFD8", flex: "#E0A088", left: "#7FC0B2", deficit: "#E08A98", income: "#ECEFE9" };
+export const FLOW_COLORS = { ...BRIGHT_FLOW }; // where the income went
+export const setHues = (inks, dark) => {
+  CATEGORY_HUES.splice(0, CATEGORY_HUES.length, ...(inks ? (dark ? NIGHT_HUES : INK_HUES) : BRIGHT_HUES));
+  Object.assign(FLOW_COLORS, inks ? (dark ? NIGHT_FLOW : INK_FLOW) : BRIGHT_FLOW);
+};
 
 // Fonts follow the user's choice in Settings → Appearance (see lib/appearance.js)
 export const FONT_DISPLAY = "var(--ml-font, 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, sans-serif)";

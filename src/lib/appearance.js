@@ -9,7 +9,7 @@ export const FONTS = [
   { id: "cairo", label: "Cairo", family: "'Cairo'", google: "Cairo:wght@400;500;600;700" },
   { id: "tajawal", label: "Tajawal", family: "'Tajawal'", google: "Tajawal:wght@400;500;700" },
   { id: "readex", label: "Readex", family: "'Readex Pro'", google: "Readex+Pro:wght@400;500;600;700" },
-  { id: "alexandria", label: "Alexandria", family: "'Alexandria'", google: "Alexandria:wght@400;500;600;700" },
+  { id: "alexandria", label: "Alexandria", family: "'Alexandria'", google: "Alexandria:wght@300;400;500;600;700" },
   { id: "rubik", label: "Rubik", family: "'Rubik'", google: "Rubik:wght@400;500;600;700" },
   { id: "almarai", label: "Almarai", family: "'Almarai'", google: "Almarai:wght@400;700" },
   { id: "kufi", label: "Kufi", family: "'Noto Kufi Arabic'", google: "Noto+Kufi+Arabic:wght@400;500;600;700" },
@@ -21,8 +21,17 @@ export const NUMBER_STYLES = [
   { id: "serif", label: "Elegant serif" },
 ];
 
-// light / dark overrides on top of the base LIGHT / DARK tokens
+// light / dark overrides on top of the base LIGHT / DARK tokens.
+// `lux` is the ledger look: paper, ruled lines and the wallet's own cards
+// instead of white boxes (see ledger.css and components/Ledger.jsx).
 export const THEMES = [
+  { id: "ledger", label: "Ledger", swatch: "#1C2C54", lux: true,
+    light: { lux: true, ink: "#1C2C54", hero: "#1C2C54", heroText: "#FAFBF8", bg: "#FAFBF8", bgAlt: "#F0F3EE", card: "#FAFBF8", navBg: "#FAFBF8", text: "#151A24", textSoft: "#565F6B", textFaint: "#6C7480",
+      line: "#DCE2D9", lineStrong: "#BCC6BA", cardShadow: "none", cardBorder: "transparent", green: "#1C6A4B", greenSoft: "#E6F0E9", red: "#A1223C", redSoft: "#F7E9EB",
+      gold: "#8A6210", goldSoft: "#F5EEDD", blue: "#31508C", blueSoft: "#E9EDF5", plum: "#5E467C", teal: "#2F5D55" },
+    dark: { lux: true, dark: true, ink: "#5573B5", hero: "#1C2C54", heroText: "#ECEFE9", bg: "#0F141F", bgAlt: "#1A2130", card: "#0F141F", navBg: "#0F141F", text: "#ECEFE9", textSoft: "#A9B1BC", textFaint: "#838C99",
+      line: "#28303F", lineStrong: "#434D5F", cardShadow: "none", cardBorder: "transparent", green: "#6FBF9A", greenSoft: "#18302A", red: "#E08A98", redSoft: "#371C25",
+      gold: "#D3AE5C", goldSoft: "#332A16", blue: "#93ABDB", blueSoft: "#1C2740", plum: "#B7A1D3", teal: "#86BDB2" } },
   { id: "indigo", label: "Indigo", swatch: "#5B4BDB", light: {}, dark: {} },
   { id: "teal", label: "Teal", swatch: "#14857A",
     light: { ink: "#14857A", hero: "#0F6E56", bg: "#F1F7F5", bgAlt: "#E4EFEC", line: "#E0EAE7" },
@@ -47,6 +56,8 @@ export const THEMES = [
     dark: { ink: "#A8841C", hero: "#1B2547", heroText: "#F5E7B8", bg: "#0B0F1C", bgAlt: "#121830", card: "#141B33", line: "#232C4A", cardBorder: "#232C4A", navBg: "#141B33", gold: "#E5C25A" } },
 ];
 
+export const themeOf = (a) => THEMES.find((x) => x.id === a?.theme) || THEMES.find((x) => x.id === "indigo");
+
 const KEY = "ml-appearance";
 export function loadAppearance(fromAccount) {
   let local = {};
@@ -67,19 +78,23 @@ export function ensureFontLoaded(font) {
   document.head.appendChild(l);
 }
 
+export const isLux = (a) => !!themeOf(a).lux;
+
 export function applyFonts(a) {
   if (typeof document === "undefined") return;
+  const lux = isLux(a);
+  document.documentElement.classList.toggle("lux", lux);
   const font = FONTS.find((f) => f.id === a.font) || FONTS[0];
   ensureFontLoaded(font);
   const stack = `${font.family}, ${FALLBACK}`;
   const root = document.documentElement.style;
   root.setProperty("--ml-font", stack);
   root.setProperty("--ml-font-num", a.numbers === "serif" ? `'Instrument Serif', ${stack}` : stack);
-  root.setProperty("--ml-num-weight", a.numbers === "serif" ? "400" : "700");
+  root.setProperty("--ml-num-weight", a.numbers === "serif" ? "400" : lux ? "300" : "700");
 }
 
 export function themeTokens(base, a, dark) {
-  const th = THEMES.find((x) => x.id === a.theme) || THEMES[0];
+  const th = themeOf(a);
   return { ...base, ...(dark ? th.dark : th.light) };
 }
-export const themeForcesDark = (a) => !!(THEMES.find((x) => x.id === a.theme) || {}).forceDark;
+export const themeForcesDark = (a) => !!themeOf(a).forceDark;

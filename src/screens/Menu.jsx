@@ -5,12 +5,19 @@ import {
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
-import { fmtNum } from "../lib/utils";
-import { accountValue } from "../lib/calculations";
-import { salaryExpected } from "../lib/home";
+import { fmtNum, fmtDate, daysBetween, thisMonthKey, todayISO } from "../lib/utils";
+import { accountValue, investAccountsList, investValueTotal, totalAssetsValue, totalBalance, totalOwed } from "../lib/calculations";
+import { salaryExpected, monthCard } from "../lib/home";
+import { computePots, livingParts, setAside } from "../lib/pots";
+import { fundGoal, isEmergencyConfigured } from "../lib/emergency";
+import { zakatConfig, zakatDate } from "../lib/zakat";
+import { savedPlans } from "../lib/plans";
+import { comingUp } from "../lib/plan";
+import { houseMonth, sharedOwners } from "../components/Shared";
+import { IndexRow } from "../components/Ledger";
 import { L } from "../lib/i18n";
 import { Screen } from "../components/ui";
-import { Item, Box, Sec } from "./Hub";
+import { Item, Box, Sec, commas } from "./Hub";
 
 /* Every screen in one place, grouped, with a search that also finds your
    accounts, assets and categories. Replaces the old "More" list. */
@@ -56,8 +63,33 @@ const groups = (salary) => [
   ]],
 ];
 
-export default function MenuScreen({ state, onOpen, focus }) {
+/* The figure each page is about, printed at the end of its line in the index. */
+function figures(state, fx, shared) {
+  const n = (v) => fmtNum(Math.round(v) + 0), cur = state.meta.currency, out = {};
+  const cash = totalBalance(state, fx), assets = totalAssetsValue(state, fx), owed = totalOwed(state), pots = computePots(state, fx);
+  Object.assign(out, { accounts: n(cash - setAside(state, fx, livingParts(state))), assets: n(assets), wealth: n(cash + assets - owed), debts: owed > 0 ? n(owed) : "", month: n(monthCard(state, fx).spent) });
+  if (pots.list.length) out.funds = n(pots.total);
+  if (investAccountsList(state).length) out.investments = n(investValueTotal(state, fx));
+  if (isEmergencyConfigured(state)) { const g = fundGoal(state, fx); out.emergency = g.target > 0 ? `${Math.min(100, Math.round(g.pct * 100))}%` : n(g.have); }
+  const Z = zakatDate(zakatConfig(state)), days = Z ? daysBetween(todayISO(), Z.iso) : null;
+  if (Z) out.zakat = days > 0 && days <= 60 ? L(`in ${days} days`, `بعد ${days} يوم`) : fmtDate(Z.iso);
+  const owner = sharedOwners(shared)[0];
+  if (owner) out.household = n(houseMonth(shared, owner.id, thisMonthKey()).balance);
+  const next = comingUp(state, fx, 45)[0];
+  if (next) out.upcoming = fmtDate(next.date);
+  const plans = savedPlans(state).length, active = (state.recurringPayments || []).filter((r) => r.active !== false).length;
+  if (plans) out.plans = plans;
+  if (active) out.recurring = active;
+  if (state.budgets?.length) out.budgets = state.budgets.length;
+  if (state.savingsGoals?.length) out.goals = state.savingsGoals.length;
+  const other = state.accounts.find((a) => a.status === "active" && a.currency && a.currency !== cur)?.currency;
+  if (other && fx?.[other] > 0) out.fx = `${other} ${fmtNum(fx[other])}`;
+  return out;
+}
+
+export default function MenuScreen({ state, onOpen, focus, fxRates = {}, shared }) {
   const t = useTheme();
+  const at = useMemo(() => (t.lux ? figures(state, fxRates, shared) : {}), [t.lux, state, fxRates, shared]);
   const [q, setQ] = useState("");
   const ref = useRef(null);
   useEffect(() => { if (focus) setTimeout(() => ref.current?.focus(), 250); }, [focus]);
@@ -80,6 +112,30 @@ export default function MenuScreen({ state, onOpen, focus }) {
     return /[?؟]|\s\S+\s/.test(s) ? [ask, ...out.slice(0, 30)] : [...out.slice(0, 30), ask];
   }, [q, state]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (t.lux) return (
+    <Screen>
+      <div className="l-head px-4" data-no-tr><h1 className="l-title">{L("Menu", "القائمة")}</h1></div>
+      <div className="l-field mx-4 mt-3 flex items-center gap-3" style={{ height: 50 }}>
+        <Search size={21} color={t.textSoft} />
+        <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search, or ask about your money", "دوّر، أو اسأل عن فلوسك")} className="flex-1 min-w-0 bg-transparent outline-none text-[16px]" style={{ color: t.text }} />
+        {q && <button onClick={() => setQ("")} aria-label={L("Clear", "امسح")} className="flex items-center justify-center" style={{ width: 44, height: 44, marginInlineEnd: -12 }}><X size={20} color={t.textSoft} /></button>}
+      </div>
+      {hits ? (
+        <div className="px-4 mt-2" data-no-tr>
+          {hits.map((h, i) => (
+            <button key={h.key} onClick={h.go} className="w-full flex items-center justify-between gap-4 text-start active:opacity-60" style={{ minHeight: 52, borderBottom: i === hits.length - 1 ? "none" : `1px solid ${t.line}` }}>
+              <span className="text-[15.5px] truncate"><bdi>{h.title}</bdi></span><span className="shrink-0 text-[13px]" style={{ color: t.textSoft }}>{commas(h.sub, true)}</span>
+            </button>
+          ))}
+        </div>
+      ) : G.map(([g, items]) => (
+        <div key={g} className="px-4 mt-7" data-no-tr>
+          <h2 className="text-[13px]" style={{ color: t.textSoft }}>{g}</h2>
+          {items.map(([id, name]) => <IndexRow key={id} id={id} name={id === "wealth" ? L("Net worth", "صافي الثروة") : name.replace(" & ", L(" and ", " و"))} value={at[id]} onClick={() => onOpen(id)} />)}
+        </div>
+      ))}
+    </Screen>
+  );
   return (
     <Screen>
       <div className="px-4 pt-6"><div className="text-[22px] font-bold" style={{ fontFamily: FONT_DISPLAY }}>{L("Menu", "القائمة")}</div>

@@ -39,6 +39,13 @@ export function spendIncludingChildren(categories, spendMap, catId) {
   return total;
 }
 
+// Which category's icon to draw: one that was never given its own borrows its group's.
+export function ownIcon(categories, cat) {
+  const plain = (c) => !c?.icon || c.icon === "MoreHorizontal" || c.icon === "Tag";
+  const group = plain(cat) && cat?.parentId ? categories.find((c) => c.id === cat.parentId) : null;
+  return group && !plain(group) ? group : cat;
+}
+
 // Stable colour per top-level category (by its position among top-levels).
 export function categoryHue(categories, catId) {
   const root = rootOf(categories, catId);

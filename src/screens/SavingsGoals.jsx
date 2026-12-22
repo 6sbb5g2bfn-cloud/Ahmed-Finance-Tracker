@@ -5,6 +5,7 @@ import { FONT_DISPLAY } from "../lib/constants";
 import { uid, todayISO, addMonthsISO, fmtDate, fmtNum } from "../lib/utils";
 import { goalContributed, goalRequiredMonthly } from "../lib/calculations";
 import { Screen, Card, Amount, ProgressBar, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
+import { plain } from "../components/Ledger";
 
 export function SavingsGoalForm({ state, initial, onSave, onCancel, onDelete }) {
   const t = useTheme();
@@ -38,16 +39,16 @@ export default function SavingsGoalsScreen({ state, onAdd, onEdit, onContribute 
   const t = useTheme();
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Savings goals</div>
-        <button onClick={onAdd} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Savings goals</div>
+        <button onClick={onAdd} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
           <Plus size={17} color={t.text} />
         </button>
       </div>
       {state.savingsGoals.length === 0 ? (
         <EmptyState icon={<Target size={34} strokeWidth={1.3} />} title="No savings goals yet" subtitle="Set a target and track your progress over time." actionLabel="Add goal" onAction={onAdd} />
       ) : (
-        <div className="px-4 mt-4 flex flex-col gap-3">
+        <div className="l-list px-4 mt-4 flex flex-col gap-3">
           {state.savingsGoals.map((g) => {
             const current = goalContributed(g);
             const pct = (current / g.target) * 100;
@@ -77,7 +78,7 @@ export default function SavingsGoalsScreen({ state, onAdd, onEdit, onContribute 
                     <button onClick={() => onContribute(g)} className="px-3.5 py-1.5 rounded-full text-[12px] font-medium" style={{ background: t.goldSoft, color: t.gold }}>Add contribution</button>
                   </div>
                 ) : (
-                  <div className="mt-3 text-[12px] font-medium" style={{ color: t.green }}>Goal reached ✓</div>
+                  <div className="mt-3 text-[12px] font-medium" style={{ color: t.green }}>{plain(t, "Goal reached ✓")}</div>
                 )}
               </Card>
             );

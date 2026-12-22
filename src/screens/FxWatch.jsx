@@ -3,6 +3,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, addDaysISO, todayISO } from "../lib/utils";
 import { Screen, Card } from "../components/ui";
+import { plain } from "../components/Ledger";
 
 /* Your salary's currency → your main currency: the last 30 days, an alert
    rate (push when it's reached), and how much a transfer gives you today. */
@@ -61,13 +62,13 @@ export default function FxWatch({ state, onSaveAlert }) {
 
   return (
     <Screen>
-      <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{F} → {T}</div>
+      <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{t.lux ? "Rate watch" : `${F} → ${T}`}</div>
       <div className="px-4 mt-3">
         <Card className="p-4">
           {!pts ? <div className="py-10 text-center text-[13px]" style={{ color: t.textSoft }}>Loading the last 30 days…</div> : !geo ? <div className="py-10 text-center text-[13px]" style={{ color: t.textSoft }}>Couldn't load rates right now.</div> : (
             <>
               <div className="flex justify-between items-end">
-                <div><div className="text-[12px]" style={{ color: t.textSoft }}>{sel == null || sel === pts.length - 1 ? "Today" : shown.d}</div><div className="text-[28px] font-extrabold tabular-nums">{shown.v.toFixed(2)}</div></div>
+                <div><div className="text-[12px]" style={{ color: t.textSoft }}>{sel == null || sel === pts.length - 1 ? "Today" : shown.d}</div><div className="l-fig text-[28px] font-extrabold tabular-nums">{shown.v.toFixed(2)}</div></div>
                 <div className="text-end text-[11.5px]" style={{ color: t.textSoft }}><div>30-day high <b style={{ color: t.text }}>{geo.hi.toFixed(2)}</b></div><div>30-day low <b style={{ color: t.text }}>{geo.lo.toFixed(2)}</b></div></div>
               </div>
               <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" className="mt-2" style={{ touchAction: "none", display: "block" }}
@@ -80,7 +81,7 @@ export default function FxWatch({ state, onSaveAlert }) {
               <div className="mt-3 flex justify-between text-[13px]"><span>Alert me when it's above</span><b className="tabular-nums">{alert ? Number(alert).toFixed(2) : "—"}</b></div>
               <input type="range" min={(geo.lo * 0.97).toFixed(2)} max={(geo.hi * 1.03).toFixed(2)} step="0.01" value={alert || cur} onChange={(e) => setAlert(Number(e.target.value))} className="w-full" style={{ accentColor: t.ink }} />
               <div className="flex gap-2 mt-1">
-                <button disabled={!alertDirty} onClick={() => onSaveAlert({ from: F, to: T, above: Number(alert), lastAbove: cur >= Number(alert) })} className="flex-1 py-2.5 rounded-xl text-[13px] font-semibold" style={{ background: t.ink, color: "#fff", opacity: alertDirty ? 1 : 0.5 }}>{saved?.above && !alertDirty ? "Alert on ✓" : "Save alert"}</button>
+                <button disabled={!alertDirty} onClick={() => onSaveAlert({ from: F, to: T, above: Number(alert), lastAbove: cur >= Number(alert) })} className="flex-1 py-2.5 rounded-xl text-[13px] font-semibold" style={{ background: t.ink, color: "#fff", opacity: alertDirty ? 1 : 0.5 }}>{saved?.above && !alertDirty ? plain(t, "Alert on ✓") : "Save alert"}</button>
                 {saved?.above && <button onClick={() => { onSaveAlert(null); setAlert(null); }} className="px-4 rounded-xl text-[13px]" style={{ border: `1px solid ${t.line}` }}>Turn off</button>}
               </div>
               <div className="text-[11px] mt-1.5" style={{ color: t.textFaint }}>Checked every evening; you get a notification the day it goes above.</div>
@@ -90,7 +91,7 @@ export default function FxWatch({ state, onSaveAlert }) {
         {cur && (
           <Card className="p-4 mt-3">
             <div className="flex items-center gap-2"><input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="flex-1 px-3 py-2.5 rounded-xl text-[15px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} /><span className="text-[13px]" style={{ color: t.textSoft }}>{F} =</span></div>
-            <div className="text-[24px] font-extrabold tabular-nums mt-2">{fmtNum(amt * cur)} {T}</div>
+            <div className="l-fig text-[24px] font-extrabold tabular-nums mt-2">{fmtNum(amt * cur)} {T}</div>
             {geo && geo.hi > cur && <div className="text-[12px]" style={{ color: t.textSoft }}>At the 30-day high ({geo.hi.toFixed(2)}) you'd get {fmtNum(amt * (geo.hi - cur))} more.</div>}
           </Card>
         )}

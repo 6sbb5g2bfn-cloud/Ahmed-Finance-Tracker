@@ -2,7 +2,8 @@ import { memo, useId, useRef, useState } from "react";
 import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { POT_LOOKS } from "../lib/pots";
 import { isMoneyHidden, fmtNum } from "../lib/utils";
-import { L } from "../lib/i18n";
+import { L, isAr } from "../lib/i18n";
+import { useTheme } from "../context/ThemeContext";
 
 /* The wallet look: soft banknote-coloured cards, one behind the other, each
    with its own engraved seal. Used by the home page and by the Pots page. */
@@ -39,7 +40,7 @@ const SEALS = {
   house: () => times(6, (i) => { const w = 5 + i * 6.2, y = 60 - i * 1.6; return `M${f1(48 - w)} 92V${f1(y)}L48 ${f1(y - w * 0.78)}L${f1(48 + w)} ${f1(y)}V92`; }) + "M4 78H96",
 };
 const drawn = {};
-const sealPath = (kind, arg) => { const k = kind + JSON.stringify(arg || 0); return (drawn[k] = drawn[k] || (SEALS[kind] || SEALS.rosette)(arg || {})); };
+export const sealPath = (kind, arg) => { const k = kind + JSON.stringify(arg || 0); return (drawn[k] = drawn[k] || (SEALS[kind] || SEALS.rosette)(arg || {})); };
 
 export const Seal = memo(function Seal({ kind, arg, color, size = 84 }) {
   const id = "seal" + useId().replace(/:/g, "");
@@ -65,11 +66,42 @@ export function Two({ look, start, end, top = 8 }) {
 }
 export const Foot = ({ children, top = 8 }) => <div className="text-[12.5px] font-medium truncate" style={{ lineHeight: "18px", marginTop: top }}>{children}</div>;
 
+/* What's printed on a card and on the top of its page: name, figure, a line under it, and the seal. */
+export function Face({ look, seal, sealArg, name, amount, text, sub, foot, children }) {
+  const k = POT_LOOKS[look];
+  return (
+    <div className="relative px-5 pb-6" data-no-tr style={{ color: k.ink }}>
+      <div className="absolute" style={{ insetInlineEnd: 20, top: 0 }}><Seal kind={seal} arg={sealArg} color={k.line} size={96} /></div>
+      <h1 className="text-[17px] font-semibold truncate" style={{ lineHeight: "24px", paddingInlineEnd: 112 }}><bdi>{name}</bdi></h1>
+      <div className="truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "50px", letterSpacing: -1.2, marginTop: 2, paddingInlineEnd: 104 }}><Num>{text ?? money(amount)}</Num></div>
+      {sub && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 2, color: k.sub, paddingInlineEnd: 112 }}>{sub}</div>}
+      {foot && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 14 }}>{foot}</div>}
+      {children}
+    </div>
+  );
+}
+
+/* The ledger look: a tapped card slides up and becomes the top of its page. */
+function Opening({ c, bg, from, on, paper }) {
+  const move = (what) => what.split(" ").map((p) => `${p} .34s ${EASE}`).join(", "), small = 0.87; // the card's print is a little smaller than the page's
+  return (
+    <div className="fixed inset-0 z-30" aria-hidden="true">
+      <div className="absolute inset-0" style={{ background: paper, opacity: on ? 1 : 0, transition: "opacity .26s" }} />
+      <div className="absolute overflow-hidden" style={{ background: bg, left: on ? 0 : from.left, top: on ? 0 : from.top, width: on ? "100vw" : from.width, height: on ? "calc(env(safe-area-inset-top) + 214px)" : from.height, borderRadius: on ? "0 0 24px 24px" : "24px", transition: move("left top width height border-radius") }}>
+        <div className="absolute top-0" style={{ insetInlineStart: 0, width: on ? "100vw" : from.width / small, transformOrigin: isAr() ? "top right" : "top left", transform: on ? "translateY(calc(env(safe-area-inset-top) + 52px))" : `translateY(12px) scale(${small})`, transition: move("transform width") }}>
+          <Face look={c.look} seal={c.seal} sealArg={c.sealArg} name={c.name} amount={c.amount} sub={c.sub} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- the stack on the home page ----------
    Every card shows its name and number all the time. Tap one to bring it to
    the front; tap the one in front to open its page (it grows into it). */
 const STEP = 44, FRONT = 194;
 export function WalletStack({ cards, onOpen }) {
+  const t = useTheme();
   const [picked, setPicked] = useState([]); // brought forward, latest first
   const [grow, setGrow] = useState(null);
   const refs = useRef({});
@@ -82,7 +114,7 @@ export function WalletStack({ cards, onOpen }) {
     if (!c.nav) return undefined;
     const r = refs.current[c.id]?.getBoundingClientRect();
     if (!r || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(c.nav);
-    setGrow({ bg: cardBg(c.look), from: r, on: false });
+    setGrow({ c, bg: cardBg(c.look), from: r, on: false });
     requestAnimationFrame(() => requestAnimationFrame(() => setGrow((g) => g && { ...g, on: true })));
     setTimeout(() => { onOpen(c.nav); setGrow(null); }, 340);
     return undefined;
@@ -95,7 +127,7 @@ export function WalletStack({ cards, onOpen }) {
         return (
           <section key={c.id} ref={(el) => { refs.current[c.id] = el; }} onClick={front ? () => open(c) : undefined}
             className="absolute inset-x-0 top-0 rounded-[24px] motion-reduce:!transition-none"
-            style={{ height: FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, background: cardBg(c.look), color: k.ink, boxShadow: CARD_EDGE, transition: `transform .45s ${EASE}`, cursor: "pointer" }}>
+            style={{ height: FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, background: cardBg(c.look), color: k.ink, boxShadow: CARD_EDGE, transition: `transform .45s ${EASE}`, cursor: "pointer", visibility: t.lux && grow?.c.id === c.id ? "hidden" : undefined }}>
             <div className="absolute" style={{ insetInlineEnd: 16, top: 13, ...fade(front) }}><Seal kind={c.seal} arg={c.sealArg} color={k.line} /></div>
             <button onClick={(e) => { if (front) return; e.stopPropagation(); setPicked((p) => [c.id, ...p.filter((x) => x !== c.id)]); }}
               aria-label={front ? L(`Open ${c.name}`, `افتح ${c.name}`) : L(`Bring ${c.name} to the front`, `هات ${c.name} قدام`)}
@@ -112,7 +144,8 @@ export function WalletStack({ cards, onOpen }) {
           </section>
         );
       })}
-      {grow && <div className="fixed z-[60]" style={{ background: grow.bg, left: grow.on ? 0 : grow.from.left, top: grow.on ? 0 : grow.from.top, width: grow.on ? "100vw" : grow.from.width, height: grow.on ? "100vh" : grow.from.height, borderRadius: grow.on ? 0 : 24, transition: `all .34s ${EASE}` }} />}
+      {grow && t.lux && <Opening {...grow} paper={t.bg} />}
+      {grow && !t.lux && <div className="fixed z-[60]" style={{ background: grow.bg, left: grow.on ? 0 : grow.from.left, top: grow.on ? 0 : grow.from.top, width: grow.on ? "100vw" : grow.from.width, height: grow.on ? "100vh" : grow.from.height, borderRadius: grow.on ? 0 : 24, transition: `all .34s ${EASE}` }} />}
     </div>
   );
 }

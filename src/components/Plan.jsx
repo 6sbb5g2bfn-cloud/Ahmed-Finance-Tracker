@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, ChevronDown, Check, Trash2 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
+import { dot, plain } from "./Ledger";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, addMonthsISO, daysBetween, uid } from "../lib/utils";
 import { lastSalary, paydayPlan, paydayTransfers, freedomTimeline, potsOf } from "../lib/plan";
@@ -94,8 +95,8 @@ export function PaydayPlan({ state, fxRates, onSplit, onSaveRows }) {
               </div>
               {open === r.id && r.items && (
                 <div className="mt-2 pt-2 text-[12px]" style={{ borderTop: `1px solid ${t.line}` }}>
-                  {r.items.map((it, i) => <div key={i} className="flex justify-between py-0.5"><span className="truncate">{it.name} · {fmtDate(it.date)}</span><span className="tabular-nums shrink-0 ms-2">{fr(it.main)}</span></div>)}
-                  {r.hasAlready > 0 && <div className="mt-1" style={{ color: t.textFaint }}>{state.accounts.find((a) => a.id === r.toAccountId)?.name || "That account"} has {fr(r.hasAlready)} {r.cur} already — lower the amount if some of it is for these.</div>}
+                  {r.items.map((it, i) => <div key={i} className="flex justify-between py-0.5"><span className="truncate">{it.name}{dot(t)}{fmtDate(it.date)}</span><span className="tabular-nums shrink-0 ms-2">{fr(it.main)}</span></div>)}
+                  {r.hasAlready > 0 && <div className="mt-1" style={{ color: t.textFaint }}>{state.accounts.find((a) => a.id === r.toAccountId)?.name || "That account"} has {fr(r.hasAlready)} {r.cur} already. Lower the amount if some of it is for these.</div>}
                 </div>
               )}
               {r.kind === "custom" && <button onClick={() => onSaveRows({ ...saveRows(), custom: (state.meta.extras?.payday?.custom || []).filter((c) => c.id !== r.id) })} className="text-[11px] mt-1" style={{ color: t.red }}>Remove this part</button>}
@@ -121,7 +122,7 @@ export function PaydayPlan({ state, fxRates, onSplit, onSaveRows }) {
       </div>
 
       {done ? (
-        <div className="mt-3 py-3 rounded-2xl text-center text-[14px] font-bold" style={{ background: t.greenSoft, color: t.green }}>Split ✓ — transfers recorded</div>
+        <div className="mt-3 py-3 rounded-2xl text-center text-[14px] font-bold" style={{ background: t.greenSoft, color: t.green }}>Split, transfers recorded</div>
       ) : sal.expected ? (
         <button onClick={() => onSaveRows(saveRows())} className="mt-3 w-full py-3 rounded-2xl text-[14px] font-bold" style={{ background: t.bgAlt, color: t.text }}>Save this plan · split it when the salary lands</button>
       ) : (
@@ -130,7 +131,7 @@ export function PaydayPlan({ state, fxRates, onSplit, onSaveRows }) {
             className="mt-3 w-full py-3 rounded-2xl text-[14px] font-bold" style={{ background: t.ink, color: "#fff", opacity: busy ? 0.6 : 1 }}>
             {transfers.length ? `Split it · ${transfers.length} transfer${transfers.length > 1 ? "s" : ""}` : "Mark as planned"}
           </button>
-          {transfers.length > 0 && <div className="text-[11px] mt-1.5 text-center" style={{ color: t.textFaint }}>{transfers.map((x) => `${fr(x.amount)} ${sCur} → ${state.accounts.find((a) => a.id === x.toAccountId)?.name}`).join(" · ")}. Edit any of them later if the real rate was different.</div>}
+          {transfers.length > 0 && <div className="text-[11px] mt-1.5 text-center" style={{ color: t.textFaint }}>{transfers.map((x) => `${fr(x.amount)} ${sCur} → ${state.accounts.find((a) => a.id === x.toAccountId)?.name}`).join(dot(t))}. Edit any of them later if the real rate was different.</div>}
         </>
       )}
     </div>
@@ -155,17 +156,17 @@ export function FreedomScreen({ state, fxRates }) {
 
   return (
     <Screen>
-      <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Freedom timeline</div>
-      <div className="px-4 mt-1 text-[12.5px]" style={{ color: t.textSoft }}>Every commitment until it ends, and the money it frees.</div>
+      <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Freedom timeline</div>
+      <div className="l-note px-4 mt-1 text-[12.5px]" style={{ color: t.textSoft }}>Every commitment until it ends, and the money it frees.</div>
       <div className="px-4 mt-3">
         <Card className="p-4">
           <div className="text-[12px]" style={{ color: t.textSoft }}>Commitments now, per month</div>
-          <div className="text-[26px] font-extrabold tabular-nums">{fr(f.now)} <span className="text-[13px] font-semibold" style={{ color: t.textSoft }}>{cur}</span></div>
+          <div className="l-fig text-[26px] font-extrabold tabular-nums">{fr(f.now)} <span className="text-[13px] font-semibold" style={{ color: t.textSoft }}>{cur}</span></div>
           {lastEnd && <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }}>Down to {fr(f.curve[f.curve.length - 1].v)} by {monthYr(f.endKey)}{f.ongoing.length ? " (what has no end date stays)" : ""}</div>}
-          <svg viewBox={`0 0 ${W} ${H + 16}`} width="100%" className="mt-3" style={{ overflow: "visible" }}>
+          <svg viewBox={`0 0 ${W} ${H + 16}`} width="100%" className="mt-3" style={{ overflow: "visible", direction: "ltr" }}>
             <defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={t.ink} stopOpacity=".28" /><stop offset="1" stopColor={t.ink} stopOpacity="0" /></linearGradient></defs>
-            <path d={area} fill="url(#fg)" /><path d={d} fill="none" stroke={t.ink} strokeWidth="2" />
-            {years.map(([k, i]) => <g key={k}><line x1={x(i)} x2={x(i)} y1={0} y2={H} stroke={t.line} strokeDasharray="2 3" /><text x={x(i) + 3} y={H + 12} fontSize="9" fill={t.textFaint}>{k.slice(0, 4)}</text></g>)}
+            <path d={area} fill={t.lux ? "none" : "url(#fg)"} /><path d={d} fill="none" stroke={t.ink} strokeWidth={t.lux ? 1.4 : 2} />{t.lux && <path d={`M0 ${H}H${W}`} stroke={t.lineStrong} />}
+            {years.map(([k, i]) => <g key={k}><line x1={x(i)} x2={x(i)} y1={0} y2={H} stroke={t.line} strokeDasharray="2 3" /><text x={x(i) > W - 28 ? W : x(i) + 3} textAnchor={x(i) > W - 28 ? "end" : "start"} y={H + 13} fontSize={t.lux ? 11 : 9} fill={t.textFaint}>{k.slice(0, 4)}</text></g>)}
             {f.items.map((it) => { const i = idx(it.afterKey); if (i < 0) return null; return <circle key={it.id} cx={x(i)} cy={y(f.curve[i].v)} r={sel === it.id ? 5 : 3} fill={sel === it.id ? t.ink : t.card} stroke={t.ink} strokeWidth="1.5" onClick={() => setSel(it.id)} style={{ cursor: "pointer" }} />; })}
           </svg>
         </Card>
@@ -173,22 +174,22 @@ export function FreedomScreen({ state, fxRates }) {
         {s && (
           <Card className="p-4 mt-3" style={{ background: t.blueSoft }}>
             <div className="text-[15px] font-bold">{s.name}</div>
-            <div className="text-[13px] mt-1">Last payment <b>{fmtDate(s.last, { day: "numeric", month: "short", year: "numeric" })}</b> · {s.paymentsLeft} payment{s.paymentsLeft === 1 ? "" : "s"} left ({fr(s.leftTotal)})</div>
+            <div className="text-[13px] mt-1">Last payment <b>{fmtDate(s.last, { day: "numeric", month: "short", year: "numeric" })}</b>{dot(t)}{s.paymentsLeft} payment{s.paymentsLeft === 1 ? "" : "s"} left ({fr(s.leftTotal)})</div>
             <div className="text-[13px] mt-1">Frees about <b style={{ color: t.green }}>{fr(s.monthly)}</b> a month</div>
-            <div className="text-[12px] mt-1.5" style={{ color: t.textSoft }}>From {monthYr(s.afterKey)} your commitments are {fr(s.after)} a month — {s.lessThanNow >= 0 ? `${fr(s.lessThanNow)} less than now` : `${fr(-s.lessThanNow)} more than now (something new starts)`}.</div>
+            <div className="text-[12px] mt-1.5" style={{ color: t.textSoft }}>From {monthYr(s.afterKey)} your commitments are {fr(s.after)} a month, {s.lessThanNow >= 0 ? `${fr(s.lessThanNow)} less than now` : `${fr(-s.lessThanNow)} more than now (something new starts)`}.</div>
           </Card>
         )}
 
         <Card className="p-4 mt-3">
-          <div className="flex justify-between text-[10px] mb-1" style={{ color: t.textFaint, paddingInlineStart: 112 }}>{years.map(([k]) => <span key={k}>{k.slice(0, 4)}</span>)}</div>
+          <div className="text-[10px] mb-1" style={{ color: t.textFaint, paddingInlineStart: 112 }}><div dir="ltr" className="flex justify-between">{years.map(([k]) => <span key={k}>{k.slice(0, 4)}</span>)}</div></div>
           {f.items.map((it) => {
             const a = Math.max(0, idx(it.startKey)), b = idx(it.endKey);
             const left = (Math.max(0, a) / n) * 100, w = Math.max(2, ((b - Math.max(0, a) + 1) / n) * 100);
             return (
               <button key={it.id} onClick={() => setSel(it.id)} className="w-full flex items-center gap-2 py-1.5 text-start">
-                <span className="w-[104px] shrink-0 text-[12px] truncate" style={{ fontWeight: sel === it.id ? 700 : 400 }}>{it.name}</span>
-                <span className="flex-1 h-[14px] rounded-full relative" style={{ background: t.bgAlt }}>
-                  <span className="absolute top-0 bottom-0 rounded-full" style={{ left: `${left}%`, width: `${Math.min(100 - left, w)}%`, background: sel === it.id ? t.ink : `color-mix(in srgb, ${t.ink} 45%, transparent)` }} />
+                <span dir={t.lux ? "auto" : undefined} className="l-cut w-[104px] shrink-0 text-[12px] truncate" style={{ fontWeight: sel === it.id ? 700 : 400 }}>{it.name}</span>
+                <span className={`flex-1 relative ${t.lux ? "h-[5px]" : "h-[14px] rounded-full"}`} style={{ background: t.lux ? t.line : t.bgAlt }}>
+                  <span className={`absolute top-0 bottom-0 ${t.lux ? "" : "rounded-full"}`} style={{ left: `${left}%`, width: `${Math.min(100 - left, w)}%`, background: sel === it.id ? t.ink : `color-mix(in srgb, ${t.ink} 45%, transparent)` }} />
                 </span>
               </button>
             );
@@ -199,7 +200,7 @@ export function FreedomScreen({ state, fxRates }) {
         {f.oneOffs.length > 0 && (
           <Card className="p-4 mt-3">
             <div className="text-[13px] font-semibold mb-1">Big one-off payments ahead</div>
-            {f.oneOffs.map((o) => <div key={o.id} className="flex justify-between text-[13px] py-1"><span>{o.name} · {fmtDate(o.date, { month: "short", year: "numeric" })}</span><b className="tabular-nums">{fr(o.main)}</b></div>)}
+            {f.oneOffs.map((o) => <div key={o.id} className="flex justify-between text-[13px] py-1"><span><bdi>{o.name}</bdi>{dot(t)}{fmtDate(o.date, { month: "short", year: "numeric" })}</span><b className="tabular-nums">{fr(o.main)}</b></div>)}
           </Card>
         )}
         {f.ongoing.length > 0 && (
@@ -240,7 +241,7 @@ export function PotsSection({ state, account, onSave }) {
             {pots.map((p, i) => <div key={p.id} style={{ flex: Math.max(0, Number(p.amount) || 0), background: ["#6E5BD6", "#2E9E78", "#E08A3C", "#3B82B0", "#C2364F"][i % 5] }} />)}
             <div style={{ flex: Math.max(0, free), background: t.lineStrong }} />
           </div>
-          <div className="text-[12px] mt-1.5" style={{ color: free < 0 ? t.red : t.textSoft }}>{free < 0 ? `Pots add up to ${fr(-free)} more than the balance` : `${fr(inPots)} in pots · ${fr(free)} ${cur} free`}</div>
+          <div className="text-[12px] mt-1.5" style={{ color: free < 0 ? t.red : t.textSoft }}>{free < 0 ? `Pots add up to ${fr(-free)} more than the balance` : plain(t, `${fr(inPots)} in pots · ${fr(free)} ${cur} free`)}</div>
         </>
       )}
       {pots.map((p, i) => {
@@ -276,7 +277,7 @@ export function PotsSection({ state, account, onSave }) {
           </div>
         </div>
       )}
-      {!pots.length && !adding && <div className="text-[12px] mt-1" style={{ color: t.textSoft }}>Split this account's money into named parts — e.g. emergency, Elite finishing, travel. It's only labels; no money moves.</div>}
+      {!pots.length && !adding && <div className="text-[12px] mt-1" style={{ color: t.textSoft }}>Split this account's money into named parts, like emergencies, an apartment or travel. They're only labels; no money moves.</div>}
     </div>
   );
 }

@@ -2,7 +2,10 @@ import { useMemo, useState } from "react";
 import { useTheme } from "../context/ThemeContext";
 import { fmtNum, fmtDate } from "../lib/utils";
 import { categoryPath } from "../lib/categories";
-import { dateLocale } from "../lib/i18n";
+import { dateLocale, L } from "../lib/i18n";
+import { ChevronDown } from "lucide-react";
+import { Dot, Parts, Total, dot } from "./Ledger";
+import { money } from "./Wallet";
 
 const shade = (hex, k) => {
   const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -11,6 +14,29 @@ const shade = (hex, k) => {
 };
 const short = (s, n = 16) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const k = (v) => (v >= 1000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, "") + "k" : String(Math.round(v)));
+
+/* The same flow as a ledger page: what came in, then where it went, each group opening to its items. */
+function FlowPage({ flow }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(null);
+  const row = { minHeight: 48, borderBottom: `1px solid ${t.line}` };
+  return (
+    <div>
+      {flow.sources.map((s) => <div key={s.id} className="flex items-center justify-between text-[15px]" style={row}><span style={{ color: t.textSoft }}>{s.name}</span><span className="font-semibold">{money(s.v)}</span></div>)}
+      <div className="mt-5 mb-1"><Parts parts={flow.groups.map((g) => ({ v: g.v, color: g.c }))} /></div>
+      {flow.groups.map((g, i) => (
+        <div key={g.id} style={{ borderBottom: i === flow.groups.length - 1 ? "none" : `1px solid ${t.line}` }}>
+          <button onClick={() => setOpen(open === g.id ? null : g.id)} aria-expanded={open === g.id} className="w-full flex items-center gap-3 text-[15px] text-start active:opacity-60" style={{ minHeight: 48 }}>
+            <span className="flex-1 min-w-0 flex items-center"><Dot color={g.c} /><span className="truncate">{g.name}</span>{g.items?.length > 0 && <ChevronDown size={16} className="ms-1.5 shrink-0" color={t.textFaint} style={{ transform: open === g.id ? "rotate(180deg)" : "none", transition: "transform .2s" }} />}</span>
+            <span className="text-[13px]" style={{ color: t.textSoft }}>{Math.round((g.v / Math.max(1, flow.total)) * 100)}%</span><span className="font-semibold text-end" style={{ minWidth: 76 }}>{money(g.v)}</span>
+          </button>
+          {open === g.id && <div className="pb-3" style={{ paddingInlineStart: 17 }}>{g.items.map((it, j) => <div key={it.id + j} className="flex justify-between gap-3 py-1 text-[13.5px]" style={{ color: t.textSoft }}><span className="truncate"><bdi>{it.name}</bdi></span><span>{money(it.v)}</span></div>)}</div>}
+        </div>
+      ))}
+      <Total label={L("Out in all", "إجمالي اللي خرج")} value={money(flow.total)} />
+    </div>
+  );
+}
 
 /* Sankey: income (and balance, if you spent more) → groups → items. Tap a group to highlight it. */
 export function SalaryFlowChart({ flow }) {
@@ -44,6 +70,7 @@ export function SalaryFlowChart({ flow }) {
   const band = (l) => { const m = (l.x0 + l.x1) / 2; return `M${l.x0},${l.y0} C${m},${l.y0} ${m},${l.y1} ${l.x1},${l.y1} L${l.x1},${l.y1 + l.h} C${m},${l.y1 + l.h} ${m},${l.y0 + l.h} ${l.x0},${l.y0 + l.h} Z`; };
   const tog = (id) => setFocus(focus === id ? null : id);
   if (flow.total <= 0) return <div className="text-[13px] py-6 text-center" style={{ color: t.textSoft }}>No income or spending this month yet.</div>;
+  if (t.lux) return <FlowPage flow={flow} />;
   return (
     <svg viewBox={`0 0 360 ${layout.H}`} width="100%" style={{ display: "block" }}>
       {layout.links.map((l, i) => <path key={i} d={band(l)} fill={l.c} opacity={!focus ? 0.26 : l.g === focus ? 0.55 : 0.06} style={{ transition: "opacity .25s" }} />)}
@@ -100,7 +127,7 @@ export function SalaryBar({ flow, currency }) {
           </button>
         ))}
       </div>
-      {flow.left < -0.5 && !g && <div className="text-[12px] mt-1" style={{ color: t.red }}>Spent {fmtNum(-flow.left)} more than the income — it came from your balance.</div>}
+      {flow.left < -0.5 && !g && <div className="text-[12px] mt-1" style={{ color: t.red }}>Spent {fmtNum(-flow.left)} more than the income. It came from your balance.</div>}
     </div>
   );
 }
@@ -140,7 +167,7 @@ export function SpendCalendar({ state, monthKey, days, onOpenTx }) {
           <div className="flex justify-between text-[13px] font-bold mb-1"><span>{fmtDate(`${monthKey}-${String(pick).padStart(2, "0")}`, { weekday: "short", day: "numeric", month: "short" })}</span><span className="tabular-nums">{d ? fmtNum(d.total) : "—"}</span></div>
           {d ? d.items.sort((a, b) => b.v - a.v).map(({ tx, v }) => (
             <button key={tx.id} onClick={() => onOpenTx?.(tx)} className="w-full flex justify-between py-1 text-[12.5px] text-start" style={{ color: t.textSoft }}>
-              <span className="truncate">{categoryPath(state.categories, tx.categoryId) || "Uncategorized"}{tx.notes ? " · " + tx.notes : ""}</span><span className="tabular-nums shrink-0 ms-2">{fmtNum(v)}</span>
+              <span className="truncate">{categoryPath(state.categories, tx.categoryId) || "Uncategorized"}{tx.notes ? dot(t) + tx.notes : ""}</span><span className="tabular-nums shrink-0 ms-2">{fmtNum(v)}</span>
             </button>
           )) : <div className="text-[12.5px]" style={{ color: t.textFaint }}>No spending this day.</div>}
         </div>
@@ -160,7 +187,7 @@ export function MonthClose({ review, closed, onClose, currency }) {
   else checks.push({ ok: null, t: `Flexible spending ${fmtNum(review.flexSpent)}`, s: "Set a monthly limit on the home card to track this" });
   if (review.savedTotal > 0) checks.push({ ok: true, t: `${fmtNum(review.savedTotal)} to savings & installments`, s: "Jamʿiyas, apartment installments, investing" });
   if (review.income > 0) checks.push({ ok: review.net >= 0, t: review.net >= 0 ? `${fmtNum(review.net)} left after everything` : `${fmtNum(-review.net)} more out than in`, s: `Income ${fmtNum(review.income)} ${currency}` });
-  if (review.top) checks.push({ ok: null, warn: true, t: `Top category: ${review.top.name}`, s: `${fmtNum(review.top.v)} · ${Math.round(review.top.share * 100)}% of flexible` });
+  if (review.top) checks.push({ ok: null, warn: true, t: `Top category: ${review.top.name}`, s: `${fmtNum(review.top.v)}${dot(t)}${Math.round(review.top.share * 100)}% of flexible` });
   if (review.streak > 1) checks.push({ ok: true, star: true, t: `${review.streak} months under the limit in a row`, s: "Keep it going" });
   const good = review.underLimit !== false && review.net >= 0;
   const close = () => {
@@ -170,23 +197,23 @@ export function MonthClose({ review, closed, onClose, currency }) {
   return (
     <div className="relative">
       <div className="text-[12px]" style={{ color: t.textSoft }}>{label}</div>
-      <div className="text-[20px] font-extrabold mt-0.5">{good ? "A good month 👏" : "A month to learn from"}</div>
+      <div className="text-[20px] font-extrabold mt-0.5">{good ? (t.lux ? "A good month" : "A good month 👏") : "A month to learn from"}</div>
       <div className="mt-2">
         {checks.map((c, i) => (
           <div key={i} className="flex gap-2.5 py-2.5 text-[13px]" style={{ borderTop: i ? `1px solid ${t.line}` : "none" }}>
-            <span className="rounded-full flex items-center justify-center text-white text-[11px] shrink-0" style={{ width: 22, height: 22, marginTop: 1, background: c.star ? t.ink : c.warn ? t.gold : c.ok ? t.green : c.ok === false ? t.red : t.textFaint }}>{c.star ? "★" : c.warn ? "!" : c.ok ? "✓" : c.ok === false ? "✕" : "•"}</span>
+            {t.lux ? <span className="shrink-0 rounded-full" style={{ width: 9, height: 9, marginTop: 6, background: c.star ? t.ink : c.warn ? t.gold : c.ok ? t.green : c.ok === false ? t.red : t.textFaint }} /> : <span className="rounded-full flex items-center justify-center text-white text-[11px] shrink-0" style={{ width: 22, height: 22, marginTop: 1, background: c.star ? t.ink : c.warn ? t.gold : c.ok ? t.green : c.ok === false ? t.red : t.textFaint }}>{c.star ? "★" : c.warn ? "!" : c.ok ? "✓" : c.ok === false ? "✕" : "•"}</span>}
             <div><div className="font-bold">{c.t}</div><div style={{ color: t.textSoft }}>{c.s}</div></div>
           </div>
         ))}
       </div>
       <button onClick={done ? undefined : close} className="w-full mt-3 py-3.5 rounded-2xl text-[14px] font-bold text-white" style={{ background: done ? t.green : t.ink }}>
-        {done ? `${name} closed ✓` : `Close ${name}`}
+        {done ? (t.lux ? `${name} is closed` : `${name} closed ✓`) : `Close ${name}`}
       </button>
       {done && (
         <>
           <style>{`@keyframes ml-stamp{from{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(2.2)}to{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}}@keyframes ml-conf{to{transform:translateY(460px) rotate(540deg);opacity:0}}`}</style>
           <div className="absolute pointer-events-none font-extrabold" style={{ top: "42%", left: "50%", border: `3px solid ${t.green}`, color: t.green, fontSize: 22, letterSpacing: 2, padding: "6px 16px", borderRadius: 12, background: t.card, animation: closed ? "none" : "ml-stamp .45s cubic-bezier(.3,1.6,.5,1) forwards", transform: "translate(-50%,-50%) rotate(-12deg)" }}>CLOSED</div>
-          {!closed && Array.from({ length: 30 }).map((_, i) => (
+          {!closed && !t.lux && Array.from({ length: 30 }).map((_, i) => (
             <span key={i} className="absolute pointer-events-none" style={{ top: -10, left: `${(i * 37) % 100}%`, width: 7, height: 11, borderRadius: 2, background: ["#4338CA", "#E08A3C", "#2E9E78", "#C2364F", "#E9C77A"][i % 5], animation: `ml-conf ${1 + (i % 5) * 0.15}s ease-in ${(i % 7) * 0.05}s forwards` }} />
           ))}
         </>

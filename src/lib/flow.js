@@ -2,11 +2,12 @@ import { categorySpend, categorySaved, monthIncome, txInMonth, isNotSpending, tx
 import { monthCardConfig } from "./home";
 import { rollUp } from "./categories";
 import { addMonthsISO, thisMonthKey } from "./utils";
+import { FLOW_COLORS } from "./constants";
 
 /* Where a month's income went: installments & savings, fixed commitments,
    flexible spending, and what was left (or what came from your balance). */
 
-export const FLOW_COLORS = { inst: "#6E5BD6", fixed: "#3B82B0", flex: "#E08A3C", left: "#2E9E78", deficit: "#C2364F", income: "#1B1D2A" };
+export { FLOW_COLORS };
 
 const catName = (state, id) => state.categories.find((c) => c.id === id)?.name || "Other";
 
