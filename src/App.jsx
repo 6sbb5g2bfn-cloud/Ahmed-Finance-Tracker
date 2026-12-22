@@ -42,6 +42,7 @@ import ZakatScreen from "./screens/Zakat";
 import PotsScreen from "./screens/Pots";
 import PlansScreen, { PlanPage } from "./screens/Plans";
 import MatchScreen from "./screens/Match";
+import LetterScreen from "./screens/Letter";
 import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
@@ -53,6 +54,7 @@ import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForc
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { closeOpening } from "./lib/opening";
+import { onLink } from "./lib/links";
 import { registerFaceId } from "./lib/webauthn";
 import { enablePush, disablePush } from "./lib/push";
 
@@ -63,7 +65,7 @@ const TITLES = {
   debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
-  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"], match: ["Match my balances", "طابق الأرصدة"],
+  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"], match: ["Match my balances", "طابق الأرصدة"], letter: ["Friday letter", "جواب الجمعة"],
   freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"],
   import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
 };
@@ -200,15 +202,39 @@ function FinanceApp({ userId, userEmail }) {
     return () => clearTimeout(id);
   }, [!!appState, locked]); // eslint-disable-line
 
-  // opened from a shortcut (Back Tap): /?add=expense → straight to the add sheet
+  // Bring everything in again, quietly: what a bank message added, or another phone. If something
+  // was changed here in the meantime, what's on screen is the newer one and stays.
+  const latest = useRef(null); latest.current = appState;
+  const loadedAt = useRef(Date.now());
+  const reload = useCallback(async () => {
+    const before = latest.current;
+    await extrasQueue.current;
+    const data = await db.fetchAllData(userId);
+    loadedAt.current = Date.now();
+    if (latest.current === before) setAppState(data);
+    return data;
+  }, [userId]);
   useEffect(() => {
-    if (!appState || locked) return;
-    const p = new URLSearchParams(window.location.search);
-    if (p.get("add")) {
-      setTxSheet({ mode: "add", data: null });
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, [!!appState, locked]); // eslint-disable-line
+    const back = () => { if (document.visibilityState === "visible" && latest.current && Date.now() - loadedAt.current > 60000) reload().catch(() => { /* offline: keep what's here */ }); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [reload]);
+
+  // a tapped notification, or the Back Tap shortcut: go to its page once the app is open and unlocked
+  const [link, setLink] = useState("");
+  useEffect(() => onLink(setLink), []);
+  useEffect(() => {
+    if (!link || !appState || locked !== false) return;
+    const p = new URLSearchParams(link), id = p.get("tx");
+    setLink("");
+    if (p.get("add")) setTxSheet({ mode: "add", data: null });
+    if (p.get("open") === "letter") setNav([{ id: "dashboard" }, { id: "letter", params: {} }]);
+    if (id) (async () => {
+      const find = (st) => st.transactions.find((x) => x.id === id);
+      const tx = find(appState) || find(await reload().catch(() => appState));
+      if (tx) setTxSheet({ mode: "edit", data: tx }); else goTab("transactions");
+    })();
+  }, [link, !!appState, locked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // first week of a month: show last month's recap once
   useEffect(() => {
@@ -1048,7 +1074,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveLayout={(l) => handleSaveExtras({ homeLayout3: l }, true)}
             onSaveExtras={(patch) => handleSaveExtras(patch, true)}
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
-            onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
+            onRefresh={async () => { try { await reload(); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
             onAsk={() => setAskOpen({ q: "" })} onThndr={splitAccount(appState) ? pickThndr : null}
             onPayday={salaryExpected(appState) ? () => setPaydayOpen(true) : null}
@@ -1093,6 +1119,8 @@ function FinanceApp({ userId, userEmail }) {
             onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
           {activeTab === "match" && <MatchScreen state={appState} fxRates={fxRates} onSave={handleMatch} onThndr={splitAccount(appState) ? pickThndr : null}
             onAdd={(acc, gap) => setTxSheet({ mode: "add", data: { type: gap.diff < 0 ? "expense" : "income", accountId: acc.id, amount: Math.abs(gap.diff), date: todayISO(), notes: "" } })} />}
+          {activeTab === "letter" && <LetterScreen key={route.params?.date || "now"} state={appState} fxRates={fxRates} date={route.params?.date}
+            onSeen={(d) => handleSaveExtras({ letterSeen: d }, true)} onOpenTx={openEditTx} onNav={navigate} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
@@ -1110,6 +1138,7 @@ function FinanceApp({ userId, userEmail }) {
             remindersEnabled={!!appState.meta.remindersEnabled} setRemindersEnabled={handleSetRemindersEnabled}
             pushEnabled={!!appState.meta.pushEnabled} setPushEnabled={handleSetPushEnabled}
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
+            fridayLetter={appState.meta.extras?.letterOff !== true} setFridayLetter={(on) => handleSaveExtras({ letterOff: !on }, true)}
             expectSalary={salaryExpected(appState)} setExpectSalary={(on) => handleSaveExtras({ expectSalary: on }, true)}
             hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour}
             shareSection={<ShareSettings state={appState} shared={shared}

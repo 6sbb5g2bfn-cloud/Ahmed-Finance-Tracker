@@ -6,6 +6,7 @@ import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, Tex
 import { plain } from "../components/Ledger";
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
+import { L } from "../lib/i18n";
 import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded, themeOf } from "../lib/appearance";
 import { CARD_STYLES, CARD_FAMILIES, cardStyle } from "../lib/cardStyles";
 import { scriptableCode } from "../lib/widget";
@@ -259,7 +260,7 @@ export default function SettingsScreen({
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
   hasApiToken, onCreateApiToken, onReplayTour,
-  expectSalary, setExpectSalary,
+  expectSalary, setExpectSalary, fridayLetter, setFridayLetter,
   appearance, onSetAppearance, shareSection,
 }) {
   const t = useTheme();
@@ -315,17 +316,24 @@ export default function SettingsScreen({
             </button>
           } />
         {pushSupported() && (
-          <Row noBorder left={<div className="flex items-center gap-2.5"><Bell size={16} color={t.textSoft} /><span className="text-[14px]">Push notifications</span></div>}
+          <Row left={<div className="flex items-center gap-2.5"><Bell size={16} color={t.textSoft} /><span className="text-[14px]">Push notifications</span></div>}
             right={
               <button onClick={() => setPushEnabled(!pushEnabled)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: pushEnabled ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
                 <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: pushEnabled ? 22 : 2 }} />
               </button>
             } />
         )}
+        <Row noBorder left={<div className="flex items-center gap-2.5"><Mail size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Friday letter", "جواب الجمعة")}</span></div>}
+          right={
+            <button onClick={() => setFridayLetter(!fridayLetter)} aria-pressed={fridayLetter} aria-label={L("Friday letter", "جواب الجمعة")} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: fridayLetter ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
+              <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: fridayLetter ? 22 : 2 }} />
+            </button>
+          } />
       </Card></div>
       <div className="px-4 mt-2 text-[11px]" style={{ color: t.textFaint }}>
         A daily email before anything's due: 1 day ahead for monthly bills and installments, 3 days for quarterly and debts, a week for yearly.
         {pushSupported() && " Push notifications cover the same reminders, plus a nightly spending summary."}
+        <span data-no-tr>{" "}{L("The Friday letter is a few lines about your week, every Friday morning.", "جواب الجمعة كام سطر عن أسبوعك، كل جمعة الصبح.")}</span>
       </div>
 
       {faceIdSupported() && (

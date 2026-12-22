@@ -25,6 +25,7 @@ import { isNotSpending } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundGoal, fundCoverageMonths } from "../lib/emergency";
 import { zakatConfig, zakatDate, computeZakat, paidInfo } from "../lib/zakat";
 import { L, isAr, dateLocale } from "../lib/i18n";
+import { LetterLine } from "./Letter";
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? L("Good morning", "صباح الخير") : h < 18 ? L("Good afternoon", "مساء الخير") : L("Good evening", "مساء النور"); };
 const hijriToday = () => { try { return new Intl.DateTimeFormat(isAr() ? "ar-SA-u-ca-islamic-umalqura-nu-latn" : "en-GB-u-ca-islamic-umalqura", { day: "numeric", month: "long" }).format(new Date()); } catch { return ""; } };
@@ -557,6 +558,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           </button>
         </div>
       )}
+      <LetterLine state={state} fxRates={fxRates} onOpen={() => onNav("letter")} />
       {(() => {
         const sal = onPayday && lastSalary(state);
         if (!sal || state.meta.extras?.payday?.done?.[sal.id] || daysBetween(sal.date, todayISO()) > 7) return null;
