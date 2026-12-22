@@ -9,6 +9,8 @@ import {
   emergencyConfig, isEmergencyConfigured, fundAccounts, fundBalance, fundMovements, fundEta,
   fundCoverageMonths, jobLossRunway, accountBalanceMain,
 } from "../lib/emergency";
+import { safetyPot, tr } from "../lib/pots";
+import { L } from "../lib/i18n";
 import { Screen, SectionTitle, Card, Row, Amount, ProgressBar, IconBadge, EmptyState, FieldLabel, TextInput, PrimaryButton, LiquidGlass } from "../components/ui";
 
 const fmtMonths = (m) => (m == null ? "—" : m >= 10 ? String(Math.round(m)) : String(Math.round(m * 10) / 10));
@@ -55,14 +57,16 @@ export function EmergencyFundSetupForm({ state, onSave }) {
   const t = useTheme();
   const active = state.accounts.filter((a) => a.status === "active" && a.type !== "credit");
   const toggle = (id) => setAccountIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const canSave = accountIds.length > 0 && parseFloat(target) > 0;
+  const pot = safetyPot(state);
+  const canSave = (accountIds.length > 0 || !!pot) && parseFloat(target) > 0;
   return (
     <div>
-      <FieldLabel>Accounts that hold the fund</FieldLabel>
+      {pot && <div className="text-[13px] mb-5" style={{ color: t.textSoft }} data-no-tr>{L(`The fund is your “${tr(pot.name)}” pot. Change what’s in it from the Pots page.`, `الصندوق هو «${tr(pot.name)}» في صفحة الصناديق. غيّر اللي فيه من هناك.`)}</div>}
+      {!pot && <><FieldLabel>Accounts that hold the fund</FieldLabel>
       <MultiPills options={active} values={accountIds} onToggle={toggle} getLabel={(a) => a.name} getSub={(a) => (a.currency && a.currency !== state.meta.currency ? a.currency : null)} />
       <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>
         e.g. the cash you keep at home + the savings account you can withdraw from anytime. No account for it yet? Add it from Accounts first.
-      </div>
+      </div></>}
       <div className="mt-5"><FieldLabel>Target ({state.meta.currency})</FieldLabel>
         <TextInput type="number" inputMode="decimal" value={target} onChange={setTarget} placeholder="250000" /></div>
       <div className="mt-5"><FieldLabel>Planned monthly top-up ({state.meta.currency})</FieldLabel>
@@ -146,6 +150,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
   const eta = fundEta(bal, cfg);
   const cover = fundCoverageMonths(bal, cfg);
   const accounts = fundAccounts(state, cfg);
+  const pot = useMemo(() => safetyPot(state, fxRates), [state, fxRates]); // the fund as a pot: its own amount, not the whole account
   const moves = useMemo(() => fundMovements(state, fxRates, cfg, 12), [state, fxRates]); // eslint-disable-line
   const runway = useMemo(() => jobLossRunway(state, fxRates, cfg), [state, fxRates]); // eslint-disable-line
 
@@ -213,7 +218,15 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
       <SectionTitle>Held in</SectionTitle>
       <div className="px-4">
         <Card>
-          {accounts.map((a, i) => (
+          {pot && pot.items.map((it, i) => (
+            <Row key={it.key} noBorder={i === pot.items.length - 1}
+              left={<div className="text-[14px] font-medium"><bdi>{tr(it.name)}</bdi></div>}
+              right={<div className="text-right">
+                <Amount value={it.main} size="sm" />
+                {it.target > 0 && <div className="text-[10px]" style={{ color: t.textFaint }}>{L(`of ${fmtNum(it.target)} ${it.currency}`, `من ${fmtNum(it.target)} ${it.currency}`)}</div>}
+              </div>} />
+          ))}
+          {!pot && accounts.map((a, i) => (
             <Row key={a.id} noBorder={i === accounts.length - 1}
               left={<div className="text-[14px] font-medium">{a.name}</div>}
               right={<div className="text-right">
@@ -233,16 +246,20 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
             <div>
               <div className="text-[12px]" style={{ color: t.textSoft }}>Money would last</div>
               <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 500 }}>
-                {runway.capped ? "5+ years" : `${fmtMonths(runway.months)} months`}
+                {runway.noCost ? "—" : runway.capped ? "5+ years" : `${fmtMonths(runway.months)} months`}
               </div>
             </div>
           </div>
           {!runway.capped && runway.runsOutDate && (
             <div className="mt-2 text-[12px]" style={{ color: t.textSoft }}>Runs out around {fmtDateLong(runway.runsOutDate)}</div>
           )}
+          {runway.noCost ? (
+            <div className="mt-1 text-[12.5px] font-medium" style={{ color: t.gold }} data-no-tr>{L("Type your monthly cost below to see how long it lasts.", "اكتب تكلفة الشهر تحت علشان تعرف تكفي قد إيه.")}</div>
+          ) : (
           <div className="mt-1 text-[12px]" style={{ color: t.textSoft }}>
             {fmtNum(runway.resources)} {cur} available · about {fmtNum(runway.avgMonthlyBurn)} {cur}/mo going out
           </div>
+          )}
 
           <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${t.line}` }}>
             <FieldLabel>Essential monthly cost ({cur})</FieldLabel>
@@ -317,7 +334,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
       </div>
 
       {/* NEXT MONTHS */}
-      <SectionTitle>Month by month</SectionTitle>
+      {!runway.noCost && <><SectionTitle>Month by month</SectionTitle>
       <div className="px-4">
         <Card>
           {runway.schedule.slice(0, 12).map((m, i, arr) => {
@@ -335,10 +352,10 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
             );
           })}
         </Card>
-      </div>
+      </div></>}
 
-      {/* MOVEMENTS */}
-      <SectionTitle>Recent movements</SectionTitle>
+      {/* MOVEMENTS — of whole accounts, so not shown when the fund is one pot of an account */}
+      {!pot && <><SectionTitle>Recent movements</SectionTitle>
       <div className="px-4">
         <Card>
           {moves.length === 0 ? (
@@ -357,7 +374,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
               right={<Amount value={mv.amount} size="sm" tone={mv.direction === "in" ? "pos" : "neg"} prefix={mv.direction === "in" ? "+" : "−"} />} />
           ))}
         </Card>
-      </div>
+      </div></>}
 
       <div className="px-4 mt-4 text-[11px] leading-relaxed" style={{ color: t.textFaint }}>
         Asset values are what you entered in Assets — a quick sale can bring in less, so leave yourself some margin.

@@ -1,0 +1,118 @@
+import { memo, useId, useRef, useState } from "react";
+import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
+import { POT_LOOKS } from "../lib/pots";
+import { isMoneyHidden, fmtNum } from "../lib/utils";
+import { L } from "../lib/i18n";
+
+/* The wallet look: soft banknote-coloured cards, one behind the other, each
+   with its own engraved seal. Used by the home page and by the Pots page. */
+
+export const cardBg = (look) => `linear-gradient(115deg, ${POT_LOOKS[look].from}, ${POT_LOOKS[look].to})`;
+export const CARD_EDGE = "0 -10px 22px -16px rgba(27,39,66,.45), inset 0 1px 0 rgba(255,255,255,.75)";
+export const EASE = "cubic-bezier(.2,.8,.2,1)";
+
+const whole = (n) => Math.round(n || 0) + 0; // + 0: never "-0"
+export const money = (n) => { const v = whole(n); return `${v < 0 && !isMoneyHidden() ? "−" : ""}${fmtNum(Math.abs(v))}`; };
+
+/* Numbers stay left-to-right inside Arabic text. */
+export const Num = ({ children, className = "", style }) => <bdi dir="ltr" className={className} style={style}>{children}</bdi>;
+
+export const ltr = (s) => `\u2066${s}\u2069`; // the same for text that isn't JSX: keeps "+5,000" from turning into "5,000+"
+
+/* ---------- seals, 96 × 96, drawn like the small medallions on a banknote ---------- */
+const f1 = (v) => Math.round(v * 10) / 10;
+const circle = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
+const pt = (r, a) => `${f1(48 + r * Math.cos(a))} ${f1(48 + r * Math.sin(a))}`;
+const ray = (r0, r1, a) => `M${pt(r0, a)}L${pt(r1, a)}`;
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+const SEALS = {
+  waves: () => times(12, (i) => `M-4 ${f1(8 + i * 7.3)}${`q6 ${f1(-(3 + i * 0.32))} 12 0t12 0`.repeat(5)}`),
+  arches: () => times(6, (i) => { const r = f1(5 + i * 6.2); return `M${f1(48 - r)} 92V56a${r} ${r} 0 0 1 ${f1(2 * r)} 0V92`; }) + "M4 78H96",
+  rosette: () => times(10, (i) => { const a = (i * 18 * Math.PI) / 180, x = 39 * Math.cos(a), y = 39 * Math.sin(a); return `M${f1(48 - x)} ${f1(48 - y)}a39 13 ${i * 18} 1 0 ${f1(2 * x)} ${f1(2 * y)}a39 13 ${i * 18} 1 0 ${f1(-2 * x)} ${f1(-2 * y)}`; }),
+  rise: () => times(11, (i) => `M2 ${f1(84 - i * 0.6)}C38 ${f1(83 - i * 1.2)} 62 ${f1(80 - i * 4.4)} 94 ${f1(84 - i * 8.4)}`),
+  bank: () => [31, 23, 15].map((w) => `M${48 - w} 38L48 ${f1(38 - w * 0.52)}L${48 + w} 38Z`).join("") + "M15 42H81M17 45.5H79"
+    + [22, 35, 48, 61, 74].flatMap((x) => [-3, 0, 3].map((o) => `M${x + o} 45.5V68`)).join("") + "M17 68H79M14 72H82M10 76H86",
+  days: ({ n = 31, done = 0 }) => times(n, (i) => ray(i < done ? 20 : 31, 38, (i / n) * 2 * Math.PI - Math.PI / 2)) + circle(48, 48, 14) + circle(48, 48, 10),
+  moire: () => [34, 62].flatMap((c) => [5, 11, 17, 23, 29, 35, 41, 47].map((r) => circle(c, 48, r))).join(""),
+  sun: () => times(44, (i) => ray(18, i % 2 ? 30 : 38, (i / 44) * 2 * Math.PI)) + [14, 10, 6].map((r) => circle(48, 48, r)).join(""),
+  moon: () => times(9, (i) => circle(48 + i * 2.7, 48 - i * 1.1, 33 - i * 2.9)),
+  house: () => times(6, (i) => { const w = 5 + i * 6.2, y = 60 - i * 1.6; return `M${f1(48 - w)} 92V${f1(y)}L48 ${f1(y - w * 0.78)}L${f1(48 + w)} ${f1(y)}V92`; }) + "M4 78H96",
+};
+const drawn = {};
+const sealPath = (kind, arg) => { const k = kind + JSON.stringify(arg || 0); return (drawn[k] = drawn[k] || (SEALS[kind] || SEALS.rosette)(arg || {})); };
+
+export const Seal = memo(function Seal({ kind, arg, color, size = 84 }) {
+  const id = "seal" + useId().replace(/:/g, "");
+  return (
+    <svg width={size} height={size} viewBox="0 0 96 96" fill="none" stroke={color} strokeWidth="1.15" aria-hidden="true" style={{ display: "block" }}>
+      <defs><clipPath id={id}><circle cx="48" cy="48" r="41" /></clipPath></defs>
+      <path d={sealPath(kind, arg)} clipPath={`url(#${id})`} />
+      <circle cx="48" cy="48" r="41" /><circle cx="48" cy="48" r="45.5" />
+    </svg>
+  );
+});
+
+/* ---------- small pieces that go inside a card ---------- */
+export function Bar({ parts, look, h = 8 }) {
+  return (
+    <div className="flex overflow-hidden" style={{ gap: 2, height: h, borderRadius: h, background: POT_LOOKS[look].ink + "24" }}>
+      {parts.map(([w, c], i) => w > 0 && <div key={i} style={{ width: `${Math.min(100, w)}%`, background: c, transition: "width .6s" }} />)}
+    </div>
+  );
+}
+export function Two({ look, start, end, top = 8 }) {
+  return <div className="flex justify-between gap-3 text-[12px] leading-4" style={{ marginTop: top, color: POT_LOOKS[look].sub }}><span className="truncate">{start}</span><span className="shrink-0">{end}</span></div>;
+}
+export const Foot = ({ children, top = 8 }) => <div className="text-[12.5px] font-medium truncate" style={{ lineHeight: "18px", marginTop: top }}>{children}</div>;
+
+/* ---------- the stack on the home page ----------
+   Every card shows its name and number all the time. Tap one to bring it to
+   the front; tap the one in front to open its page (it grows into it). */
+const STEP = 44, FRONT = 194;
+export function WalletStack({ cards, onOpen }) {
+  const [picked, setPicked] = useState([]); // brought forward, latest first
+  const [grow, setGrow] = useState(null);
+  const refs = useRef({});
+  const ids = cards.map((c) => c.id);
+  const order = [...picked.filter((id) => ids.includes(id)), ...ids.filter((id) => !picked.includes(id))];
+  const n = cards.length;
+  if (!n) return null;
+  const open = (c) => {
+    if (c.tap) return c.tap();
+    if (!c.nav) return undefined;
+    const r = refs.current[c.id]?.getBoundingClientRect();
+    if (!r || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(c.nav);
+    setGrow({ bg: cardBg(c.look), from: r, on: false });
+    requestAnimationFrame(() => requestAnimationFrame(() => setGrow((g) => g && { ...g, on: true })));
+    setTimeout(() => { onOpen(c.nav); setGrow(null); }, 340);
+    return undefined;
+  };
+  return (
+    <div className="relative" data-tour="wallet" data-no-tr style={{ height: (n - 1) * STEP + FRONT }}>
+      {cards.map((c) => {
+        const i = order.indexOf(c.id), front = i === 0, k = POT_LOOKS[c.look];
+        const fade = (on) => ({ opacity: on ? 1 : 0, transition: "opacity .3s" });
+        return (
+          <section key={c.id} ref={(el) => { refs.current[c.id] = el; }} onClick={front ? () => open(c) : undefined}
+            className="absolute inset-x-0 top-0 rounded-[24px] motion-reduce:!transition-none"
+            style={{ height: FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, background: cardBg(c.look), color: k.ink, boxShadow: CARD_EDGE, transition: `transform .45s ${EASE}`, cursor: "pointer" }}>
+            <div className="absolute" style={{ insetInlineEnd: 16, top: 13, ...fade(front) }}><Seal kind={c.seal} arg={c.sealArg} color={k.line} /></div>
+            <button onClick={(e) => { if (front) return; e.stopPropagation(); setPicked((p) => [c.id, ...p.filter((x) => x !== c.id)]); }}
+              aria-label={front ? L(`Open ${c.name}`, `افتح ${c.name}`) : L(`Bring ${c.name} to the front`, `هات ${c.name} قدام`)}
+              className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 text-start" style={{ height: STEP, padding: "0 18px" }}>
+              <span className="flex-1 min-w-0 flex items-baseline gap-2"><span className="shrink-0 max-w-full truncate text-[15px] font-semibold">{c.name}</span>
+                {c.stat && <span className="min-w-0 truncate text-[12px] font-medium" style={{ color: k.sub, ...fade(!front) }}>{c.stat}</span>}</span>
+              <Num className="text-[16px] font-bold shrink-0" style={fade(!front)}>{money(c.amount)}</Num>
+            </button>
+            <div className="absolute" aria-hidden={!front} style={{ insetInline: 18, top: 41, pointerEvents: "none", ...fade(front) }}>
+              <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: "38px", letterSpacing: -1 }}><Num>{money(c.amount)}</Num></div>
+              <div className="text-[13px] truncate" style={{ lineHeight: "18px", marginTop: 2, color: k.sub, maxWidth: "calc(100% - 92px)" }}>{c.sub}</div>
+              <div style={{ marginTop: 11 }}>{c.body}</div>
+            </div>
+          </section>
+        );
+      })}
+      {grow && <div className="fixed z-[60]" style={{ background: grow.bg, left: grow.on ? 0 : grow.from.left, top: grow.on ? 0 : grow.from.top, width: grow.on ? "100vw" : grow.from.width, height: grow.on ? "100vh" : grow.from.height, borderRadius: grow.on ? 0 : 24, transition: `all .34s ${EASE}` }} />}
+    </div>
+  );
+}

@@ -8,7 +8,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { categoryHue, categoryPath } from "../lib/categories";
 import { fmtNum, fmtDate, todayISO, daysBetween, addMonthsISO, thisMonthKey } from "../lib/utils";
-import { totalBalance, totalAssetsValue, accountBalance, accountValue, frequentTransactions, upcomingPayments, totalOwed, investAccountsList, investValueTotal } from "../lib/calculations";
+import { totalBalance, totalAssetsValue, assetGain, accountValue, frequentTransactions, upcomingPayments, totalOwed, investAccountsList, investValueTotal } from "../lib/calculations";
 import { LiquidGlass, Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
 import BrandLogo from "../components/BrandLogo";
 import { brandOf } from "../lib/brands";
@@ -19,13 +19,15 @@ import { salaryFlow, defaultFlowMonth, dailySpending } from "../lib/flow";
 import { lastSalary, comingUp } from "../lib/plan";
 import { HouseholdCard, houseMonth, sharedOwners } from "../components/Shared";
 import { SalaryBar } from "../components/SalaryFlow";
+import { WalletStack, cardBg } from "../components/Wallet";
+import { walletCards, QuickRow, NextUp } from "../components/HomeWallet";
 import { isNotSpending } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
 import { zakatConfig, zakatDate, computeZakat, paidInfo } from "../lib/zakat";
 import { L, isAr, dateLocale } from "../lib/i18n";
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? L("Good morning", "صباح الخير") : h < 18 ? L("Good afternoon", "مساء الخير") : L("Good evening", "مساء النور"); };
-const hijriToday = () => { try { return new Intl.DateTimeFormat(isAr() ? "ar-SA-u-ca-islamic-umalqura-nu-latn" : "en-u-ca-islamic-umalqura", { day: "numeric", month: "long" }).format(new Date()); } catch { return ""; } };
+const hijriToday = () => { try { return new Intl.DateTimeFormat(isAr() ? "ar-SA-u-ca-islamic-umalqura-nu-latn" : "en-GB-u-ca-islamic-umalqura", { day: "numeric", month: "long" }).format(new Date()); } catch { return ""; } };
 
 function Ring({ pct, size = 84, stroke = 9, label, color = "#fff", track = "rgba(255,255,255,.25)" }) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
@@ -150,8 +152,9 @@ function AlertStrip({ items, onTap }) {
   );
 }
 
-export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, onSaveCardOrder, onSearch, onSaveExtras, motion = true }) {
+export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, onSaveCardOrder, onSearch, onSaveExtras, onThndr, motion = true }) {
   const look = cardStyle(cardStyleId);
+  const wallet = look.family === "wallet";
   const t = useTheme();
   const [tab, setTab] = useState("upcoming");
   const [editOpen, setEditOpen] = useState(false);
@@ -183,10 +186,10 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const picked = (state.meta.extras?.homeAccounts || []).map((id) => accounts.find((a) => a.id === id)).filter(Boolean);
   const cardAccounts = picked.length ? picked.slice(0, 6) : accounts.slice(0, 4);
 
-  // ---- the cards ----
-  const cards = [];
+  // ---- the cards ---- (the wallet has its own; the ones below are for the other card styles)
+  const cards = wallet ? walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, cardAccounts, shared, onSetLimit: () => setMonthOpen(true) }) : [];
   const monthName = new Date().toLocaleDateString(dateLocale(), { month: "long" });
-  cards.push({ id: "month", nav: "reports", label: "This month", bg: t.hero, body: (
+  if (!wallet) cards.push({ id: "month", nav: "reports", label: "This month", bg: t.hero, body: (
     <div>
       <div className="flex justify-between text-[12px]" style={{ color: look.sub }}><span className="truncate">{L(`${monthName} spending · without commitments`, `صرفك في ${monthName} · من غير الالتزامات`)}</span><span>{mc.daysToPayday != null ? L(`${mc.daysToPayday} days to payday`, `${mc.daysToPayday} يوم على المرتب`) : ""}</span></div>
       <div className="flex items-center gap-4 mt-3">
@@ -204,7 +207,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           : <span>{L("You can spend", "تقدر تصرف")} <b>{fmtNum(mc.perDay)}</b> {L("a day", "في اليوم")} {mc.payday ? L("until payday", "لحد المرتب") : L("until month end", "لآخر الشهر")}</span>}
       </div>
     </div>) });
-  cards.push({ id: "worth", nav: "assets", label: "Net worth", bg: "#0F6E56", body: (
+  if (!wallet) cards.push({ id: "worth", nav: "assets", label: "Net worth", bg: "#0F6E56", body: (
     <div>
       <div className="text-[12px]" style={{ color: look.sub }}>{L("Net worth", "صافي الثروة")}</div>
       <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: 1.1 }}><Odometer value={netW} /> <span className="text-[13px] opacity-80">{currency}</span></div>
@@ -217,7 +220,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <div><div className="opacity-75">{L("Other assets", "أصول تانية")}</div><div className="text-[14px] font-bold">{fmtNum(assetsVal - gold)}</div></div>
       </div>
     </div>) });
-  cards.push({ id: "accounts", nav: "accounts", label: "Accounts", bg: "#1B1D2A", body: (
+  if (!wallet) cards.push({ id: "accounts", nav: "accounts", label: "Accounts", bg: "#1B1D2A", body: (
     <div>
       <div className="flex justify-between text-[12px]" style={{ color: look.sub }}><span>{L("Accounts", "الحسابات")}</span><span className="flex items-center">{L("All", "الكل")} {accounts.length} <ChevronRight size={13} /></span></div>
       <div className={`grid ${cardAccounts.length > 4 ? "grid-cols-3" : "grid-cols-2"} gap-2 mt-3`}>
@@ -234,7 +237,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         })}
       </div>
     </div>) });
-  if (isEmergencyConfigured(state)) {
+  if (!wallet && isEmergencyConfigured(state)) {
     const cfg = emergencyConfig(state);
     const fb = fundBalance(state, fxRates, cfg);
     const pct = cfg.target > 0 ? fb / cfg.target : 0;
@@ -251,14 +254,14 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           color={look.accent2 || "#7FB8CC"} color2={look.ring} glass={look.chip} stroke={look.track} ink={look.text} />
       </div>) });
   }
-  {
+  if (!wallet) {
     // Gold: today's price per gram updates the value every morning (App.jsx).
     const golds = (state.assets || []).filter((a) => a.type === "gold" && a.weightGrams > 0);
     const ga = state.meta.extras?.goldAuto;
     if (golds.length && ga?.p24) {
       const grams = golds.reduce((s2, a) => s2 + a.weightGrams, 0);
       const val = golds.reduce((s2, a) => s2 + (a.currentValue || 0), 0);
-      const cost = golds.reduce((s2, a) => s2 + (a.costBasis || 0), 0);
+      const bought = golds.filter((a) => assetGain(a) != null), gain = bought.reduce((s2, a) => s2 + assetGain(a), 0); // gifts have no gain
       const hist = Object.entries(state.meta.extras?.goldHistory || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, v]) => v.p24).filter((v) => v > 0);
       const prev = hist.length > 1 ? hist[hist.length - 2] : null;
       const chPct = prev ? (ga.p24 - prev) / prev : null;
@@ -272,7 +275,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
             {chPct != null && <span className="px-2 py-0.5 rounded-full font-bold" style={{ background: look.chip, color: chPct >= 0 ? look.ring : look.neg }}>{chPct >= 0 ? "▲" : "▼"} {Math.abs(chPct * 100).toFixed(1)}%</span>}
           </div>
           <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 30, lineHeight: 1.1 }}><Odometer value={val} /> <span className="text-[13px] opacity-80">{currency}</span></div>
-          <div className="text-[12px] mt-1" style={{ color: look.sub }}>{ch != null ? `${ch >= 0 ? "+" : "−"}${fmtNum(Math.abs(ch))} ${L("since yesterday", "من امبارح")} · ` : ""}{cost > 0 ? `${val - cost >= 0 ? "+" : "−"}${fmtNum(Math.abs(val - cost))} ${L("since you bought", "من الشرا")}` : ""}</div>
+          <div className="text-[12px] mt-1" style={{ color: look.sub }}>{ch != null ? `${ch >= 0 ? "+" : "−"}${fmtNum(Math.abs(ch))} ${L("since yesterday", "من امبارح")} · ` : ""}{bought.length ? `${gain >= 0 ? "+" : "−"}${fmtNum(Math.abs(gain))} ${bought.length < golds.length ? L("on what you bought", "على اللي اشتريته") : L("since you bought", "من الشرا")}` : ""}</div>
           {spark && <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="mt-2" preserveAspectRatio="none"><polyline points={spark} fill="none" stroke={look.ring} strokeWidth="2" strokeLinejoin="round" /></svg>}
           <div className="flex justify-between text-[11.5px] mt-1.5" style={{ color: look.sub }}>
             <span>24 · {fmtNum(ga.p24)}/{L("g", "ج")}</span>{ga.p21 ? <span>21 · {fmtNum(ga.p21)}/{L("g", "ج")}</span> : null}<span>{new Date(ga.at || Date.now()).toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" })}</span>
@@ -280,7 +283,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         </div>) });
     }
   }
-  {
+  if (!wallet) {
     const zc = zakatConfig(state);
     const Z = zakatDate(zc);
     if (Z) {
@@ -311,7 +314,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           .map((x) => ({ key: x.id, title: x.type === "transfer" ? "Transfer" : categoryPath(state.categories, x.categoryId) || "—", sub: `${fmtDate(x.date)}${x.notes ? " · " + x.notes : ""}`, brand: x.type !== "transfer" ? brandOf(x) : null, amount: x.type === "income" ? x.amount : x.type === "transfer" ? x.amount : -x.amount, tap: () => onOpenTx(x) }));
 
   // Card order: yours if set, else accounts first
-  const savedOrder = state.meta.extras?.cardOrder || ["accounts", "month", "worth", "ef", "gold", "zakat"];
+  const savedOrder = state.meta.extras?.cardOrder || ["accounts", "month", "home", "worth", "ef", "gold", "zakat"];
   const rank = (id) => { const i = savedOrder.indexOf(id); return i < 0 ? 99 : i; };
   cards.sort((a, b) => rank(a.id) - rank(b.id));
   const moveCard = (i, d) => {
@@ -417,13 +420,15 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         })}
       </Card>
     ),
-    household: shared?.withMe?.length > 0 ? <HouseholdCard shared={shared} onOpen={onOpenHousehold} /> : null,
-    cards: <div><CardStack key={cards.map((c) => c.id).join()} cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
+    // the wallet already holds a home money card
+    household: shared?.withMe?.length > 0 && !(wallet && layout.some((s) => s.id === "cards" && s.on)) ? <HouseholdCard shared={shared} onOpen={onOpenHousehold} /> : null,
+    cards: wallet ? <WalletStack cards={cards} onOpen={onNav} /> : <div><CardStack key={cards.map((c) => c.id).join()} cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
     flow: (() => { const fl = salaryFlow(state, defaultFlowMonth(state, fxRates), fxRates); return fl.total > 0 ? (
       <Card className="p-4"><SalaryBar flow={fl} currency={currency} />
         <button onClick={() => onNav("reports")} className="mt-1 text-[12px] font-semibold" style={{ color: t.ink }}>See the full flow →</button></Card>) : null; })(),
     alerts: alerts.length ? <AlertStrip items={alerts} onTap={(a) => (a.ref ? onOpenOccurrence(a.ref) : a.nav && onNav(a.nav))} /> : null,
-    quick: (
+    next: <NextUp state={state} fxRates={fxRates} rows={nRows} onOpen={onOpenOccurrence} onPayday={onPayday} onAll={() => onNav("upcoming")} />,
+    quick: wallet ? <QuickRow onThndr={onThndr} onAdd={onAdd} onSendHome={shared && !shared.self && shared.withMe?.length ? () => onNav("household", { send: true }) : null} /> : (
       <div>
         <div className="flex gap-2">
           {[["scan", L("Scan receipt", "صوّر فاتورة"), ScanLine, true], ["expense", L("Expense", "مصروف"), Plus], ["transfer", L("Transfer", "تحويل"), ArrowLeftRight]].map(([k, l, I, main]) => (
@@ -503,6 +508,19 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <span>{refreshing ? L("Refreshing…", "بيحدّث…") : pull > 60 ? L("Release to refresh", "سيب للتحديث") : L("Pull to refresh", "اسحب للتحديث")}</span>
       </div>
       <style>{`@keyframes ml-fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}`}</style>
+      {wallet ? (
+        <div className="px-4 pt-2 flex items-center justify-between gap-2" data-no-tr>
+          <div className="min-w-0">
+            <div className="text-[12.5px] truncate" style={{ lineHeight: "17px", color: t.textSoft }}>{new Date().toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" })} · {hijriToday()}</div>
+            <h1 className="font-bold truncate" style={{ fontFamily: FONT_DISPLAY, fontSize: "min(20px, 5.05vw)", lineHeight: "27px", marginTop: 2, letterSpacing: isAr() ? 0 : -0.3 }}>{greeting()}{state.meta.extras?.displayName ? L(`, ${state.meta.extras.displayName}`, ` يا ${state.meta.extras.displayName}`) : ""}</h1>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            {onSearch && <button onClick={onSearch} aria-label={L("Search or ask", "دوّر أو اسأل")} className="rounded-full flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44, background: t.card, border: `1px solid ${t.line}` }}><Search size={18} color={t.text} /></button>}
+            <button data-tour="hide" onClick={onToggleMoney} aria-label={moneyHidden ? L("Show amounts", "اظهر الأرقام") : L("Hide amounts", "اخفي الأرقام")} className="rounded-full flex items-center justify-center active:opacity-60"
+              style={{ width: 44, height: 44, background: moneyHidden ? t.ink : t.card, border: `1px solid ${moneyHidden ? t.ink : t.line}` }}>{moneyHidden ? <EyeOff size={18} color="#fff" /> : <Eye size={18} color={t.text} />}</button>
+          </div>
+        </div>
+      ) : (
       <div className="px-4 pt-6 flex items-center justify-between">
         <div className="min-w-0">
           <div className="text-[12px]" style={{ color: t.textSoft }}>{new Date().toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" })} · {hijriToday()}</div>
@@ -524,8 +542,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           </button>
         </div>
       </div>
+      )}
 
-      {onSearch && (
+      {onSearch && !wallet && (
         <div className="px-4 mt-3">
           <button onClick={onSearch} className="w-full flex items-center gap-2 rounded-2xl px-3.5 text-start active:opacity-70" style={{ height: 44, background: t.card, border: `1px solid ${t.line}`, color: t.textFaint }}>
             <Search size={16} /><span className="text-[14px] truncate">{L("Search or jump to any screen…", "دوّر أو روح لأي شاشة…")}</span>
@@ -562,7 +581,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           </div>
         );
       })()}
-      {layout.filter((s) => s.on && SECTION[s.id]).map((s) => <div key={s.id} className="px-4 mt-3">{SECTION[s.id]}</div>)}
+      {layout.filter((s) => s.on && SECTION[s.id]).map((s) => <div key={s.id} className={`px-4 ${wallet ? "mt-3.5" : "mt-3"}`}>{SECTION[s.id]}</div>)}
 
       <div className="px-4 mt-4 flex justify-center">
         <button onClick={() => setEditOpen(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-medium" style={{ color: t.textSoft, border: `1px solid ${t.line}` }}>
@@ -620,7 +639,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
               <button onClick={() => moveCard(i, -1)} disabled={i === 0} aria-label="Move up" className="p-0.5" style={{ opacity: i === 0 ? 0.3 : 1 }}><ChevronUp size={16} /></button>
               <button onClick={() => moveCard(i, 1)} disabled={i === cards.length - 1} aria-label="Move down" className="p-0.5" style={{ opacity: i === cards.length - 1 ? 0.3 : 1 }}><ChevronDown size={16} /></button>
             </div>
-            <span className="rounded-md shrink-0" style={{ width: 22, height: 15, background: c.bg }} />
+            <span className="rounded-md shrink-0" style={{ width: 22, height: 15, background: c.look ? cardBg(c.look) : c.bg }} />
             <span className="flex-1 text-[14px]">{c.label}</span>
             {i === 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: t.bgAlt, color: t.ink }}>{L("On top", "في الوش")}</span>}
           </div>

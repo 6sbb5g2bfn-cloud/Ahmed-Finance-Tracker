@@ -94,8 +94,10 @@ export function totalAssetsValue(state, fxRates = {}) {
 export function totalAssetsCost(state, fxRates = {}) {
   return (state.assets || []).reduce((s, a) => s + (a.costBasis || 0), 0) + investPutInTotal(state, fxRates);
 }
+// Gain on one asset; null when no price was paid (a gift) — its value isn't a profit.
+export const assetGain = (a) => ((a.costBasis || 0) > 0 ? (a.currentValue || 0) - a.costBasis : null);
 export function totalAssetsGain(state, fxRates = {}) {
-  return totalAssetsValue(state, fxRates) - totalAssetsCost(state, fxRates);
+  return (state.assets || []).reduce((s, a) => s + (assetGain(a) || 0), 0) + investValueTotal(state, fxRates) - investPutInTotal(state, fxRates);
 }
 // What you still owe: open debts you owe + what's left on installment plans.
 export function totalOwed(state) {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { buildAskContext, askLedger } from "../lib/ask";
@@ -36,7 +36,7 @@ function Bars({ chart }) {
 }
 
 /* Ask Mega Ledger: questions in Arabic, answers from your own numbers. */
-export default function AskPanel({ state, fxRates }) {
+export default function AskPanel({ state, fxRates, first }) {
   const t = useTheme();
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]); // { q, a?, chart?, error?, loading }
@@ -57,6 +57,8 @@ export default function AskPanel({ state, fxRates }) {
       setItems((p) => p.map((x, i) => (i === p.length - 1 ? { q: question, error: e.message } : x)));
     }
   };
+  const asked = useRef(false); // a question handed over from the search is asked once
+  useEffect(() => { if (first && !asked.current) { asked.current = true; ask(first); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       <style>{`@keyframes ml-grow-bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}@keyframes ml-blink{0%,80%,100%{opacity:.25}40%{opacity:1}}`}</style>

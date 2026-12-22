@@ -1,7 +1,8 @@
 import { todayISO, addDaysISO, addMonthsISO, thisMonthKey, generateOccurrences, occurrencesInRange } from "./utils";
 import { accountBalance, installmentRemaining, debtRemaining } from "./calculations";
 import { emergencyConfig, monthlyEquivalent } from "./emergency";
-import { monthCardConfig } from "./home";
+import { monthCardConfig, lastSalary } from "./home";
+export { lastSalary };
 
 /* Payday plan and the freedom timeline. Amounts are in the main currency
    unless a field says otherwise. fxRates[CUR] = main-currency units per 1 CUR. */
@@ -10,15 +11,6 @@ const rateOf = (state, cur, fxRates) => (!cur || cur === state.meta.currency ? 1
 const accCur = (state, id) => state.accounts.find((a) => a.id === id)?.currency || state.meta.currency;
 const isIncomeCat = (state, id) => state.categories.find((c) => c.id === id)?.type === "income";
 const r2 = (n) => Math.round(n * 100) / 100;
-
-// The salary: the latest income filed under a "salary" category; else the biggest income of the last 45 days.
-export function lastSalary(state, today = todayISO()) {
-  const sal = new Set(state.categories.filter((c) => c.type === "income" && /salary|مرتب|راتب/i.test(c.name)).map((c) => c.id));
-  const inc = state.transactions.filter((t) => t.type === "income" && t.date <= today);
-  const bySal = inc.filter((t) => sal.has(t.categoryId)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  if (bySal) return bySal;
-  return inc.filter((t) => t.date >= addDaysISO(today, -45)).sort((a, b) => b.amount - a.amount)[0] || null;
-}
 
 // What the salary should cover until the next one, grouped by the account that pays it.
 export function paydayPlan(state, fxRates = {}, salaryTx = lastSalary(state)) {

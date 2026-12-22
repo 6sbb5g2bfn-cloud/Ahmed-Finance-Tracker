@@ -2,6 +2,7 @@ import { categorySpend, categorySaved, monthIncome, accountValue, txAmountConver
 import { categoryPath } from "./categories";
 import { monthCardConfig, nextPayday } from "./home";
 import { addMonthsISO, addDaysISO, thisMonthKey, todayISO } from "./utils";
+import { computePots, potsOn } from "./pots";
 
 /* A compact text picture of the user's money, sent with a question to
    /api/ask so Claude can answer from their own numbers. Amounts are in the
@@ -31,6 +32,10 @@ export function buildAskContext(state, fxRates = {}) {
 
   lines.push("\nACCOUNTS (balance in own currency):");
   for (const a of state.accounts.filter((x) => x.status === "active")) lines.push(`  ${a.name} (${a.type}, ${a.currency || cur}): ${r(accountValue(state, a.id))}`);
+  if (potsOn(state)) {
+    lines.push(`POTS (what the money is for; parts of the accounts above, in ${cur}):`);
+    for (const p of computePots(state, fxRates).list) lines.push(`  ${[].concat(p.name)[0]}: ${r(p.held)}${p.goal > 0 ? ` of ${r(p.goal)}` : ""}${p.by ? ` by ${p.by}` : ""} (${p.items.map((it) => `${[].concat(it.name)[0]} ${r(it.value)} ${it.currency}`).join(", ")})`);
+  }
   if ((state.assets || []).length) {
     lines.push("ASSETS (value / cost):");
     for (const a of state.assets) lines.push(`  ${a.name} (${a.type}${a.weightGrams ? `, ${a.weightGrams} g ${a.karat || ""}` : ""}): ${r(a.currentValue)} / ${r(a.costBasis)}`);

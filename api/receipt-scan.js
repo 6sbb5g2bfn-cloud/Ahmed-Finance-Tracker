@@ -10,6 +10,11 @@ import { createClient } from "@supabase/supabase-js";
    and returns the items it reads, each put in one fixed group so spending can
    be added up across shops. Needs ANTHROPIC_API_KEY in Vercel's environment
    variables. RECEIPT_MODEL can override the model (default: Claude Haiku 5.5).
+
+   With { mode: "pots" } it reads a savings app's screen instead (Thndr's home
+   page) and returns { pots: [{ name, value }], cloudTotal, stocksTotal, notes }.
+   It lives here, not in a file of its own, because the hosting plan allows 12
+   functions and this app has 12.
    ========================================================================= */
 
 const GROUPS = [
@@ -87,6 +92,58 @@ function reconcile(items, subtotal, total) {
   }
 }
 
+/* ---------- pots on a savings app's screen ---------- */
+const POTS_TOOL = {
+  name: "record_pots",
+  description: "Record the balances a savings or investment app's screen shows.",
+  input_schema: {
+    type: "object",
+    properties: {
+      pots: {
+        type: "array",
+        description: "One entry for every cash fund / Cloud listed under a heading like Clouds.",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "The pot's own name. 'Shariah Cloud – Travel' is 'Travel'." },
+            value: { type: "number", description: "Its value, digit for digit: 412,650 is 412650." },
+          },
+          required: ["name", "value"],
+        },
+      },
+      cloud_total: { type: "number", description: "The printed total of the Clouds, if there is one (605.12k is 605120). Omit if not printed." },
+      stocks_total: { type: "number", description: "The printed total of the stocks, if there is one (48.3k is 48300). Omit if not printed or not sure." },
+      notes: { type: "string", description: "Anything cut off or unreadable. Empty if all clear." },
+    },
+    required: ["pots"],
+  },
+};
+const POTS_PROMPT = `This is a screenshot of the home page of Thndr, an investment app (or one like it).
+List every Cloud / cash fund row with its name and its value: the large number at the end of the row. The small coloured numbers under it (+120, 0.05%) are the change: ignore them. Single stocks (a ticker such as COMI) are not pots: leave them out.
+The cards along the top show totals, often shortened (605.12k) and sometimes with their titles cut off. The one that matches the sum of the Clouds is the Clouds total. Another one is the stocks total: give it only if it is the only other total that isn't zero, or its title says so.
+Never guess a digit you can't read: leave that pot out and say so in notes.`;
+
+async function readPots(blocks, res) {
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: process.env.RECEIPT_MODEL || "claude-haiku-5-5", max_tokens: 1500, tools: [POTS_TOOL], tool_choice: { type: "tool", name: POTS_TOOL.name },
+      messages: [{ role: "user", content: [...blocks, { type: "text", text: POTS_PROMPT }] }] }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    const msg = data?.error?.message || `Anthropic API error ${resp.status}`;
+    return res.status(502).json({ error: /credit|billing/i.test(msg) ? "Your Anthropic API balance is empty — top it up at console.anthropic.com." : msg });
+  }
+  const r = (data.content || []).find((b) => b.type === "tool_use")?.input;
+  if (!r) return res.status(502).json({ error: "Couldn't read that image — try a clearer screenshot." });
+  const amount = (v) => { const n = v == null || v === "" ? NaN : Number(v); return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null; };
+  return res.status(200).json({
+    pots: (Array.isArray(r.pots) ? r.pots : []).map((x) => ({ name: String(x?.name || "").trim().slice(0, 60), value: amount(x?.value) })).filter((x) => x.name && x.value != null).slice(0, 20),
+    cloudTotal: amount(r.cloud_total), stocksTotal: amount(r.stocks_total), notes: String(r.notes || "").slice(0, 200),
+  });
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
   try {
@@ -116,6 +173,7 @@ export default async function handler(req, res) {
     const blocks = files.map((f) => f.mediaType === "application/pdf"
       ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data } }
       : { type: "image", source: { type: "base64", media_type: f.mediaType, data: f.data } });
+    if (body.mode === "pots") return await readPots(blocks, res);
     // the user's own categories, so each item lands where they'd file it
     const cats = (Array.isArray(body.categories) ? body.categories : [])
       .filter((c) => c && typeof c.id === "string" && typeof c.path === "string")

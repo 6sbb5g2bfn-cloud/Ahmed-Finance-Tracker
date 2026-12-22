@@ -4,7 +4,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ASSET_TYPES } from "../lib/constants";
 import { todayISO, fmtNum, fmtDate, uid } from "../lib/utils";
-import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue, investAccountsList } from "../lib/calculations";
+import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue, investAccountsList } from "../lib/calculations";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 const KARATS = [
@@ -346,7 +346,7 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
             {assets.map((a) => {
               const meta = ASSET_TYPES.find((tp) => tp.id === a.type) || ASSET_TYPES[0];
               const Icon = meta.icon;
-              const g = (a.currentValue || 0) - (a.costBasis || 0);
+              const g = assetGain(a); // nothing paid (a gift): no gain to show
               return (
                 <Card key={a.id} className="p-4">
                   <div className="flex items-center justify-between cursor-pointer" onClick={() => (onOpen ? onOpen(a) : onEdit(a))}>
@@ -359,7 +359,7 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
                     </div>
                     <div className="text-right">
                       <Amount value={a.currentValue} size="base" />
-                      <div className="text-[11px] mt-0.5" style={{ color: g >= 0 ? t.green : t.red }}>{g >= 0 ? "+" : ""}{fmtNum(g)}</div>
+                      {g != null && <div className="text-[11px] mt-0.5" style={{ color: g >= 0 ? t.green : t.red }}>{g >= 0 ? "+" : ""}{fmtNum(g)}</div>}
                     </div>
                   </div>
                   <button

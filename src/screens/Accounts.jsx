@@ -1,4 +1,7 @@
 import { PotsSection } from "../components/Plan";
+import { computePots, tr, POT_LOOKS } from "../lib/pots";
+import { money, Num } from "../components/Wallet";
+import { L } from "../lib/i18n";
 import { useState } from "react";
 import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock, TrendingUp } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
@@ -185,7 +188,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
 }
 
 /* One account: its billing cycle (cards) and a monthly statement. */
-export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots, onAddReturn }) {
+export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots, onAddReturn, onOpenPots }) {
   const t = useTheme();
   const inv = isInvestAccount(state, account.id);
   const [newVal, setNewVal] = useState("");
@@ -251,7 +254,22 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
         );
       })()}
 
-      {account.type !== "credit" && onSavePots && <PotsSection state={state} account={account} onSave={onSavePots} />}
+      {(() => { // split on the Pots page: show the parts, and open them there
+        const parts = onOpenPots ? computePots(state).list.flatMap((p) => p.items.filter((it) => it.part && it.acc.id === account.id).map((it) => ({ ...it, pot: p }))) : [];
+        if (!parts.length) return account.type !== "credit" && onSavePots ? <PotsSection state={state} account={account} onSave={onSavePots} /> : null;
+        return (
+          <div className="mt-4 rounded-2xl px-4 py-2" style={{ background: t.bgAlt }} data-no-tr>
+            <div className="text-[13px] font-semibold py-1.5">{L("In your pots", "في صناديقك")}</div>
+            {parts.map((x) => (
+              <button key={x.key} onClick={() => onOpenPots(x.pot.id)} className="w-full flex items-center gap-2.5 text-start active:opacity-60" style={{ minHeight: 44, borderTop: `1px solid ${t.line}` }}>
+                <span className="rounded-full shrink-0" style={{ width: 10, height: 10, background: POT_LOOKS[x.pot.look].line }} />
+                <span className="flex-1 text-[13.5px] truncate"><bdi>{tr(x.pot.name)}</bdi></span>
+                <Num className="text-[13.5px] font-semibold">{money(x.value)}</Num><ChevronRight size={15} color={t.textFaint} />
+              </button>
+            ))}
+          </div>
+        );
+      })()}
 
       {account.type === "credit" && (
         <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>

@@ -1,4 +1,4 @@
-import { monthExpense, categorySpend, upcomingPayments, financialInsights, accountBalance } from "./calculations";
+import { monthExpense, categorySpend, upcomingPayments, financialInsights, accountBalance, isNotSpending } from "./calculations";
 import { rollUp } from "./categories";
 import { addDaysISO, addMonthsISO, todayISO, thisMonthKey, daysBetween, generateOccurrences, fmtNum } from "./utils";
 import { cardCycle } from "./statements";
@@ -6,7 +6,17 @@ import { spendIncludingChildren } from "./categories";
 
 /* Figures for the home page: the month card, payday, and the alert strip. */
 
-// Next salary: a recurring item filed under an income category, else ~a month after the last big income.
+// The salary: the latest income filed under a "salary" category; else the biggest ordinary
+// income of the last 45 days (selling an asset or moving money around isn't one).
+export function lastSalary(state, today = todayISO()) {
+  const sal = new Set(state.categories.filter((c) => c.type === "income" && /salary|مرتب|راتب/i.test(c.name)).map((c) => c.id));
+  const inc = state.transactions.filter((t) => t.type === "income" && t.date <= today);
+  const bySal = inc.filter((t) => sal.has(t.categoryId)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  if (bySal) return bySal;
+  return inc.filter((t) => t.date >= addDaysISO(today, -45) && !isNotSpending(state, t.categoryId)).sort((a, b) => b.amount - a.amount)[0] || null;
+}
+
+// Next salary: a recurring item filed under an income category, else a month after the last one.
 export function nextPayday(state, today = todayISO()) {
   const incomeCats = new Set(state.categories.filter((c) => c.type === "income").map((c) => c.id));
   let best = null;
@@ -16,9 +26,9 @@ export function nextPayday(state, today = todayISO()) {
     if (d && (!best || d < best)) best = d;
   }
   if (best) return best;
-  const incomes = state.transactions.filter((t) => t.type === "income" && t.date >= addDaysISO(today, -45)).sort((a, b) => b.amount - a.amount);
-  if (incomes[0]) { const d = addMonthsISO(incomes[0].date, 1); return d >= today ? d : null; }
-  return null;
+  const sal = lastSalary(state, today);
+  const d = sal ? addMonthsISO(sal.date, 1) : null;
+  return d && d >= today ? d : null;
 }
 
 export function monthPlan(state, fxRates = {}) {
@@ -100,10 +110,11 @@ export const HOME_SECTIONS = [
   { id: "month", label: "This month" },
   { id: "tiles", label: "Shortcuts (4 tiles)" },
   { id: "recent", label: "Recent activity" },
-  { id: "cards", label: "Swipe cards" },
+  { id: "cards", label: "Cards" },
   { id: "household", label: "Home money (shared)" },
   { id: "alerts", label: "Alerts strip" },
   { id: "quick", label: "Quick actions" },
+  { id: "next", label: "Coming up" },
   { id: "groups", label: "Top 4 categories" },
   { id: "flow", label: "Where the income went (bar)" },
   { id: "tabs", label: "Today · Upcoming · Recent" },

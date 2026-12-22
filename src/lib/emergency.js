@@ -1,5 +1,6 @@
 import { todayISO, addMonthsISO, monthKeyOf, generateOccurrences } from "./utils";
 import { accountBalance, accountValue } from "./calculations";
+import { safetyPot } from "./pots";
 
 /* =========================================================================
    EMERGENCY FUND — everything here is derived from `state` plus one small
@@ -54,7 +55,10 @@ export function fundAccounts(state, cfg = emergencyConfig(state)) {
   return state.accounts.filter((a) => a.status === "active" && cfg.accountIds.includes(a.id));
 }
 
+// With an emergency pot (Pots page), the fund is that pot — not the whole account it sits in.
 export function fundBalance(state, fxRates = {}, cfg = emergencyConfig(state)) {
+  const pot = safetyPot(state, fxRates);
+  if (pot) return pot.held;
   return fundAccounts(state, cfg).reduce((s, a) => s + accountBalanceMain(state, a.id, fxRates), 0);
 }
 
@@ -120,9 +124,10 @@ export function jobLossResources(state, fxRates = {}, cfg = emergencyConfig(stat
   const fund = fundBalance(state, fxRates, cfg);
   items.push({ key: "fund", label: "Emergency fund", amount: fund });
   if (cfg.includeOtherCash) {
-    const other = state.accounts
-      .filter((a) => a.status === "active" && !cfg.accountIds.includes(a.id))
-      .reduce((s, a) => s + accountBalanceMain(state, a.id, fxRates), 0);
+    const pot = safetyPot(state, fxRates);
+    const inFund = pot ? pot.items.filter((it) => it.acc).reduce((s, it) => s + it.main, 0) : fund;
+    const other = state.accounts.filter((a) => a.status === "active")
+      .reduce((s, a) => s + accountBalanceMain(state, a.id, fxRates), 0) - inFund;
     items.push({ key: "cash", label: "Other accounts (net of cards)", amount: other });
   }
   for (const a of state.assets || []) {
@@ -182,6 +187,7 @@ export function jobLossRunway(state, fxRates = {}, cfg = emergencyConfig(state))
     resourceItems: items,
     months: Math.round(months * 10) / 10,
     capped: !runsOutDate,
+    noCost: !essential && !selected.length, // nothing to spend set yet, so there's no answer to give
     runsOutDate,
     avgMonthlyBurn: avgBurn,
     schedule,
