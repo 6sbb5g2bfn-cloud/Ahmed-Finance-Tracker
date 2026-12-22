@@ -74,7 +74,9 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
 
   {
     const over = mc.over > 0, set = mc.plan > 0, days = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
-    const pay = mc.payday ? L(`Payday ${inDays(mc.daysToPayday)}, on ${dayMonth(mc.payday)}`, `المرتب ${inDays(mc.daysToPayday)}، ${dayMonth(mc.payday)}`) : "";
+    const rest = days - Number(today.slice(8, 10));
+    const pay = mc.payday ? L(`Payday ${inDays(mc.daysToPayday)}, on ${dayMonth(mc.payday)}`, `المرتب ${inDays(mc.daysToPayday)}، ${dayMonth(mc.payday)}`)
+      : rest === 0 ? L("Last day of the month", "آخر يوم في الشهر") : L(`${rest} ${rest === 1 ? "day" : "days"} left this month`, `فاضل ${rest === 1 ? "يوم" : rest === 2 ? "يومين" : rest <= 10 ? `${rest} أيام` : `${rest} يوم`} في الشهر`);
     out.push({ id: "month", nav: "month", look: "peach", seal: "days", sealArg: { n: days, done: Number(today.slice(8, 10)) }, label: "This month", name: L("This month", "الشهر ده"), amount: mc.spent,
       stat: over ? L("over the limit", "عدّى الليميت") : set ? `${Math.round(mc.pct * 100)}%` : "",
       sub: set ? L(`${cur} spent, limit ${fmtNum(mc.plan)}`, `${cur} مصروف، والليميت ${fmtNum(mc.plan)}`) : L(`${cur} spent, bills not counted`, `${cur} مصروف، من غير الالتزامات`),

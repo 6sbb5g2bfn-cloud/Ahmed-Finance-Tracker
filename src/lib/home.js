@@ -16,8 +16,13 @@ export function lastSalary(state, today = todayISO()) {
   return inc.filter((t) => t.date >= addDaysISO(today, -45) && !isNotSpending(state, t.categoryId)).sort((a, b) => b.amount - a.amount)[0] || null;
 }
 
+// The next salary is only a guess (a month after the last one, for the same amount).
+// Off in Settings → no salary in Coming up, no payday countdown and no payday plan.
+export const salaryExpected = (state) => state.meta.extras?.expectSalary !== false;
+
 // Next salary: a recurring item filed under an income category, else a month after the last one.
 export function nextPayday(state, today = todayISO()) {
+  if (!salaryExpected(state)) return null;
   const incomeCats = new Set(state.categories.filter((c) => c.type === "income").map((c) => c.id));
   let best = null;
   for (const r of state.recurringPayments) {

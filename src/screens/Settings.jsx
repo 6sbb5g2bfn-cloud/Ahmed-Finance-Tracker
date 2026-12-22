@@ -258,6 +258,7 @@ export default function SettingsScreen({
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
   hasApiToken, onCreateApiToken, onReplayTour,
+  expectSalary, setExpectSalary,
   appearance, onSetAppearance, shareSection,
 }) {
   const t = useTheme();
@@ -290,10 +291,16 @@ export default function SettingsScreen({
           right={<div className="flex items-center gap-1.5" style={{ color: t.textSoft }}><span className="rounded-full" style={{ width: 12, height: 12, background: (THEMES.find((x) => x.id === appearance?.theme) || THEMES[0]).swatch }} /><span className="text-[13px]">{(FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label}</span><ChevronRight size={15} /></div>} />
         <Row left={<span className="text-[14px]">Currency</span>} onClick={() => setCurrencyOpen(true)}
           right={<div className="flex items-center gap-1" style={{ color: t.textSoft }}><span className="text-[13px]">{state.meta.currency}</span><ChevronRight size={15} /></div>} />
-        <Row noBorder left={<span className="text-[14px]">Dark mode</span>}
+        <Row left={<span className="text-[14px]">Dark mode</span>}
           right={
             <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? t.green : t.line }}>
               <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: darkMode ? 22 : 2 }} />
+            </button>
+          } />
+        <Row noBorder left={<span className="text-[14px]">Expected salary and payday plan</span>}
+          right={
+            <button onClick={() => setExpectSalary(!expectSalary)} aria-pressed={expectSalary} aria-label="Expected salary and payday plan" className="w-11 h-6 rounded-full relative shrink-0" style={{ background: expectSalary ? t.green : t.line }}>
+              <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: expectSalary ? 22 : 2 }} />
             </button>
           } />
       </Card></div>

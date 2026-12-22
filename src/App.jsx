@@ -40,6 +40,7 @@ import ZakatScreen from "./screens/Zakat";
 import PotsScreen from "./screens/Pots";
 import ThndrUpdate from "./components/ThndrUpdate";
 import { addToPart, patchItem, potsOn, safetyPot, savedPots, shareReturn, splitAccount, tr } from "./lib/pots";
+import { salaryExpected } from "./lib/home";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
 import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark } from "./lib/appearance";
@@ -1012,7 +1013,7 @@ function FinanceApp({ userId, userEmail }) {
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
             onAsk={() => setAskOpen({ q: "" })} onThndr={splitAccount(appState) ? pickThndr : null}
-            onPayday={() => setPaydayOpen(true)}
+            onPayday={salaryExpected(appState) ? () => setPaydayOpen(true) : null}
             shared={shared?.withMe?.length ? shared : ownerHousehold(appState, shared)} onOpenHousehold={() => setActiveTab("household")}
             onSaveCardOrder={(o) => handleSaveExtras({ cardOrder: o }, true)}
             onReviewMonth={setMonthCloseKey}
@@ -1030,7 +1031,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "investments" && <InvestmentsScreen state={appState} fxRates={fxRates} onNav={navigate} />}
           {activeTab === "month" && <MonthScreen key={route.params?.key || "now"} state={appState} fxRates={fxRates} onNav={navigate} initialKey={route.params?.key} />}
           {activeTab === "category" && <CategoryScreen key={route.params?.id} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} />}
-          {activeTab === "upcoming" && <UpcomingScreen state={appState} fxRates={fxRates} onNav={navigate} onPayday={() => setPaydayOpen(true)}
+          {activeTab === "upcoming" && <UpcomingScreen state={appState} fxRates={fxRates} onNav={navigate} onPayday={salaryExpected(appState) ? () => setPaydayOpen(true) : null}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }} />}
           {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} />}
           {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)}
@@ -1066,6 +1067,7 @@ function FinanceApp({ userId, userEmail }) {
             remindersEnabled={!!appState.meta.remindersEnabled} setRemindersEnabled={handleSetRemindersEnabled}
             pushEnabled={!!appState.meta.pushEnabled} setPushEnabled={handleSetPushEnabled}
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
+            expectSalary={salaryExpected(appState)} setExpectSalary={(on) => handleSaveExtras({ expectSalary: on }, true)}
             hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour}
             shareSection={<ShareSettings state={appState} shared={shared}
               onShare={async (acc, email) => { try { await db.shareAccount(acc, email, appState.meta.extras?.displayName || userEmail.split("@")[0]); await loadShared(); toast("Shared ✓"); return true; } catch (e) { errorToast(e); return false; } }}
