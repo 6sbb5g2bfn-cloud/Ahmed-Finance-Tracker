@@ -2,8 +2,8 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } fr
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI } from "./lib/constants";
-import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGORY, accountValue } from "./lib/calculations";
-import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum } from "./lib/utils";
+import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGORY, accountBalance, accountValue, isInvestAccount } from "./lib/calculations";
+import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum, uid } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
 import { Sheet, Toast, HomeSkeleton, NavCtx } from "./components/ui";
@@ -37,7 +37,9 @@ import ReportsScreen from "./screens/Reports";
 import SettingsScreen from "./screens/Settings";
 import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
 import ZakatScreen from "./screens/Zakat";
-import FundsScreen from "./screens/Funds";
+import PotsScreen from "./screens/Pots";
+import ThndrUpdate from "./components/ThndrUpdate";
+import { addToPart, patchItem, potsOn, safetyPot, savedPots, shareReturn, splitAccount, tr } from "./lib/pots";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
 import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark } from "./lib/appearance";
@@ -52,7 +54,7 @@ import { enablePush, disablePush } from "./lib/push";
 // Page names for the trail on top (Home › Wealth › Accounts).
 const TITLES = {
   dashboard: ["Home", "الرئيسية"], transactions: ["Activity", "المعاملات"], wealth: ["Wealth", "الثروة"], menu: ["Menu", "القائمة"],
-  accounts: ["Accounts", "الحسابات"], assets: ["Assets", "الأصول"], investments: ["Investments", "الاستثمارات"], emergency: ["Emergency fund", "محفظة الطوارئ"], funds: ["My funds", "صناديقي"],
+  accounts: ["Accounts", "الحسابات"], assets: ["Assets", "الأصول"], investments: ["Investments", "الاستثمارات"], emergency: ["Emergency fund", "محفظة الطوارئ"], funds: ["Pots", "الصناديق"],
   debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
@@ -115,7 +117,9 @@ function FinanceApp({ userId, userEmail }) {
   const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
-  const [askOpen, setAskOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false); // false, or { q } — a question typed in the menu's search
+  const [thndr, setThndr] = useState(null); // { file } while bringing the pots in line with Thndr
+  const thndrInput = useRef(null);
   const [paydayOpen, setPaydayOpen] = useState(false);
   const [reportKey, setReportKey] = useState(null);
   const [shared, setShared] = useState(undefined); // accounts others share with you (and yours you share)
@@ -319,6 +323,12 @@ function FinanceApp({ userId, userEmail }) {
           setAppState((p) => ({ ...p, receiptItems: [...(p.receiptItems || []).filter((it) => it.transactionId !== saved.id), ...savedItems] }));
         } catch (e) { errorToast(e); }
       }
+      // opened from a pot's "Add money" / "Take out": the pot moves by what really entered or left its account
+      if (!isEdit && txSheet?.pot) {
+        const { key, accId } = txSheet.pot;
+        const d = saved.toAccountId === accId ? saved.toAmount ?? saved.amount : saved.accountId === accId ? (saved.type === "income" ? saved.amount : -saved.amount) : 0;
+        if (d) handleSaveExtras({ funds: addToPart(savedPots(appState), key, d) }, true);
+      }
       setTxSheet(null);
       if (!isEdit) { sounds.added(); notifyShared(saved); }
       toast(isEdit ? "Transaction updated" : "Transaction added");
@@ -351,8 +361,7 @@ function FinanceApp({ userId, userEmail }) {
   };
   // A return on cash that keeps growing (Thndr Clouds…): income on the same account,
   // in "عائد استثمار", which is left out of the month's income.
-  const handleAddReturn = async (acc, amount) => {
-    try {
+  const recordReturn = async (acc, amount) => {
       let cat = appState.categories.find((c) => c.type === "income" && c.name === RETURN_CATEGORY);
       if (!cat) {
         cat = await db.createCategory(userId, RETURN_CATEGORY, "income");
@@ -361,7 +370,30 @@ function FinanceApp({ userId, userEmail }) {
       }
       const saved = await db.createTransaction(userId, { type: "income", amount, categoryId: cat.id, accountId: acc.id, toAccountId: null, date: todayISO(), notes: "Return" });
       replaceIn("transactions", saved);
+  };
+  const handleAddReturn = async (acc, amount) => {
+    try {
+      await recordReturn(acc, amount);
+      const pots = savedPots(appState), shares = shareReturn(appState, pots, acc.id, amount); // every pot in that account earned its part
+      if (shares !== pots) handleSaveExtras({ funds: shares }, true);
       sounds.added(); toast(`+${fmtNum(amount)} return added`);
+    } catch (e) { errorToast(e); }
+  };
+  // Pots → the amounts Thndr shows. The growth goes in as one return; anything else that moved is recorded next.
+  const pickThndr = () => thndrInput.current?.click();
+  const handleThndrSave = async ({ acc, diff, as, parts, fresh, stock, date }) => {
+    try {
+      let funds = savedPots(appState);
+      for (const x of parts) funds = patchItem(funds, x.key, (it) => ({ ...it, ...(x.rest ? {} : { amount: x.amount }), ...(x.thndr ? { thndr: x.thndr } : {}) }));
+      for (const x of fresh) funds = [{ id: uid(), kind: "goal", name: [x.name, x.name], items: [{ name: [acc.name, acc.name], accountId: acc.id, account: acc.name, amount: x.value, thndr: x.name }] }, ...funds];
+      const patch = { funds };
+      if (stock) patch.investAccounts = { ...(appState.meta.extras?.investAccounts || {}), [stock.id]: { value: stock.value, ledger: accountBalance(appState, stock.id), date } };
+      if (as === "return") await recordReturn(acc, diff);
+      await handleSaveExtras(patch);
+      setThndr(null); sounds.added();
+      if (as === "out") setTxSheet({ mode: "add", data: { type: "expense", accountId: acc.id, amount: -diff, date, notes: "" } });
+      else if (as === "added") setTxSheet({ mode: "add", data: { type: "transfer", accountId: partnerOf(acc, "in"), toAccountId: acc.id, amount: diff, date, notes: "" } });
+      toast(as === "return" ? L(`Pots updated, +${fmtNum(diff)} return`, `الصناديق اتحدّثت، +${fmtNum(diff)} عائد`) : L("Pots updated", "الصناديق اتحدّثت"));
     } catch (e) { errorToast(e); }
   };
   const handleDeleteTransaction = async (id) => {
@@ -654,10 +686,12 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   /* ---- small settings: tour, card cycles, achievements ---- */
+  const extrasQueue = useRef(Promise.resolve()); // one save at a time, so two quick ones both stay
   const handleSaveExtras = async (patch, silent = false) => {
-    const next = { ...(appState.meta.extras || {}), ...patch };
-    setAppState((p) => ({ ...p, meta: { ...p.meta, extras: next } }));
-    try { await db.setExtras(userId, next); } catch (e) { if (!silent && !patch.tourDone) errorToast(e); }
+    setAppState((p) => ({ ...p, meta: { ...p.meta, extras: { ...(p.meta.extras || {}), ...patch } } }));
+    const job = extrasQueue.current.then(() => db.patchExtras(userId, patch));
+    extrasQueue.current = job.catch(() => {});
+    try { await job; } catch (e) { if (!silent && !patch.tourDone) errorToast(e); }
   };
   // Gold values itself: once a day, today's price per gram → every gold asset that has a weight.
   const goldTried = useRef(false);
@@ -764,6 +798,8 @@ function FinanceApp({ userId, userEmail }) {
     }
   };
   const openEmergencyTopUp = (fundAccountId) => {
+    const pot = safetyPot(appState, fxRates);
+    if (pot) return navigate("funds", { open: pot.id });
     const fundIds = appState.meta.emergencyFund?.accountIds || [];
     const source = appState.accounts.find((a) => a.status === "active" && !fundIds.includes(a.id) && a.type !== "credit");
     setTxSheet({ mode: "add", data: {
@@ -772,17 +808,22 @@ function FinanceApp({ userId, userEmail }) {
     } });
   };
 
-  // صناديقي: "Transfer" on a drawer opens the normal transfer form, filled in.
-  const openFundTransfer = (fund, item) => {
-    const to = item.acc;
-    if (!to) return;
-    const pool = appState.accounts.filter((a) => a.status === "active" && a.id !== to.id && a.type !== "credit");
-    const same = pool.filter((a) => (a.currency || cur) === (to.currency || cur));
-    const source = (same.length ? same : pool).sort((a, b) => accountValue(appState, b.id) - accountValue(appState, a.id))[0];
-    setTxSheet({ mode: "add", data: {
-      type: "transfer", accountId: source?.id || null, toAccountId: to.id,
-      amount: item.monthly || "", date: todayISO(), notes: L(`To ${fund.name[0]} fund`, `تحويل لصندوق ${fund.name[1]}`),
-    } });
+  // The account money for `acc` comes from (or goes to): the last one used, else the fullest one.
+  // Same currency when there is one, so the amount means the same on both sides.
+  const partnerOf = (acc, dir) => {
+    const pool = appState.accounts.filter((a) => a.status === "active" && a.id !== acc.id && a.type !== "credit" && !isInvestAccount(appState, a.id));
+    const same = pool.filter((a) => (a.currency || cur) === (acc.currency || cur));
+    const list = same.length ? same : pool;
+    const [here, there] = dir === "in" ? ["toAccountId", "accountId"] : ["accountId", "toAccountId"];
+    const last = appState.transactions.filter((x) => x.type === "transfer" && x[here] === acc.id && list.some((a) => a.id === x[there])).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    return last?.[there] || list.sort((a, b) => accountValue(appState, b.id) - accountValue(appState, a.id))[0]?.id || null;
+  };
+  // A pot's money that comes from, or goes to, another account: the normal add form, filled in.
+  const openPotForm = ({ item, dir, amount, spent, pot }) => {
+    const acc = item.acc, name = tr(pot.name), other = partnerOf(acc, dir);
+    const base = { amount, date: todayISO() };
+    setTxSheet({ mode: "add", pot: item.part ? { key: item.key, accId: acc.id } : null, data: spent ? { ...base, type: "expense", accountId: acc.id, notes: "" }
+      : { ...base, type: "transfer", accountId: dir === "in" ? other : acc.id, toAccountId: dir === "in" ? acc.id : other, notes: dir === "in" ? L(`To ${name}`, `لصندوق ${name}`) : L(`From ${name}`, `من صندوق ${name}`) } });
   };
 
   /* ---- categories ---- */
@@ -948,6 +989,7 @@ function FinanceApp({ userId, userEmail }) {
   const cur = appState.meta.currency;
   const openFromMenu = (id, params) => {
     if (id === "wrapped") return openWrapped(false);
+    if (id === "ask") return setAskOpen({ q: params?.q || "" });
     if (id === "payday") return setPaydayOpen(true);
     if (id === "report") return setReportKey(lastMonthKey());
     return navigate(id, params || {});
@@ -969,7 +1011,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
             onSaveHomeAccounts={(ids) => handleSaveExtras({ homeAccounts: ids }, true)}
-            onAsk={() => setAskOpen(true)}
+            onAsk={() => setAskOpen({ q: "" })} onThndr={splitAccount(appState) ? pickThndr : null}
             onPayday={() => setPaydayOpen(true)}
             shared={shared?.withMe?.length ? shared : ownerHousehold(appState, shared)} onOpenHousehold={() => setActiveTab("household")}
             onSaveCardOrder={(o) => handleSaveExtras({ cardOrder: o }, true)}
@@ -980,7 +1022,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => navigate("account", { id: a.id, name: a.name })} onRestore={handleRestoreAccount} />}
           {activeTab === "account" && <AccountPage state={appState} accountId={route.params?.id}
               onSavePots={(id, list) => handleSaveExtras({ pots: { ...(appState.meta.extras?.pots || {}), [id]: list } }, true)}
-              onAddReturn={handleAddReturn}
+              onAddReturn={handleAddReturn} onOpenPots={(id) => navigate("funds", { open: id })}
               onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }}
               onEdit={() => { const a = appState.accounts.find((x) => x.id === route.params?.id); if (a) setAccSheet({ mode: "edit", data: a }); }} onOpenTx={openEditTx} />}
           {activeTab === "asset" && <AssetPage state={appState} assetId={route.params?.id} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
@@ -1003,8 +1045,9 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
-          {activeTab === "funds" && <FundsScreen state={appState} fxRates={fxRates} dark={darkMode} onTransfer={openFundTransfer}
-            onSaveFunds={(f) => { handleSaveExtras({ funds: f }); toast(L("Fund saved", "الصندوق اتحفظ")); }} />}
+          {activeTab === "funds" && <PotsScreen key={route.params?.open || "all"} openId={route.params?.open} state={appState} fxRates={fxRates} onForm={openPotForm}
+            onSave={(f, msg) => { handleSaveExtras({ funds: f }); toast(msg); }} onSaveBills={(b) => handleSaveExtras({ potBills: b }, true)}
+            onThndr={pickThndr} onTypeThndr={() => setThndr({ file: null })} />}
           {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
@@ -1012,7 +1055,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "freedom" && <FreedomScreen state={appState} fxRates={fxRates} />}
           {activeTab === "household" && (shared?.withMe?.length || !ownerHousehold(appState, shared)
-            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} />
+            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} startSending={!!route.params?.send} />
             : <HouseholdScreen key="own" shared={ownerHousehold(appState, shared)} onRefresh={loadShared} />)}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
@@ -1029,7 +1072,11 @@ function FinanceApp({ userId, userEmail }) {
               onUnshare={async (id) => { try { await db.unshareAccount(id); await loadShared(); toast("Stopped sharing"); } catch (e) { errorToast(e); } }} />}
             appearance={appearance} onSetAppearance={(patch) => { const a = { ...appearance, ...patch }; setAppearance(a); saveAppearanceLocal(a); handleSaveExtras({ appearance: a }, true); }} />}
 
-          <BottomNav active={nav[0].id} onNav={goTab} onAdd={openAddTx} />
+          <BottomNav active={nav[0].id} onNav={goTab} onAdd={openAddTx} pots={potsOn(appState)} />
+          <input ref={thndrInput} type="file" accept="image/*" className="hidden" aria-hidden="true" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setThndr({ file: f }); }} />
+          <Sheet open={!!thndr} onClose={() => setThndr(null)} title={L("Update from Thndr", "تحديث من ثاندر")}>
+            {thndr && <ThndrUpdate state={appState} file={thndr.file} onPick={pickThndr} onSave={handleThndrSave} />}
+          </Sheet>
           {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
           {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
@@ -1040,8 +1087,8 @@ function FinanceApp({ userId, userEmail }) {
               onSplit={async (txs, p) => { if (txs.length && !(await handleAddMany(txs))) return; await handleSaveExtras({ payday: p }, true); sounds.closed(); if (!txs.length) toast("Planned ✓"); }} />}
           </Sheet>
           {reportKey && <MonthlyReport state={appState} fxRates={fxRates} initialKey={reportKey} name={appState.meta.extras?.displayName} onClose={() => setReportKey(null)} />}
-          <Sheet open={askOpen} onClose={() => setAskOpen(false)} title={L("Ask Mega Ledger", "اسأل Mega Ledger")}>
-            {askOpen && <AskPanel state={appState} fxRates={fxRates} />}
+          <Sheet open={!!askOpen} onClose={() => setAskOpen(false)} title={L("Ask Mega Ledger", "اسأل Mega Ledger")}>
+            {askOpen && <AskPanel state={appState} fxRates={fxRates} first={askOpen.q} />}
           </Sheet>
           <Sheet open={!!monthCloseKey} onClose={() => setMonthCloseKey(null)} title="Close the month">
             {monthCloseKey && <MonthClose key={monthCloseKey} review={monthReview(appState, monthCloseKey, fxRates)} currency={cur}

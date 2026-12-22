@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, LockKeyhole, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -16,7 +16,7 @@ import { Item, Box, Sec } from "./Hub";
 
 const groups = () => [
   [L("Money", "الفلوس"), [
-    ["funds", L("My funds", "صناديقي"), LockKeyhole, "#17A67A"],
+    ["funds", L("Pots", "الصناديق"), GalleryVerticalEnd, "#17A67A"],
     ["wealth", L("Wealth", "الثروة"), Gem, "#5B4BDB"],
     ["accounts", L("Accounts", "الحسابات"), Landmark, "#2E6FD8"],
     ["assets", L("Assets", "الأصول"), Wallet, "#B7791F"],
@@ -42,6 +42,7 @@ const groups = () => [
     ["fx", L("Rate watch", "سعر الصرف"), TrendingUp, "#2E6FD8"],
   ]],
   [L("Insights", "التقارير"), [
+    ["ask", L("Ask Mega Ledger", "اسأل Mega Ledger"), Sparkles, "#2E6FD8"],
     ["reports", L("Reports", "التقارير"), BarChart3, "#5B4BDB"],
     ["report", L("Monthly report (PDF)", "الريبورت الشهري (PDF)"), FileText, "#7C5CD6"],
     ["wrapped", L("Monthly recap", "ملخص الشهر"), Sparkles, "#D9488B"],
@@ -72,7 +73,9 @@ export default function MenuScreen({ state, onOpen, focus }) {
       const p = c.parentId ? state.categories.find((x) => x.id === c.parentId) : null;
       out.push({ key: "c" + c.id, title: c.name, sub: L("Category", "كاتيجوري") + (p ? " · " + p.name : ""), icon: <Tag size={16} color="#E07A2F" />, bg: "#E07A2F1C", go: () => onOpen("category", { id: c.id, name: c.name }) });
     }
-    return out.slice(0, 30);
+    // no screen by that name, or it reads like a question: hand it to Ask
+    const ask = { key: "ask", title: L(`Ask: ${q.trim()}`, `اسأل: ${q.trim()}`), sub: L("Answered from your own numbers", "الإجابة من أرقامك"), icon: <Sparkles size={17} color="#2E6FD8" />, bg: "#2E6FD81C", go: () => onOpen("ask", { q: q.trim() }) };
+    return /[?؟]|\s\S+\s/.test(s) ? [ask, ...out.slice(0, 30)] : [...out.slice(0, 30), ask];
   }, [q, state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -81,7 +84,7 @@ export default function MenuScreen({ state, onOpen, focus }) {
         <div className="text-[12.5px] mt-0.5" style={{ color: t.textSoft }}>{L("Every screen in one place", "كل الشاشات في مكان واحد")}</div></div>
       <div className="mx-4 mt-3 flex items-center gap-2 rounded-2xl px-3.5" style={{ height: 46, background: t.card, border: `1.5px solid ${q ? t.ink : t.line}` }}>
         <Search size={17} color={t.textSoft} />
-        <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search screens, accounts, assets, categories…", "دوّر على شاشة، حساب، أصل، كاتيجوري…")}
+        <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search, or ask about your money…", "دوّر، أو اسأل عن فلوسك…")}
           className="flex-1 min-w-0 bg-transparent outline-none text-[15px]" style={{ color: t.text }} />
         {q && <button onClick={() => setQ("")} aria-label="Clear" className="p-1"><X size={16} color={t.textSoft} /></button>}
       </div>

@@ -442,6 +442,13 @@ export async function setExtras(userId, extras) {
   must(res, "Saving settings");
 }
 
+// Saves only the settings that changed, on top of what's in the database now: a second
+// device that has been open since yesterday can't put its old pots back over the new ones.
+export async function patchExtras(userId, patch) {
+  const now = must(await supabase.from("user_settings").select("extras").eq("user_id", userId).single(), "Loading settings");
+  await setExtras(userId, { ...(now?.extras || {}), ...patch });
+}
+
 // Personal key for the iPhone Shortcut that logs bank SMS. Only its hash-free value
 // is shown once; a new one replaces the old.
 export async function createApiToken(userId) {

@@ -162,7 +162,7 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
   );
 }
 
-export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend }) {
+export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend, startSending = false }) {
   const t = useTheme();
   const owners = sharedOwners(shared);
   const [owner, setOwner] = useState(owners[0]?.id || null);
@@ -170,7 +170,7 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(startSending);
   const m = useMemo(() => (owner ? houseMonth(shared, owner, key) : null), [shared, owner, key]);
   const label = new Date(`${key}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
 

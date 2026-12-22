@@ -1,14 +1,15 @@
-import { Home, Receipt, Plus, Gem, Menu } from "lucide-react";
+import { Home, Receipt, Plus, Gem, Menu, GalleryVerticalEnd } from "lucide-react";
 import { L } from "../lib/i18n";
 import { useTheme } from "../context/ThemeContext";
 
-export default function BottomNav({ active, onNav, onAdd }) {
+// Pots get the fourth place once you have some; Wealth is then in the menu, and behind the net worth card.
+export default function BottomNav({ active, onNav, onAdd, pots }) {
   const t = useTheme();
   const items = [
     { id: "dashboard", label: L("Home", "الرئيسية"), icon: Home },
     { id: "transactions", label: L("Activity", "المعاملات"), icon: Receipt },
     null,
-    { id: "wealth", label: L("Wealth", "الثروة"), icon: Gem },
+    pots ? { id: "funds", label: L("Pots", "الصناديق"), icon: GalleryVerticalEnd } : { id: "wealth", label: L("Wealth", "الثروة"), icon: Gem },
     { id: "menu", label: L("Menu", "القائمة"), icon: Menu },
   ];
   return (

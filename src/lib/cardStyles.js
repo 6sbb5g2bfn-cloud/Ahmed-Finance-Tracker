@@ -1,7 +1,8 @@
 /* =========================================================================
    HOME CARD STYLES — the look of the stacked cards on the home page.
    Four families (mesh, glass, luxe, aurora) with a few colour sets each,
-   plus "classic" (the old solid colours, one per card). Picked in
+   plus "wallet" (soft cards, all in view) and "classic" (the old solid
+   colours, one per card). Picked in
    Settings → Theme and font, saved with the rest of the appearance.
    ========================================================================= */
 
@@ -40,6 +41,10 @@ const aurora = (id, name, [base, a, b], ink, text) => ({
 });
 
 export const CARD_STYLES = [
+  // One colour per card, all of them in view (components/Wallet.jsx draws it).
+  { id: "wallet", family: "wallet", name: "Wallet", swatch: [],
+    front: "linear-gradient(180deg,#D5D6EF 0 17%,#F1E1B0 17% 34%,#F7D8CA 34% 51%,#CBE0ED 51%)", solid: "#DCEBF4", back: ["#C6C8EA", "#EAD48F"],
+    text: "#123B52", sub: "#35596E", ring: "#4F86A3", accent2: "#5F8A65", track: "#123B5224", chip: "#123B5214", tile: "#123B5210", neg: "#A3202F" },
   { id: "classic", family: "classic", name: "Classic", swatch: ["#4F46E5", "#0F6E56", "#1B1D2A", "#B4441C"], classic: true, ring: "#fff", accent2: "#5DCAA5", ...DARK_TEXT, track: "rgba(255,255,255,.25)", chip: "rgba(255,255,255,.16)" },
 
   mesh("mesh-ocean", "Deep ocean", ["#0B2545", "#1F6F8B", "#3E8DA8", "#13315C"], "#BEE3EF", "#4E7F95", "#24476B", "#7FB8CC"),
@@ -62,6 +67,7 @@ export const CARD_STYLES = [
 ];
 
 export const CARD_FAMILIES = [
+  { id: "wallet", name: "Wallet" },
   { id: "classic", name: "Classic" }, { id: "mesh", name: "Mesh" }, { id: "glass", name: "Glass" },
   { id: "luxe", name: "Luxe" }, { id: "aurora", name: "Aurora" },
 ];
