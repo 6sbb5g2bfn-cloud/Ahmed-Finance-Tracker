@@ -6,6 +6,7 @@ import { comingUp } from "./plan";
    Nothing here is recorded anywhere or changes a balance.
    Saved in extras.plans, latest first:
    [{ id, title, note, at, lines: [{ id, in: bool, text, amount, cur, ref? }] }]
+   `drawn`: the plan has a drawing too, kept in plan_sketches and loaded with its page.
    `ref` marks a line brought in from Coming up, so it isn't added twice.
    ========================================================================= */
 
@@ -14,7 +15,7 @@ export const newLine = (isIn, cur) => ({ id: uid(), in: isIn, text: "", amount: 
 export const blankPlan = (id, cur) => ({ id, title: "", note: "", lines: [newLine(true, cur), newLine(false, cur)] });
 const num = (v) => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
 
-export const isBlank = (p) => !p.title.trim() && !p.note.trim() && !p.lines.some((l) => l.text.trim() || num(l.amount));
+export const isBlank = (p) => !p.drawn && !p.title.trim() && !p.note.trim() && !p.lines.some((l) => l.text.trim() || num(l.amount));
 
 // What comes in, what goes out and what's left, in the main currency; plus the same in the other one you wrote most in.
 export function planTotals(plan, main, fxRates = {}) {

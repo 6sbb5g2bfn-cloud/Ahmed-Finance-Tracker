@@ -1153,10 +1153,12 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "funds" && <PotsScreen key={route.params?.open || "all"} openId={route.params?.open} state={appState} fxRates={fxRates} onForm={openPotForm}
             onSave={(f, msg) => { handleSaveExtras({ funds: f }); toast(msg); }} onSaveBills={(b) => handleSaveExtras({ potBills: b }, true)}
             onThndr={pickThndr} onTypeThndr={() => setThndr({ file: null })} />}
-          {activeTab === "plans" && <PlansScreen state={appState} fxRates={fxRates} onOpen={(id, name) => navigate("plan", name ? { id, name } : { id })} />}
-          {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id}
+          {activeTab === "plans" && <PlansScreen state={appState} fxRates={fxRates} onOpen={(id, name, draw) => navigate("plan", { id, ...(name ? { name } : {}), ...(draw ? { draw: true } : {}) })} />}
+          {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id} draw={!!route.params?.draw}
+            loadSketch={() => db.loadSketch(userId, route.params?.id)}
+            saveSketch={async (strokes) => { try { await db.saveSketch(userId, route.params?.id, strokes); return true; } catch (e) { errorToast(e); return false; } }}
             onSave={(p) => handleSaveExtras({ plans: [p, ...savedPlans(appState).filter((x) => x.id !== p.id)] })}
-            onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
+            onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); db.saveSketch(userId, id, []).catch(() => { /* a leftover drawing shows nowhere */ }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
           {activeTab === "match" && <MatchScreen state={appState} fxRates={fxRates} onSave={handleMatch} onThndr={splitAccount(appState) ? pickThndr : null}
             onAdd={(acc, gap) => setTxSheet({ mode: "add", data: { type: gap.diff < 0 ? "expense" : "income", accountId: acc.id, amount: Math.abs(gap.diff), date: todayISO(), notes: "" } })} />}
           {activeTab === "letter" && <LetterScreen key={route.params?.date || "now"} state={appState} fxRates={fxRates} date={route.params?.date}
