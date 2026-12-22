@@ -5,8 +5,8 @@ import { addDaysISO, todayISO, parseISO, generateOccurrences, occurrencesInRange
    ZAKAT — yearly zakat on the user's own rules, saved in user_settings.zakat:
    - due every year on a Hijri date (default 1 Sha'ban), Umm al-Qura calendar
    - banks & cash at their balance; credit cards / overdrawn accounts deducted
-   - gold by weight × the price per gram the user types in (24k; other karats
-     derived), Omar's gold included like the rest
+   - gold by weight × the price per gram of 24k (other karats derived): the
+     price the app gets every day, or one the user types in; all of it counts
    - assets bought for resale ("for sale") at the value the user sets
    - money others owe the user added; debts the user owes deducted
    - jamʿiyat (recurring payments marked as one): before payout, what was paid
@@ -42,6 +42,19 @@ export function zakatOn(state, fxRates = {}) {
 export function zakatConfig(state) {
   const c = state.meta.zakat || {};
   return { ...DEFAULT_ZAKAT_CONFIG, ...c };
+}
+
+/* The price of a gram of 24k: the one typed in for this zakat, else the one the app gets
+   every day; once the date has passed, the price it had on the day. → { p24, typed, date } */
+export function zakatGold(state, cfg = zakatConfig(state), due = null) {
+  const x = state.meta.extras || {}, today = todayISO();
+  const typed = Number(cfg.goldPrice24) || 0, auto = Number(x.goldAuto?.p24) || 0;
+  if (typed && !(auto && (!cfg.goldPriceDate || cfg.goldPriceDate < addDaysISO(today, -60)))) return { p24: typed, typed: true, date: cfg.goldPriceDate };
+  if (due && today > due) {
+    const day = Object.keys(x.goldHistory || {}).filter((d) => d <= due && d >= addDaysISO(due, -7) && Number(x.goldHistory[d]?.p24) > 0).sort().pop();
+    if (day) return { p24: Number(x.goldHistory[day].p24), typed: false, date: day };
+  }
+  return { p24: auto, typed: false, date: x.goldAuto?.date || null };
 }
 
 /* ---------- Hijri calendar (Umm al-Qura, falls back to plain Islamic) ---------- */
@@ -162,7 +175,7 @@ export function computeZakat(state, fxRates = {}, cfg = zakatConfig(state), Z) {
   }
 
   // gold & assets
-  const p24 = Number(cfg.goldPrice24) || 0;
+  const { p24 } = zakatGold(state, cfg, Z);
   for (const as of state.assets) {
     const mode = cfg.assetModes[as.id] || defaultAssetMode(as);
     if (as.type === "gold" && mode !== "forSale") {
