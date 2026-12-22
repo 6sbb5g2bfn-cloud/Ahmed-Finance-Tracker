@@ -18,6 +18,7 @@ import Dashboard from "./screens/Dashboard";
 import TransactionsScreen, { TransactionForm } from "./screens/Transactions";
 import AccountsScreen, { AccountForm, AccountPage } from "./screens/Accounts";
 import AskPanel from "./components/Ask";
+import DayAdd from "./components/DayAdd";
 import StatementImport from "./screens/StatementImport";
 import SubscriptionsScreen from "./screens/Subscriptions";
 import FxWatch from "./screens/FxWatch";
@@ -433,6 +434,19 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
+  // A whole day said in one sentence: checked in a list, saved together.
+  const handleSaveDay = async (list) => {
+    try {
+      const rows = await db.createTransactions(userId, list);
+      setAppState((p) => ({ ...p, transactions: [...p.transactions, ...rows] }));
+      setTxSheet(null); sounds.added(); rows.forEach(notifyShared);
+      for (const [i, tx] of list.entries()) if (tx.receiptItems?.length && rows[i]) { // a receipt scanned while changing one of them
+        const items = await db.replaceReceiptItems(userId, rows[i].id, tx.receiptItems.filter((it) => it.name && Number.isFinite(Number(it.amount))).map((it) => ({ ...it, amount: Number(it.amount) })));
+        setAppState((p) => ({ ...p, receiptItems: [...(p.receiptItems || []), ...items] }));
+      }
+      toast(L(rows.length === 1 ? "1 entry saved" : `${rows.length} entries saved`, `اتسجّل ${rows.length}`));
+    } catch (e) { errorToast(e); }
+  };
   // Several transactions at once (statement import). Returns how many were saved.
   const handleAddMany = async (list) => {
     let n = 0;
@@ -1098,8 +1112,9 @@ function FinanceApp({ userId, userEmail }) {
               closed={(appState.meta.extras?.closedMonths || []).includes(monthCloseKey)}
               onClose={(k) => sounds.closed() || handleSaveExtras({ closedMonths: [...new Set([...(appState.meta.extras?.closedMonths || []), k])] }, true)} />}
           </Sheet>
-          <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
-            {txSheet && <TransactionForm state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
+          <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "day" ? L("Add the whole day", "ضيف اليوم كله") : txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
+            {txSheet?.mode === "day" && <DayAdd state={appState} fxRates={fxRates} userId={userId} first={txSheet.day} onSave={handleSaveDay} />}
+            {txSheet && txSheet.mode !== "day" && <TransactionForm onMany={txSheet.pot ? null : (entries, said) => setTxSheet({ mode: "day", day: { entries, said } })} state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
 
           <Sheet open={!!accSheet} onClose={() => setAccSheet(null)} title={accSheet?.mode === "edit" ? "Edit account" : "Add account"}>

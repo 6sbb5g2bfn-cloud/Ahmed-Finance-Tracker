@@ -311,7 +311,7 @@ export function Sheet({ open, onClose, title, children, footer }) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end" style={{ maxWidth: 480, margin: "0 auto" }}>
       <div ref={shade} className="absolute inset-0" style={{ background: "rgba(10,14,12,0.5)" }} onClick={onClose} />
-      <div ref={panel} className="l-sheet relative rounded-t-3xl flex flex-col" style={{ background: t.bg, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)", transformOrigin: "center" }}>
+      <div ref={panel} className="l-sheet relative rounded-t-3xl flex flex-col" style={{ background: t.bg, color: t.text, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)", transformOrigin: "center" }}>
         <div ref={body} className="flex flex-col min-h-0">
         <div className="l-sheet-head flex items-center justify-between px-4 pt-4 pb-3" style={{ borderBottom: `1px solid ${t.line}` }}>
           <div className="text-[17px] font-bold" style={{ fontFamily: FONT_DISPLAY }}>{title}</div>

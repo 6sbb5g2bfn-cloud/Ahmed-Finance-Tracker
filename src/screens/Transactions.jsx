@@ -30,7 +30,7 @@ function usesOf(state) {
   return { acc, cat };
 }
 
-export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel }) {
+export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel, onMany }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
   const [amount, setAmount] = useState(initial && (initial.originalAmount ?? initial.amount) != null ? String(initial.originalAmount ?? initial.amount) : "");
@@ -191,10 +191,11 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
 
   return (
     <div className="pb-2">
-      {isNew && <VoiceAdd onFill={(f) => {
+      {isNew && <VoiceAdd onMany={onMany} onFill={(f) => {
         if (f.type) setType(f.type);
         if (f.amount) setAmount(String(f.amount));
         if (f.accountId) setAccountId(f.accountId);
+        if (f.type === "transfer") setToAccountId(f.toAccountId);
         if (f.categoryId) { setCategoryId(f.categoryId); setOpenParent(rootOf(state.categories, f.categoryId)); }
         if (f.date) setDate(f.date);
         if (f.note) setNotes(f.note);

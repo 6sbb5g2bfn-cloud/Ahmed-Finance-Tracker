@@ -726,6 +726,7 @@ export const AR = {
   "Tue": "التلات",
   "Turn off": "إيقاف",
   "Type": "النوع",
+  "This will remove it and update every total that depends on it.": "هتتمسح، وكل الإجماليات اللي فيها هتتحدّث.",
   "Type the price to value your gold by weight.": "اكتب السعر علشان الدهب يتحسب بالوزن.",
   "Type the value shown in the fund's app; the growth is added here as a return.": "اكتب القيمة اللي في أبلكيشن الصندوق؛ الزيادة تتضاف هنا كعائد.",
   "Type what you want to put aside each month.": "اكتب عايز تحوّش كام كل شهر.",

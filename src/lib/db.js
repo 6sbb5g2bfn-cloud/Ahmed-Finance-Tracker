@@ -131,15 +131,22 @@ export async function deleteCategory(userId, id) {
 /* =========================================================================
    TRANSACTIONS
    ========================================================================= */
+const newTransaction = (userId, tx) => ({
+  user_id: userId, type: tx.type, amount: tx.amount, category_id: tx.categoryId, account_id: tx.accountId,
+  to_account_id: tx.toAccountId, date: tx.date, notes: tx.notes || "",
+  original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
+  to_amount: tx.toAmount ?? null,
+  ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
+});
 export async function createTransaction(userId, tx) {
-  const res = await supabase.from("transactions").insert({
-    user_id: userId, type: tx.type, amount: tx.amount, category_id: tx.categoryId, account_id: tx.accountId,
-    to_account_id: tx.toAccountId, date: tx.date, notes: tx.notes || "",
-    original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
-    to_amount: tx.toAmount ?? null,
-    ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
-  }).select().single();
+  const res = await supabase.from("transactions").insert(newTransaction(userId, tx)).select().single();
   return mapTransaction(must(res, "Creating transaction"));
+}
+// Several in one go: all of them are saved, or none. They keep their order.
+export async function createTransactions(userId, list) {
+  const now = Date.now(), photos = list.some((tx) => tx.receiptPath);
+  const res = await supabase.from("transactions").insert(list.map((tx, i) => ({ ...newTransaction(userId, tx), ...(photos ? { receipt_path: tx.receiptPath || null } : {}), created_at: new Date(now + i).toISOString() }))).select();
+  return must(res, "Saving").map(mapTransaction);
 }
 export async function updateTransaction(userId, tx) {
   const res = await supabase.from("transactions").update({
