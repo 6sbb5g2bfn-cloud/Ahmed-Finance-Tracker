@@ -217,9 +217,12 @@ function FinanceApp({ userId, userEmail }) {
     return data;
   }, [userId]);
   useEffect(() => {
-    const back = () => { if (document.visibilityState === "visible" && latest.current && Date.now() - loadedAt.current > 60000) reload().catch(() => { /* offline: keep what's here */ }); };
+    const quietly = () => { if (latest.current) reload().catch(() => { /* offline: keep what's here */ }); };
+    const back = () => { if (document.visibilityState === "visible" && Date.now() - loadedAt.current > 60000) quietly(); };
+    const told = (e) => { if (e.data?.changed) quietly(); }; // an entry was just saved on the server (public/sw.js)
     document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
+    navigator.serviceWorker?.addEventListener("message", told);
+    return () => { document.removeEventListener("visibilitychange", back); navigator.serviceWorker?.removeEventListener("message", told); };
   }, [reload]);
 
   // a tapped notification, or the Back Tap shortcut: go to its page once the app is open and unlocked
@@ -230,7 +233,7 @@ function FinanceApp({ userId, userEmail }) {
     const p = new URLSearchParams(link), id = p.get("tx");
     setLink("");
     if (p.get("add")) setTxSheet({ mode: "add", data: null });
-    if (["letter", "bank"].includes(p.get("open"))) setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]);
+    if (["letter", "bank"].includes(p.get("open"))) { setTxSheet(null); setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]); }
     if (id) (async () => {
       const find = (st) => st.transactions.find((x) => x.id === id);
       const tx = find(appState) || find(await reload().catch(() => appState));

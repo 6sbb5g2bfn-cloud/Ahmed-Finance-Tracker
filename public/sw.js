@@ -21,7 +21,10 @@ self.addEventListener("push", (event) => {
     ...(data.tag ? { tag: data.tag } : {}),
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  const jobs = [self.registration.showNotification(title, options)];
+  // about an entry that was just saved: if the app is open, it brings it in now
+  if (/[?&]tx=/.test(options.data.url)) jobs.push(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => windows.forEach((w) => w.postMessage({ changed: true }))));
+  event.waitUntil(Promise.all(jobs));
 });
 
 // The app isn't open: open it on that page. It's already open: bring it to the front, and leave the
