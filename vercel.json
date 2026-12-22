@@ -36,6 +36,9 @@
     },
     "api/ask.js": {
       "maxDuration": 60
+    },
+    "api/quick-add.js": {
+      "maxDuration": 60
     }
   }
 }

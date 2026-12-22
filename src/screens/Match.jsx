@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, ChevronRight, Loader2, ScanLine } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { gapOf, matchAccounts } from "../lib/match";
+import { bankSaid } from "../lib/bank";
 import { splitAccount } from "../lib/pots";
 import { fmtDate, fmtNum, todayISO } from "../lib/utils";
 import { L } from "../lib/i18n";
@@ -28,7 +29,7 @@ export default function MatchScreen({ state, fxRates, onSave, onThndr, onAdd }) 
   const sum = off.reduce((s, x) => s + x.gap.diff * (x.acc.currency && x.acc.currency !== main ? fxRates[x.acc.currency] || 0 : 1), 0);
 
   const line = (x, i, all) => {
-    const { acc, bal, gap } = x, cur = acc.currency && acc.currency !== main ? acc.currency : "", owe = owes(x), can = acc.type === "credit" || bal < 0;
+    const { acc, bal, gap } = x, said = !gap && acc.id !== split && bankSaid(state, acc.id), cur = acc.currency && acc.currency !== main ? acc.currency : "", owe = owes(x), can = acc.type === "credit" || bal < 0;
     const n = gap && fmtNum(Math.abs(gap.diff));
     const word = !gap ? "" : gap.back ? L(`${n} return`, `عائد ${n}`) : owe ? (gap.diff < 0 ? L(`${n} more to pay`, `عليك ${n} زيادة`) : L(`${n} less to pay`, `عليك أقل بـ ${n}`)) : gap.diff < 0 ? L(`${n} less`, `أقل بـ ${n}`) : L(`${n} more`, `أكتر بـ ${n}`);
     return (
@@ -36,7 +37,8 @@ export default function MatchScreen({ state, fxRates, onSave, onThndr, onAdd }) 
         <label htmlFor={`m-${acc.id}`} className="min-w-0 flex-1 cursor-pointer">
           <span className="block text-[15px] font-semibold truncate" style={{ lineHeight: "24px" }}><bdi>{acc.name}</bdi></span>
           <span className="block text-[13px]" style={{ color: t.textSoft, lineHeight: "19px" }}>{L("In the app", "في الأبلكيشن")} <Num>{neg(bal)}</Num></span>
-          {!gap && seen[acc.id] && <span className="block text-[13px]" style={{ color: t.textSoft, lineHeight: "19px" }}>{seen[acc.id] === todayISO() ? L("Matched today", "اتطابق النهارده") : L(`Matched ${fmtDate(seen[acc.id])}`, `اتطابق ${fmtDate(seen[acc.id])}`)}</span>}
+          {said ? <button onClick={() => { setFlip({ ...flip, [acc.id]: bal < 0 !== said.n < 0 }); setTyped({ ...typed, [acc.id]: String(Math.abs(said.n)) }); }} className="block text-[13px] text-start active:opacity-60" style={{ color: t.lux ? t.blue : t.ink, lineHeight: "19px", padding: "3px 0 5px" }}>{L(<>Your bank wrote <Num>{neg(said.n)}</Num> on {fmtDate(said.at.slice(0, 10))}</>, <>البنك كتب <Num>{neg(said.n)}</Num> يوم {fmtDate(said.at.slice(0, 10))}</>)}</button>
+            : !gap && seen[acc.id] && <span className="block text-[13px]" style={{ color: t.textSoft, lineHeight: "19px" }}>{seen[acc.id] === todayISO() ? L("Matched today", "اتطابق النهارده") : L(`Matched ${fmtDate(seen[acc.id])}`, `اتطابق ${fmtDate(seen[acc.id])}`)}</span>}
         </label>
         {acc.id === split ? (
           <button onClick={onThndr} className="shrink-0 flex items-center gap-2 text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.lux ? t.blue : t.ink }}><ScanLine size={19} />{L("From a screenshot", "من سكرين شوت")}</button>

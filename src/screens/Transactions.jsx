@@ -13,6 +13,7 @@ import VoiceAdd from "../components/VoiceAdd";
 import { ConvertBox, useConversion } from "../components/Convert";
 import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
 import { IconBtn, dot, plain } from "../components/Ledger";
+import { alreadyFromBank, plainNote } from "../lib/bank";
 import { dateLocale, L } from "../lib/i18n";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
@@ -357,6 +358,11 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         <FieldLabel>Notes (optional)</FieldLabel>
         <TextInput value={notes} onChange={setNotes} placeholder="Add a note" />
       </div>
+
+      {(() => { // your bank's message may have added it before you did
+        const same = (!initial || isNew) && type !== "transfer" && canSave && alreadyFromBank(state, { type, accountId, amount: isForeignEntry ? conv.got : parseFloat(amount), date });
+        return same ? <p className="mt-5 text-[14px]" data-no-tr style={{ color: t.text, lineHeight: "21px" }}>{L(<>Already here from your bank’s message: <bdi>{plainNote(same)}</bdi>, {fmtDate(same.date)}.</>, <>متسجلة قبل كده من رسالة البنك: <bdi>{plainNote(same)}</bdi>، {fmtDate(same.date)}.</>)}</p> : null;
+      })()}
 
       <div className="mt-6 flex gap-2">
         {initial && !isNew && onDelete && (

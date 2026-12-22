@@ -43,6 +43,8 @@ import PotsScreen from "./screens/Pots";
 import PlansScreen, { PlanPage } from "./screens/Plans";
 import MatchScreen from "./screens/Match";
 import LetterScreen from "./screens/Letter";
+import BankScreen from "./screens/Bank";
+import { fromBank, learnCard } from "./lib/bank";
 import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
@@ -65,7 +67,7 @@ const TITLES = {
   debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
-  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"], match: ["Match my balances", "طابق الأرصدة"], letter: ["Friday letter", "جواب الجمعة"],
+  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"], match: ["Match my balances", "طابق الأرصدة"], letter: ["Friday letter", "جواب الجمعة"], bank: ["Bank messages", "رسايل البنك"],
   freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"],
   import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
 };
@@ -228,10 +230,11 @@ function FinanceApp({ userId, userEmail }) {
     const p = new URLSearchParams(link), id = p.get("tx");
     setLink("");
     if (p.get("add")) setTxSheet({ mode: "add", data: null });
-    if (p.get("open") === "letter") setNav([{ id: "dashboard" }, { id: "letter", params: {} }]);
+    if (["letter", "bank"].includes(p.get("open"))) setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]);
     if (id) (async () => {
       const find = (st) => st.transactions.find((x) => x.id === id);
       const tx = find(appState) || find(await reload().catch(() => appState));
+      if (tx && fromBank(tx)) handleSaveExtras({ bankRead: new Date().toISOString() }, true); // you came from its notification
       if (tx) setTxSheet({ mode: "edit", data: tx }); else goTab("transactions");
     })();
   }, [link, !!appState, locked]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -353,6 +356,8 @@ function FinanceApp({ userId, userEmail }) {
     const isEdit = appState.transactions.some((t) => t.id === tx.id);
     try {
       const saved = isEdit ? await db.updateTransaction(userId, tx) : await db.createTransaction(userId, tx);
+      const learned = isEdit && learnCard(appState, appState.transactions.find((x) => x.id === tx.id), saved);
+      if (learned) handleSaveExtras(learned, true);
       replaceIn("transactions", saved);
       // receipt items: replace whatever this transaction had before
       const hadItems = (appState.receiptItems || []).some((it) => it.transactionId === saved.id);
@@ -802,6 +807,12 @@ function FinanceApp({ userId, userEmail }) {
     })();
   }, [appState, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Where you are, for whatever the server dates: a payment at 1 am in Riyadh is today's, not yesterday's.
+  useEffect(() => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (appState && tz && appState.meta.extras?.tz !== tz) handleSaveExtras({ tz }, true);
+  }, [!!appState]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keep the iPhone widget's numbers fresh (saved a few seconds after anything changes).
   useEffect(() => {
     if (!appState) return;
@@ -821,11 +832,10 @@ function FinanceApp({ userId, userEmail }) {
   const replayTour = () => { goTab("dashboard"); setTimeout(() => setTourOpen(true), 350); };
   const handleCreateApiToken = async () => {
     try {
-      const token = await db.createApiToken(userId);
-      setAppState((p) => ({ ...p, meta: { ...p.meta, hasApiToken: true } }));
-      return token;
+      return await db.createApiToken(userId);
     } catch (e) { errorToast(e); return null; }
   };
+  const handleMyKey = () => db.myKey(userId);
 
   /* ---- monthly recap ---- */
   const openWrapped = (auto) => {
@@ -1121,6 +1131,8 @@ function FinanceApp({ userId, userEmail }) {
             onAdd={(acc, gap) => setTxSheet({ mode: "add", data: { type: gap.diff < 0 ? "expense" : "income", accountId: acc.id, amount: Math.abs(gap.diff), date: todayISO(), notes: "" } })} />}
           {activeTab === "letter" && <LetterScreen key={route.params?.date || "now"} state={appState} fxRates={fxRates} date={route.params?.date}
             onSeen={(d) => handleSaveExtras({ letterSeen: d }, true)} onOpenTx={openEditTx} onNav={navigate} />}
+          {activeTab === "bank" && <BankScreen state={appState} onKey={handleMyKey} onNewKey={handleCreateApiToken} pushOn={!!appState.meta.pushEnabled} onPush={() => handleSetPushEnabled(true)}
+            onSeen={() => handleSaveExtras({ bankRead: new Date().toISOString() }, true)} onOpenTx={openEditTx} onNav={navigate} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
@@ -1140,7 +1152,7 @@ function FinanceApp({ userId, userEmail }) {
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
             fridayLetter={appState.meta.extras?.letterOff !== true} setFridayLetter={(on) => handleSaveExtras({ letterOff: !on }, true)}
             expectSalary={salaryExpected(appState)} setExpectSalary={(on) => handleSaveExtras({ expectSalary: on }, true)}
-            hasApiToken={!!appState.meta.hasApiToken} onCreateApiToken={handleCreateApiToken} onReplayTour={replayTour}
+            onKey={handleMyKey} onCreateApiToken={handleCreateApiToken} onBank={() => navigate("bank")} onReplayTour={replayTour}
             shareSection={<ShareSettings state={appState} shared={shared}
               onShare={async (acc, email) => { try { await db.shareAccount(acc, email, appState.meta.extras?.displayName || userEmail.split("@")[0]); await loadShared(); toast("Shared ✓"); return true; } catch (e) { errorToast(e); return false; } }}
               onUnshare={async (id) => { try { await db.unshareAccount(id); await loadShared(); toast("Stopped sharing"); } catch (e) { errorToast(e); } }} />}

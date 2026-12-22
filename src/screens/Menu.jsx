@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X, Mail,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X, Mail, MessageSquareText,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -61,6 +61,7 @@ const groups = (salary) => [
   ]],
   [L("App", "الأبلكيشن"), [
     ["settings", L("Settings", "الإعدادات"), SettingsIcon, "#6B6E7E"],
+    ["bank", L("Bank messages", "رسايل البنك"), MessageSquareText, "#6B6E7E"],
     ["import", L("Import a statement", "استيراد كشف حساب"), FileUp, "#6B6E7E"],
   ]],
 ];

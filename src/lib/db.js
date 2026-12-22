@@ -83,7 +83,7 @@ export async function fetchAllData(userId) {
   const receiptItems = await every((o) => supabase.from("receipt_items").select("*", o).eq("user_id", userId).order("created_at").order("id"));
 
   return {
-    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {}, hasApiToken: !!settings.api_token },
+    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {} },
     accounts: must(accounts, "Loading accounts").map(mapAccount),
     categories: must(categories, "Loading categories").map(mapCategory),
     transactions: must(transactions, "Loading transactions").map(mapTransaction),
@@ -457,24 +457,29 @@ export async function setPushEnabled(userId, enabled) {
   const res = await supabase.from("user_settings").update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", userId);
   must(res, "Updating push notification preference");
 }
-// Small per-user settings kept together: card billing cycles, tour state.
-export async function setExtras(userId, extras) {
-  const res = await supabase.from("user_settings").update({ extras, updated_at: new Date().toISOString() }).eq("user_id", userId);
-  if (res.error && /extras/.test(res.error.message || "")) {
-    throw new Error("Run supabase/2026-12-upgrade.sql in Supabase first, then try again.");
-  }
-  must(res, "Saving settings");
-}
-
+// Small per-user settings are kept together, in `extras`: card billing cycles, pots, the tour…
 // Saves only the settings that changed, on top of what's in the database now: a second
 // device that has been open since yesterday can't put its old pots back over the new ones.
+// It writes only if nobody else did in between (another phone, or a bank message landing
+// on the server at that moment), else it looks again.
 export async function patchExtras(userId, patch) {
-  const now = must(await supabase.from("user_settings").select("extras").eq("user_id", userId).single(), "Loading settings");
-  await setExtras(userId, { ...(now?.extras || {}), ...patch });
+  for (let i = 0; i < 4; i++) {
+    const now = must(await supabase.from("user_settings").select("extras, updated_at").eq("user_id", userId).single(), "Loading settings");
+    const res = await supabase.from("user_settings").update({ extras: { ...(now?.extras || {}), ...patch }, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("updated_at", now.updated_at).select("user_id");
+    if (res.error && /extras/.test(res.error.message || "")) throw new Error("Run supabase/2026-12-upgrade.sql in Supabase first, then try again.");
+    if (must(res, "Saving settings").length) return;
+  }
+  throw new Error("Saving settings failed: try once more");
 }
 
-// Personal key for the iPhone Shortcut that logs bank SMS. Only its hash-free value
-// is shown once; a new one replaces the old.
+// Your personal key: the end of the address your iPhone sends bank messages to, and what the
+// widget reads with. A new one replaces the old. It isn't kept with the rest of your data on
+// screen (or in an export): the pages that need it ask for it.
+export async function myKey(userId) {
+  const row = must(await supabase.from("user_settings").select("api_token").eq("user_id", userId).single(), "Loading your key");
+  return row?.api_token || null;
+}
 export async function createApiToken(userId) {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   const token = "ml_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");

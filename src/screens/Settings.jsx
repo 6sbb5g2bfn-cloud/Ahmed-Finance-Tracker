@@ -1,5 +1,5 @@
-import { useState, useRef, useMemo } from "react";
-import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Copy, Smartphone } from "lucide-react";
+import { useState, useRef, useMemo, useEffect } from "react";
+import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Smartphone } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, TextInput, IconBadge, CategoryIcon } from "../components/ui";
@@ -206,49 +206,20 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
   );
 }
 
-/* iPhone Shortcuts setup: a personal key + the steps to make an automation that
-   sends each bank SMS to /api/quick-add, and a Back Tap shortcut for quick adds. */
-function AutoLogSetup({ hasApiToken, onCreateApiToken }) {
+// A numbered step of the short iPhone guides.
+function Step({ n, children }) {
   const t = useTheme();
-  const [token, setToken] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState("");
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const url = `${origin}/api/quick-add`;
-  const copy = async (text, what) => { try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 1500); } catch { /* ignore */ } };
-  const make = async () => { setBusy(true); try { setToken(await onCreateApiToken()); } finally { setBusy(false); } };
-  const Box = ({ label, value, what }) => (
-    <div className="mt-2 rounded-xl p-3 flex items-center gap-2" style={{ background: t.bgAlt, border: `1px solid ${t.line}` }}>
-      <div className="min-w-0 flex-1"><div className="text-[11px]" style={{ color: t.textSoft }}>{label}</div><div className="text-[12px] break-all" style={{ fontFamily: "ui-monospace, monospace" }}>{value}</div></div>
-      <button onClick={() => copy(value, what)} className="p-2 rounded-lg shrink-0" aria-label={`Copy ${label}`}>{copied === what ? <Check size={15} color={t.green} /> : <Copy size={15} color={t.textSoft} />}</button>
-    </div>
-  );
-  const Step = ({ n, children }) => (
-    <div className="flex gap-3 mt-3"><span className="rounded-full flex items-center justify-center shrink-0 text-[12px] font-semibold" style={{ width: 22, height: 22, background: t.ink, color: t.bg }}>{n}</span><div className="text-[13px] leading-relaxed">{children}</div></div>
-  );
+  return <div className="flex gap-3 mt-3"><span className="rounded-full flex items-center justify-center shrink-0 text-[12px] font-semibold" style={{ width: 22, height: 22, background: t.ink, color: t.bg }}>{n}</span><div className="text-[13px] leading-relaxed">{children}</div></div>;
+}
+
+/* Double-tap the back of the iPhone and the add screen opens. */
+function BackTapSetup() {
+  const t = useTheme(), origin = typeof window !== "undefined" ? window.location.origin : "";
   return (
     <div className="pb-2">
-      <div className="text-[13px]" style={{ color: t.textSoft }}>When your bank texts you about a payment, your iPhone sends the message to Mega Ledger, which reads it and adds the transaction: amount, account and category.</div>
-      <div className="mt-4 text-[13px] font-semibold">1. Your personal key</div>
-      {token ? (
-        <>
-          <Box label="Key (copy it now, it won't show again)" value={token} what="key" />
-          <Box label="Address" value={url} what="url" />
-        </>
-      ) : (
-        <div className="mt-2">
-          <button onClick={make} disabled={busy} className="w-full py-3 rounded-2xl text-[14px] font-medium" style={{ background: t.ink, color: t.bg }}>{busy ? "Making…" : hasApiToken ? "Make a new key (the old one stops working)" : "Make my key"}</button>
-        </div>
-      )}
-      <div className="mt-5 text-[13px] font-semibold">2. The automation in the Shortcuts app</div>
-      <Step n="1">Open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Message</b>.</Step>
-      <Step n="2"><b>Sender</b>: pick your bank (e.g. AlRajhiBank). <b>Message contains</b>: a word every payment SMS has, e.g. <b>SAR</b> or <b>مبلغ</b>. Choose <b>Run Immediately</b>.</Step>
-      <Step n="3">Add the action <b>Get Contents of URL</b>: paste the address, <b>Method</b> POST, <b>Request Body</b> JSON with two text fields: <b>token</b> = your key, <b>text</b> = <i>Shortcut Input</i> (the message).</Step>
-      <Step n="4">Optional: add <b>Get Dictionary Value</b> for <b>message</b> and <b>Show Notification</b> with it, so you see "Added 45 SAR · Coffee".</Step>
-      <div className="mt-5 text-[13px] font-semibold">3. Back Tap for a quick add (optional)</div>
+      <div className="text-[13px]" style={{ color: t.textSoft }}>Double-tap the back of your phone and the add screen opens.</div>
       <Step n="1">Make a shortcut with one action <b>Open URLs</b>: <span className="break-all">{origin}/?add=expense</span></Step>
       <Step n="2">iPhone <b>Settings → Accessibility → Touch → Back Tap → Double Tap</b> → pick that shortcut. Double-tap the back of your phone and the add screen opens.</Step>
-      <div className="mt-4 text-[11px] flex items-start gap-1.5" style={{ color: t.textFaint }}><Smartphone size={13} className="shrink-0 mt-0.5" />Messages that aren't payments (codes, offers) are skipped. Anyone with your key can add transactions to your account, so keep it private, and make a new one if it leaks.</div>
     </div>
   );
 }
@@ -259,7 +230,7 @@ export default function SettingsScreen({
   remindersEnabled, setRemindersEnabled,
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
-  hasApiToken, onCreateApiToken, onReplayTour,
+  onKey, onCreateApiToken, onBank, onReplayTour,
   expectSalary, setExpectSalary, fridayLetter, setFridayLetter,
   appearance, onSetAppearance, shareSection,
 }) {
@@ -270,7 +241,7 @@ export default function SettingsScreen({
   const [confirmDemo, setConfirmDemo] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const fileRef = useRef(null);
-  const [autoOpen, setAutoOpen] = useState(false);
+  const [tapOpen, setTapOpen] = useState(false);
   const [widgetOpen, setWidgetOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
 
@@ -355,7 +326,8 @@ export default function SettingsScreen({
 
       <SectionTitle>Automation</SectionTitle>
       <div className="px-4"><Card>
-        <Row onClick={() => setAutoOpen(true)} left={<div className="flex items-center gap-2.5"><MessageSquareText size={16} color={t.textSoft} /><span className="text-[14px]">Log bank SMS automatically</span></div>} right={<span className="flex items-center gap-1 text-[12px]" style={{ color: t.textSoft }}>{hasApiToken ? "On" : "Set up"}<ChevronRight size={15} color={t.textSoft} /></span>} />
+        <Row onClick={onBank} left={<div className="flex items-center gap-2.5"><MessageSquareText size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Bank messages", "رسايل البنك")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+        <Row onClick={() => setTapOpen(true)} left={<div className="flex items-center gap-2.5"><Plus size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row onClick={() => setWidgetOpen(true)} left={<div className="flex items-center gap-2.5"><Smartphone size={16} color={t.textSoft} /><span className="text-[14px]">iPhone home-screen widget</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]">Take the app tour again</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
       </Card></div>
@@ -363,10 +335,10 @@ export default function SettingsScreen({
         {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
       </Sheet>
       <Sheet open={widgetOpen} onClose={() => setWidgetOpen(false)} title="iPhone home-screen widget">
-        {widgetOpen && <WidgetSetup hasApiToken={hasApiToken} />}
+        {widgetOpen && <WidgetSetup onKey={onKey} onNewKey={onCreateApiToken} />}
       </Sheet>
-      <Sheet open={autoOpen} onClose={() => setAutoOpen(false)} title="Log bank SMS automatically">
-        {autoOpen && <AutoLogSetup hasApiToken={hasApiToken} onCreateApiToken={onCreateApiToken} />}
+      <Sheet open={tapOpen} onClose={() => setTapOpen(false)} title={L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}>
+        {tapOpen && <BackTapSetup />}
       </Sheet>
 
       {shareSection && <><SectionTitle>Share an account</SectionTitle><div className="px-4"><Card className="p-4">{shareSection}</Card></div></>}
@@ -451,28 +423,22 @@ function HomeCardPicker({ value, onPick }) {
   );
 }
 
-/* The iPhone widget runs in Scriptable (free) with the same personal key as the SMS automation. */
-function WidgetSetup({ hasApiToken }) {
+/* The iPhone widget runs in Scriptable (free), with your personal key already in its script. */
+function WidgetSetup({ onKey, onNewKey }) {
   const t = useTheme();
   const [key, setKey] = useState("");
   const [copied, setCopied] = useState(false);
-  const url = `${typeof window !== "undefined" ? window.location.origin : ""}/api/widget`;
-  const code = scriptableCode(url, key.trim());
+  useEffect(() => { onKey().then((k) => setKey(k || "")).catch(() => { /* offline */ }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const code = scriptableCode(`${window.location.origin}/api/widget`, key);
   const copy = async () => { try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
-  const Step = ({ n, children }) => (
-    <div className="flex gap-3 mt-3"><span className="rounded-full flex items-center justify-center shrink-0 text-[12px] font-semibold" style={{ width: 22, height: 22, background: t.ink, color: t.bg }}>{n}</span><div className="text-[13px] leading-relaxed">{children}</div></div>
-  );
+  const button = (go, label) => <button onClick={go} className="px-3 py-1.5 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}>{label}</button>;
   return (
     <div className="pb-2">
       <div className="text-[13px]" style={{ color: t.textSoft }}>Shows what you can spend today, what's left of your limit and the next payments on your home screen. It updates every time you open Mega Ledger.</div>
-      {!hasApiToken && <div className="mt-3 text-[12.5px] rounded-xl p-3" style={{ background: t.bgAlt }}>You need your personal key first: Settings → <b>Log bank SMS automatically</b> → Make my key.</div>}
       <Step n="1">Install <b>Scriptable</b> from the App Store (free).</Step>
-      <Step n="2">Paste your personal key here (the same one the SMS shortcut uses):
-        <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="your key" className="mt-2 w-full px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, fontFamily: "ui-monospace, monospace" }} />
-      </Step>
-      <Step n="3"><button onClick={copy} className="px-3 py-1.5 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}>{copied ? "Copied ✓" : "Copy the widget script"}</button> then in Scriptable tap <b>+</b>, paste, and name it <b>Mega Ledger</b>.</Step>
-      <Step n="4">Long-press your home screen → <b>+</b> → <b>Scriptable</b> → pick a size → tap the widget → Script: <b>Mega Ledger</b>.</Step>
-      <div className="mt-4 text-[11px]" style={{ color: t.textFaint }}>Lost your key? Make a new one from the SMS setup, then paste it into both the SMS shortcut and here.</div>
+      <Step n="2">{key ? <>{button(copy, copied ? "Copied" : "Copy the widget script")} then in Scriptable tap <b>+</b>, paste, and name it <b>Mega Ledger</b>.</> : button(async () => setKey(await onNewKey() || ""), "Make my key")}</Step>
+      <Step n="3">Long-press your home screen → <b>+</b> → <b>Scriptable</b> → pick a size → tap the widget → Script: <b>Mega Ledger</b>.</Step>
+      <div className="mt-4 text-[11px]" style={{ color: t.textFaint }}>Your personal key is inside the script, so don't share it. If you make a new address in Bank messages, copy the script again.</div>
     </div>
   );
 }

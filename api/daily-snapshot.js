@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { every } from "./_rows.js";
 import { pushReady, pushTo } from "./_push.js";
 import { fetchRate } from "./_rates.js";
+import { changeExtras } from "./_extras.js";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -155,7 +156,7 @@ export default async function handler(req, res) {
           if (subs.length && await pushTo(supabase, subs, { title: `${a.from} → ${a.to} is ${rate.toFixed(2)}`, body: `Above your ${Number(a.above).toFixed(2)} alert. A good time to send money.` })) fxAlerts++;
         }
         if (above !== !!a.lastAbove) {
-          await supabase.from("user_settings").update({ extras: { ...row.extras, fxAlert: { ...a, lastAbove: above, lastRate: rate } } }).eq("user_id", row.user_id);
+          await changeExtras(supabase, row.user_id, (x) => ({ fxAlert: { ...(x.fxAlert || a), lastAbove: above, lastRate: rate } }));
         }
       }
     } catch (e) { skipped.push({ reason: "fx alerts: " + (e.message || e) }); }

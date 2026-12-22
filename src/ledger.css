@@ -52,6 +52,12 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .lux .l-strip > :first-child { padding-inline-start: 0; border-inline-start: 0; }
 .lux .l-list > .l-card { padding-top: 13px; padding-bottom: 13px; }
 
+/* what's waiting for you, under the date on the home page */
+.l-lines:not(:empty) { margin-bottom: 4px; }
+.lux .l-lines:not(:empty) { margin-bottom: 18px; }
+.lux .l-lines > * + * { margin-top: 0; }
+.lux .l-lines > * + * > button { border-top: 0 !important; }
+
 /* ---- controls ---- */
 .lux .l-tab { min-height: 44px; color: var(--ml-soft); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
 .lux .l-tab.on { color: var(--ml-text); font-weight: 500; }

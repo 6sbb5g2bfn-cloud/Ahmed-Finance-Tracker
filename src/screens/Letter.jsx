@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from "react";
-import { ChevronRight } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { accountBalance, txCategoryParts } from "../lib/calculations";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -8,6 +7,7 @@ import { comingUp } from "../lib/plan";
 import { addDaysISO, daysBetween, fmtDate, fmtNum, todayISO } from "../lib/utils";
 import { L, isAr } from "../lib/i18n";
 import { Num, Seal, money } from "../components/Wallet";
+import HomeLine, { Go } from "../components/HomeLine";
 import { Screen } from "../components/ui";
 
 const bookOf = (state, fx) => ({ main: state.meta.currency, accounts: state.accounts, categories: state.categories, transactions: state.transactions, rate: (cur) => fx[cur], partsOf: (tx) => txCategoryParts(state, tx, fx) });
@@ -25,25 +25,16 @@ function Link({ onClick, children }) {
   const t = useTheme();
   return <button onClick={onClick} className="block text-[15px] font-semibold active:opacity-60" style={{ minHeight: 44, color: t.lux ? t.blue : t.ink }}>{children}</button>;
 }
-const Go = ({ size = 18 }) => <ChevronRight size={size} className="shrink-0" style={isAr() ? { transform: "scaleX(-1)" } : undefined} />;
 // "A, B and C". `long` when the parts have commas or days of their own: "A on Monday, and B on Friday".
 const join = (list, long) => list.map((x, i) => <span key={i}>{i > 0 && (i < list.length - 1 ? L(", ", "، ") : long ? L(", and ", "، و\u2009") : L(" and ", " و\u2009"))}{x}</span>);
 
 /* A line on the home page, from Friday morning until you open the letter (or Saturday ends). */
 export function LetterLine({ state, fxRates, onOpen }) {
-  const t = useTheme(), today = todayISO(), friday = fridayOf(today);
+  const today = todayISO(), friday = fridayOf(today);
   const due = daysBetween(friday, today) <= 1 && state.meta.extras?.letterSeen !== friday && state.meta.extras?.letterOff !== true;
   const f = useMemo(() => (due ? weekFacts(bookOf(state, fxRates), friday) : null), [due, state, fxRates, friday]);
   if (!f?.entries) return null;
-  return (
-    <div className={`px-4 mt-3${t.lux ? " mb-4" : ""}`} data-no-tr>
-      <button onClick={onOpen} className="w-full flex items-center gap-3 text-start active:opacity-60" style={t.lux ? { minHeight: 56, borderTop: `1px solid ${t.lineStrong}`, borderBottom: `1px solid ${t.line}` } : { minHeight: 56, padding: "0 14px", borderRadius: 18, background: t.card, border: `1px solid ${t.cardBorder || t.line}`, boxShadow: t.cardShadow }}>
-        <span className="shrink-0"><Seal kind="mark" color={t.ink} size={34} /></span>
-        <span className="flex-1 min-w-0 text-[15.5px] truncate">{L("Your Friday letter", "جواب الجمعة وصل")}</span>
-        <Go size={19} />
-      </button>
-    </div>
-  );
+  return <HomeLine seal="mark" onClick={onOpen}>{L("Your Friday letter", "جواب الجمعة وصل")}</HomeLine>;
 }
 
 // The gold in your assets, at the price of a day (the app keeps the last weeks' prices).
