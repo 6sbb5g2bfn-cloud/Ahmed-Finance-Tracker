@@ -1,5 +1,5 @@
 import { PotsSection } from "../components/Plan";
-import { computePots, tr, POT_LOOKS } from "../lib/pots";
+import { computePots, livingParts, setAside, tr, POT_LOOKS } from "../lib/pots";
 import { money, Num } from "../components/Wallet";
 import { L } from "../lib/i18n";
 import { useState } from "react";
@@ -96,6 +96,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
   const archived = state.accounts.filter((a) => a.status === "archived");
   const [showArchived, setShowArchived] = useState(false);
   const total = totalBalance(state, fxRates);
+  const live = livingParts(state), aside = setAside(state, fxRates, live); // accounts split between pots
   const [showIdle, setShowIdle] = useState(false);
   // Grouped so it reads at a glance: spendable money, cards, investments (assets), and empty/unused accounts tucked away.
   const toMainV = (a, v) => { const c = a.currency || state.meta.currency; return c === state.meta.currency ? v : v * (fxRates[c] || 1); };
@@ -118,6 +119,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
       <div className="px-4 mt-3">
         <div className="text-[12px]" style={{ color: t.textSoft }}>Cash across your accounts</div>
         <div className="mt-1"><Amount value={total} size="xxl" /> <span className="text-[13px]" style={{ color: t.textSoft }}>{state.meta.currency}</span></div>
+        {aside >= 1 && <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }} data-no-tr>{L(`${money(aside)} of it is set aside in pots, ${money(total - aside)} left`, `منها ${money(aside)} متشالة في الصناديق، وفاضل ${money(total - aside)}`)}</div>}
         {investValueTotal(state, fxRates) > 0 && <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }}>+ {fmtNum(investValueTotal(state, fxRates))} in stocks & funds (counted under Assets)</div>}
       </div>
 
@@ -149,6 +151,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
                       const cy = a.type === "credit" ? cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]) : null;
                       return cy && cy.leftToPay > 0 ? <span style={{ color: daysBetween(todayISO(), cy.dueDate) <= 3 ? t.red : t.gold }}> · {fmtNum(cy.leftToPay)} due {fmtDate(cy.dueDate)}</span> : null;
                     })()}</div>
+                    {live[a.id] && <div className="text-[12px]" style={{ color: t.textSoft }} data-no-tr>{live[a.id].name}: <Num>{money(live[a.id].value)}</Num></div>}
                   </div>
                 </div>
                 <div className="text-right">

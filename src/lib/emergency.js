@@ -62,6 +62,15 @@ export function fundBalance(state, fxRates = {}, cfg = emergencyConfig(state)) {
   return fundAccounts(state, cfg).reduce((s, a) => s + accountBalanceMain(state, a.id, fxRates), 0);
 }
 
+// The fund against its target: the one typed on the Emergency fund page, or — when the
+// parts of the emergency pot have their own — what those add up to.
+export function fundGoal(state, fxRates = {}, cfg = emergencyConfig(state)) {
+  const pot = safetyPot(state, fxRates), have = fundBalance(state, fxRates, cfg);
+  const target = pot?.byParts ? pot.goal : cfg.target || 0;
+  const pct = target > 0 ? (pot?.byParts ? pot.pct : have / target) : 0;
+  return { have, target: Math.round(target), pct, left: Math.max(0, target * (1 - pct)) };
+}
+
 // Money moving into / out of the fund: transfers between a fund account and a
 // non-fund account, plus any income/expense booked directly on a fund account.
 // Transfers between two fund accounts are internal and skipped.
@@ -82,12 +91,11 @@ export function fundMovements(state, fxRates = {}, cfg = emergencyConfig(state),
   return rows.slice(0, limit);
 }
 
-// When the target is reached at the planned monthly contribution.
-export function fundEta(balance, cfg) {
-  const remaining = Math.max(0, (cfg.target || 0) - balance);
-  if (remaining <= 0) return { done: true, months: 0, date: null };
+// When the target is reached at the planned monthly contribution, with `left` to go.
+export function fundEta(left, cfg) {
+  if (!(left > 0)) return { done: true, months: 0, date: null };
   if (!(cfg.monthlyContribution > 0)) return { done: false, months: null, date: null };
-  const months = Math.ceil(remaining / cfg.monthlyContribution);
+  const months = Math.ceil(left / cfg.monthlyContribution);
   return { done: false, months, date: addMonthsISO(todayISO(), months) };
 }
 

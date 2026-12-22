@@ -2,7 +2,7 @@ import { addMonthsISO, todayISO } from "./utils";
 import { monthIncome, categorySpend, categorySaved, txInMonth, txAmountConverted, isNotSpending, totalBalance, totalAssetsValue, monthUpcomingRecurring, investGainTotal, debtRemaining } from "./calculations";
 import { rollUp, categoryPath, categoryHue } from "./categories";
 import { splitSpending, salaryFlow, dailySpending } from "./flow";
-import { emergencyConfig, fundBalance } from "./emergency";
+import { emergencyConfig, fundGoal } from "./emergency";
 import { brandOf } from "./brands";
 import { freedomTimeline } from "./plan";
 import { dateLocale } from "./i18n";
@@ -72,7 +72,7 @@ export function monthReport(state, key, fxRates = {}) {
   // where you stand (today's figures)
   const cash = totalBalance(state, fx), assets = totalAssetsValue(state, fx);
   const debts = (state.debts || []).filter((d) => d.status !== "closed" && d.direction === "owe").reduce((s, d) => s + debtRemaining(d), 0);
-  const ef = emergencyConfig(state), efHave = fundBalance(state, fx, ef);
+  const ef = fundGoal(state, fx);
 
   // next month's commitments
   const nk = shift(key, 1);
@@ -101,7 +101,7 @@ export function monthReport(state, key, fxRates = {}) {
     key, cur, prev, avg: { spent: avg("spent"), flex: avg("flex"), income: avg("income") }, trend, groups,
     flow: salaryFlow(state, key, fx), days, nDays, lastDay, limit, flexSpent, crossed, noSpendDays, bigDay: bigDay ? { day: Number(bigDay[0]), v: bigDay[1].total } : null,
     biggest, topShops,
-    stand: { cash, assets, debts, net: cash + assets - debts, invest: investGainTotal(state, fx), ef: { have: efHave, target: ef.target || 0, essential: ef.essentialMonthly || 0 } },
+    stand: { cash, assets, debts, net: cash + assets - debts, invest: investGainTotal(state, fx), ef: { have: ef.have, target: ef.target, pct: ef.pct, essential: emergencyConfig(state).essentialMonthly || 0 } },
     nextDue, nextDueTotal: nextDue.reduce((s, r) => s + r.v, 0), nextKey: nk, free, notes, currency: state.meta.currency,
   };
 }

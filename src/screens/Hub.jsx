@@ -9,7 +9,7 @@ import {
 } from "../lib/calculations";
 import { rollUp, categoryHue, categoryPath, childrenOf } from "../lib/categories";
 import { splitSpending, dailySpending } from "../lib/flow";
-import { emergencyConfig, isEmergencyConfigured, fundBalance } from "../lib/emergency";
+import { isEmergencyConfigured, fundGoal } from "../lib/emergency";
 import { zakatConfig, zakatDate } from "../lib/zakat";
 import { comingUp } from "../lib/plan";
 import { L, dateLocale } from "../lib/i18n";
@@ -93,8 +93,7 @@ export function WealthScreen({ state, fxRates, onNav }) {
   const cashPct = Math.max(0, cash) / pos;
   const inv = investAccountsList(state);
   const efOn = isEmergencyConfigured(state);
-  const ef = efOn ? emergencyConfig(state) : null;
-  const efHave = efOn ? fundBalance(state, fxRates, ef) : 0;
+  const ef = efOn ? fundGoal(state, fxRates) : null;
   const Z = zakatDate(zakatConfig(state));
   const ic = (I, c) => <I size={17} color={c} strokeWidth={1.9} />;
   return (
@@ -123,8 +122,8 @@ export function WealthScreen({ state, fxRates, onNav }) {
         <Box>
           {inv.length > 0 && <Item last={!efOn} icon={ic(TrendingUp, "#7C5CD6")} bg="#7C5CD61F" title={L("Investments", "الاستثمارات")} sub={L("Part of your assets", "جزء من أصولك") + " · " + inv.map((a) => a.name).join(", ")} value={fr(investValueTotal(state, fxRates))} onClick={() => onNav("investments")} />}
           {efOn && <Item last icon={ic(ShieldCheck, t.green)} bg={t.green + "1F"} title={L("Emergency fund", "محفظة الطوارئ")}
-            sub={L("Part of your cash", "جزء من الكاش") + (ef.target > 0 ? ` · ${efHave >= ef.target ? L("target reached", "وصلت للهدف") : `${Math.round((efHave / ef.target) * 100)}% ${L("of target", "من الهدف")}`}` : "")}
-            value={fr(efHave)} onClick={() => onNav("emergency")} />}
+            sub={L("Part of your cash", "جزء من الكاش") + (ef.target > 0 ? ` · ${ef.pct >= 1 ? L("target reached", "وصلت للهدف") : `${Math.min(99, Math.round(ef.pct * 100))}% ${L("of target", "من الهدف")}`}` : "")}
+            value={fr(ef.have)} onClick={() => onNav("emergency")} />}
         </Box>
       </>}
 

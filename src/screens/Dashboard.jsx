@@ -22,7 +22,7 @@ import { SalaryBar } from "../components/SalaryFlow";
 import { WalletStack, cardBg } from "../components/Wallet";
 import { walletCards, QuickRow, NextUp } from "../components/HomeWallet";
 import { isNotSpending } from "../lib/calculations";
-import { emergencyConfig, isEmergencyConfigured, fundBalance, fundCoverageMonths } from "../lib/emergency";
+import { emergencyConfig, isEmergencyConfigured, fundGoal, fundCoverageMonths } from "../lib/emergency";
 import { zakatConfig, zakatDate, computeZakat, paidInfo } from "../lib/zakat";
 import { L, isAr, dateLocale } from "../lib/i18n";
 
@@ -238,16 +238,14 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
       </div>
     </div>) });
   if (!wallet && isEmergencyConfigured(state)) {
-    const cfg = emergencyConfig(state);
-    const fb = fundBalance(state, fxRates, cfg);
-    const pct = cfg.target > 0 ? fb / cfg.target : 0;
-    const months = fundCoverageMonths(fb, cfg);
+    const { have: fb, target, pct } = fundGoal(state, fxRates);
+    const months = fundCoverageMonths(fb, emergencyConfig(state));
     cards.push({ id: "ef", nav: "emergency", label: "Emergency fund", bg: "#B4441C", body: (
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[12px]" style={{ color: look.sub }}><ShieldCheck size={14} /> {L("Emergency fund", "صندوق الطوارئ")}</div>
           <div className="mt-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: 1.1 }}>{Math.round(pct * 100)}%</div>
-          <div className="text-[13px] mt-3 opacity-95">{fmtNum(fb)} {L("of", "من")} {fmtNum(cfg.target)}</div>
+          <div className="text-[13px] mt-3 opacity-95">{fmtNum(fb)} {L("of", "من")} {fmtNum(target)}</div>
           {months != null && <div className="text-[12px] mt-1" style={{ color: look.sub }}>{L(`Lasts ${months.toFixed(1)} months`, `يكفي ${months.toFixed(1)} شهور`)}</div>}
         </div>
         <LiquidGlass pct={pct} width={84} height={130} top={months != null ? months.toFixed(1) : null} bottom={months != null ? "months" : null}
@@ -336,8 +334,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const house = owners.length ? houseMonth(shared, owners[0].id, nowKey) : null;
   const invList = investAccountsList(state);
   const efOn = isEmergencyConfigured(state);
-  const efCfg = efOn ? emergencyConfig(state) : null;
-  const efHave = efOn ? fundBalance(state, fxRates, efCfg) : 0;
+  const ef = efOn ? fundGoal(state, fxRates) : null;
   const R = (n) => fmtNum(Math.abs(n) >= 100 ? Math.round(n) : n);
   const Tile = ({ icon: I, color, label, value, valueColor, sub, go }) => (
     <Card className="p-3.5 flex flex-col" style={{ minHeight: 118 }} onClick={() => onNav(go)}>
@@ -354,7 +351,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
     household: house && { icon: Users, color: "#D9488B", label: L("Home money", "مصروف البيت"), value: L(`${R(house.balance)} left`, `فاضل ${R(house.balance)}`), valueColor: house.balance >= 0 ? t.green : t.red, sub: L(`spent ${R(house.spent)} of ${R(house.pot)}`, `اتصرف ${R(house.spent)} من ${R(house.pot)}`), go: "household" },
     accounts: { icon: Landmark, color: "#2E6FD8", label: L("Accounts", "الحسابات"), value: R(bal), sub: L(`${accounts.length} accounts`, `${accounts.length} حساب`), go: "accounts" },
     upcoming: { icon: CalendarClock, color: "#0E8F9A", label: L("Coming up", "الجاي"), value: sal ? L("Payday", "المرتب") : nextOut ? nextOut.name : L("Nothing due", "مفيش حاجة"), sub: sal ? `${dIn(sal.date)}${nextOut ? L(` · then ${nextOut.name}`, ` · وبعده ${nextOut.name}`) : ""}` : nextOut ? `${dIn(nextOut.date)} · ${R(nextOut.amount)}${nextOut.cur !== currency ? " " + nextOut.cur : ""}` : "", go: "upcoming" },
-    emergency: efOn && { icon: ShieldCheck, color: t.green, label: L("Emergency fund", "محفظة الطوارئ"), value: R(efHave), sub: efCfg.target > 0 ? (efHave >= efCfg.target ? L(`target ${R(efCfg.target)} ✓`, `الهدف ${R(efCfg.target)} ✓`) : L(`${Math.round((efHave / efCfg.target) * 100)}% of ${R(efCfg.target)}`, `${Math.round((efHave / efCfg.target) * 100)}% من ${R(efCfg.target)}`)) : "", go: "emergency" },
+    emergency: efOn && { icon: ShieldCheck, color: t.green, label: L("Emergency fund", "محفظة الطوارئ"), value: R(ef.have), sub: ef.target > 0 ? (ef.pct >= 1 ? L(`target ${R(ef.target)} ✓`, `الهدف ${R(ef.target)} ✓`) : L(`${Math.round(ef.pct * 100)}% of ${R(ef.target)}`, `${Math.round(ef.pct * 100)}% من ${R(ef.target)}`)) : "", go: "emergency" },
     investments: invList.length > 0 && { icon: TrendingUp, color: "#7C5CD6", label: L("Investments", "الاستثمارات"), value: R(investValueTotal(state, fxRates)), sub: invList.map((a) => a.name).join(" · "), go: "investments" },
     assets: { icon: Gem, color: "#B7791F", label: L("Assets", "الأصول"), value: R(assetsVal), sub: L("gold, property…", "دهب، عقارات…"), go: "assets" },
     reports: { icon: BarChart3, color: "#5B4BDB", label: L("Reports", "التقارير"), value: L("Trends", "المقارنات"), sub: L("month by month", "شهر بشهر"), go: "reports" },

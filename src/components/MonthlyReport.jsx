@@ -258,8 +258,8 @@ export default function MonthlyReport({ state, fxRates, initialKey, name, onClos
         </div>
         {ef.target > 0 && (
           <div className="rp-keep" style={{ marginTop: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><b>Emergency fund</b><span>{f(ef.have)} of {f(ef.target)} · <b>{Math.round(Math.min(1, ef.have / ef.target) * 100)}%</b>{ef.essential > 0 ? ` · covers ${(ef.have / ef.essential).toFixed(1)} months` : ""}</span></div>
-            <div style={{ height: 10, borderRadius: 5, background: C.bg, marginTop: 5 }}><div style={{ height: 10, borderRadius: 5, width: `${Math.min(100, (ef.have / ef.target) * 100)}%`, background: C.left }} /></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><b>Emergency fund</b><span>{f(ef.have)} of {f(ef.target)} · <b>{Math.round(Math.min(1, ef.pct) * 100)}%</b>{ef.essential > 0 ? ` · covers ${(ef.have / ef.essential).toFixed(1)} months` : ""}</span></div>
+            <div style={{ height: 10, borderRadius: 5, background: C.bg, marginTop: 5 }}><div style={{ height: 10, borderRadius: 5, width: `${Math.min(100, ef.pct * 100)}%`, background: C.left }} /></div>
           </div>
         )}
 

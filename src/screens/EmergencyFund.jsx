@@ -6,7 +6,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FREQUENCIES } from "../lib/constants";
 import { fmtNum, fmtDate, fmtDateLong, uid } from "../lib/utils";
 import {
-  emergencyConfig, isEmergencyConfigured, fundAccounts, fundBalance, fundMovements, fundEta,
+  emergencyConfig, isEmergencyConfigured, fundAccounts, fundGoal, fundMovements, fundEta,
   fundCoverageMonths, jobLossRunway, accountBalanceMain,
 } from "../lib/emergency";
 import { safetyPot, tr } from "../lib/pots";
@@ -58,17 +58,18 @@ export function EmergencyFundSetupForm({ state, onSave }) {
   const active = state.accounts.filter((a) => a.status === "active" && a.type !== "credit");
   const toggle = (id) => setAccountIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const pot = safetyPot(state);
-  const canSave = (accountIds.length > 0 || !!pot) && parseFloat(target) > 0;
+  const canSave = !!pot?.byParts || ((accountIds.length > 0 || !!pot) && parseFloat(target) > 0);
   return (
     <div>
-      {pot && <div className="text-[13px] mb-5" style={{ color: t.textSoft }} data-no-tr>{L(`The fund is your “${tr(pot.name)}” pot. Change what’s in it from the Pots page.`, `الصندوق هو «${tr(pot.name)}» في صفحة الصناديق. غيّر اللي فيه من هناك.`)}</div>}
+      {pot && <div className="text-[13px] mb-5" style={{ color: t.textSoft }} data-no-tr>{pot.byParts ? L(`The fund is your “${tr(pot.name)}” pot, and its target is what the targets of its parts add up to. Change both from the Pots page.`, `الصندوق هو «${tr(pot.name)}» في صفحة الصناديق، وهدفه مجموع أهداف أجزائه. غيّرهم من هناك.`)
+        : L(`The fund is your “${tr(pot.name)}” pot. Change what’s in it from the Pots page.`, `الصندوق هو «${tr(pot.name)}» في صفحة الصناديق. غيّر اللي فيه من هناك.`)}</div>}
       {!pot && <><FieldLabel>Accounts that hold the fund</FieldLabel>
       <MultiPills options={active} values={accountIds} onToggle={toggle} getLabel={(a) => a.name} getSub={(a) => (a.currency && a.currency !== state.meta.currency ? a.currency : null)} />
       <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>
         e.g. the cash you keep at home + the savings account you can withdraw from anytime. No account for it yet? Add it from Accounts first.
       </div></>}
-      <div className="mt-5"><FieldLabel>Target ({state.meta.currency})</FieldLabel>
-        <TextInput type="number" inputMode="decimal" value={target} onChange={setTarget} placeholder="250000" /></div>
+      {!pot?.byParts && <div className="mt-5"><FieldLabel>Target ({state.meta.currency})</FieldLabel>
+        <TextInput type="number" inputMode="decimal" value={target} onChange={setTarget} placeholder="250000" /></div>}
       <div className="mt-5"><FieldLabel>Planned monthly top-up ({state.meta.currency})</FieldLabel>
         <TextInput type="number" inputMode="decimal" value={monthly} onChange={setMonthly} placeholder="30000" /></div>
       <div className="mt-5"><FieldLabel>Essential monthly cost — lean budget ({state.meta.currency})</FieldLabel>
@@ -112,8 +113,7 @@ export function EmergencyFundCard({ state, fxRates, onOpen }) {
     );
   }
   const cfg = emergencyConfig(state);
-  const bal = fundBalance(state, fxRates, cfg);
-  const pct = cfg.target > 0 ? (bal / cfg.target) * 100 : 0;
+  const { have: bal, target, pct: part } = fundGoal(state, fxRates, cfg), pct = part * 100;
   const cover = fundCoverageMonths(bal, cfg);
   return (
     <div className="px-4 mt-3">
@@ -123,7 +123,7 @@ export function EmergencyFundCard({ state, fxRates, onOpen }) {
           <ChevronRight size={15} color={t.textSoft} />
         </div>
         <div className="flex items-baseline justify-between mt-1">
-          <div><Amount value={bal} size="lg" /> <span className="text-[12px]" style={{ color: t.textSoft }}>/ {fmtNum(cfg.target)}</span></div>
+          <div><Amount value={bal} size="lg" /> <span className="text-[12px]" style={{ color: t.textSoft }}>/ {fmtNum(target)}</span></div>
           {cover != null && <div className="text-[12px] font-medium" style={{ color: t.blue }}>≈ {fmtMonths(cover)} months</div>}
         </div>
         <div className="mt-2"><ProgressBar pct={pct} color={t.blue} /></div>
@@ -145,9 +145,8 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
   const cfg = emergencyConfig(state);
   const configured = isEmergencyConfigured(state);
 
-  const bal = fundBalance(state, fxRates, cfg);
-  const pct = cfg.target > 0 ? (bal / cfg.target) * 100 : 0;
-  const eta = fundEta(bal, cfg);
+  const { have: bal, target, pct: part, left } = fundGoal(state, fxRates, cfg), pct = part * 100;
+  const eta = fundEta(left, cfg);
   const cover = fundCoverageMonths(bal, cfg);
   const accounts = fundAccounts(state, cfg);
   const pot = useMemo(() => safetyPot(state, fxRates), [state, fxRates]); // the fund as a pot: its own amount, not the whole account
@@ -194,7 +193,7 @@ export default function EmergencyFundScreen({ state, fxRates, onEditSetup, onAdd
           <div className="text-[12px] tracking-wide opacity-70">In the fund</div>
           <div className="mt-1 flex items-baseline gap-x-2 flex-wrap">
             <span style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{fmtNum(bal)}</span>
-            <span className="text-[14px] opacity-70">/ {fmtNum(cfg.target)} {cur}</span>
+            <span className="text-[14px] opacity-70">/ {fmtNum(target)} {cur}</span>
           </div>
           </div>
           <LiquidGlass pct={pct / 100} width={96} height={124} top={cover != null ? (cover >= 10 ? Math.round(cover) : cover.toFixed(1)) : `${Math.round(pct)}%`} bottom={cover != null ? "months" : "of target"}

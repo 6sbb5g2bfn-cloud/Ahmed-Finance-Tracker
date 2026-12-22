@@ -1,6 +1,6 @@
 import { monthCard } from "./home";
 import { upcomingPayments } from "./calculations";
-import { emergencyConfig, fundBalance, fundCoverageMonths } from "./emergency";
+import { emergencyConfig, fundGoal, fundCoverageMonths } from "./emergency";
 
 /* The few numbers the iPhone widget shows. The app saves them every time it
    opens (extras.widget) and /api/widget hands them to the widget by key. */
@@ -8,14 +8,14 @@ export function widgetSnapshot(state, fxRates = {}) {
   const mc = monthCard(state, fxRates);
   const next = upcomingPayments(state, 60).slice(0, 3).map((u) => ({ name: u.name, date: u.date, amount: Math.round(u.amount || 0) }));
   const cfg = emergencyConfig(state);
-  const fb = fundBalance(state, fxRates, cfg);
+  const ef = fundGoal(state, fxRates, cfg);
   const gold = (state.assets || []).filter((a) => a.type === "gold").reduce((s, a) => s + (a.currentValue || 0), 0);
   return {
     currency: state.meta.currency,
     perDay: Math.round(mc.perDay || 0), left: Math.round(mc.left || 0), limit: Math.round(mc.plan || 0), spent: Math.round(mc.spent || 0),
     pct: mc.plan > 0 ? Math.round((mc.spent / mc.plan) * 100) : null, daysToPayday: mc.daysToPayday,
-    next, emergencyPct: cfg.target > 0 ? Math.round((fb / cfg.target) * 100) : null,
-    emergencyMonths: (() => { const m = fundCoverageMonths(fb, cfg); return m != null ? Math.round(m * 10) / 10 : null; })(),
+    next, emergencyPct: ef.target > 0 ? Math.round(ef.pct * 100) : null,
+    emergencyMonths: (() => { const m = fundCoverageMonths(ef.have, cfg); return m != null ? Math.round(m * 10) / 10 : null; })(),
     gold: Math.round(gold),
   };
 }

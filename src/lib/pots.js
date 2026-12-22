@@ -100,9 +100,13 @@ export function computePots(state, fxRates = {}, funds = savedPots(state)) {
     });
     const held = items.reduce((s, it) => s + it.main, 0);
     const itemsTarget = items.reduce((s, it) => s + toMain(num(it.target), it.currency), 0);
-    const goal = kind === "safety" && num(state.meta.emergencyFund?.target) > 0 ? num(state.meta.emergencyFund.target) : num(pot.goal) || itemsTarget;
+    // An emergency pot is full when each part is: its target is what the parts add up to,
+    // and what's over in one of them doesn't make up for another.
+    const byParts = kind === "safety" && itemsTarget > 0;
+    const goal = byParts ? itemsTarget : kind === "safety" && num(state.meta.emergencyFund?.target) > 0 ? num(state.meta.emergencyFund.target) : num(pot.goal) || itemsTarget;
+    const counts = byParts ? items.reduce((s, it) => s + Math.min(it.main, toMain(num(it.target), it.currency)), 0) : held;
     const [look, medal] = KIND_LOOK[kind] || KIND_LOOK.goal;
-    return { ...pot, kind, items, held, goal, pct: goal > 0 ? held / goal : null,
+    return { ...pot, kind, items, held, goal, byParts, pct: goal > 0 ? counts / goal : null,
       look: lookFor(pot, look), medal: pot.medal || medal };
   });
   return { list, splits, total: list.reduce((s, p) => s + p.held, 0) };
@@ -110,6 +114,26 @@ export function computePots(state, fxRates = {}, funds = savedPots(state)) {
 
 // The account your pots are parts of (Thndr Clouds), if there is one.
 export const splitAccount = (state) => computePots(state).splits[0]?.acc || null;
+
+/* An account split between pots counts, among the money you spend from, only for the
+   pot you live on. → { [accountId]: { name, value, aside } }, in the account's currency. */
+export function livingParts(state) {
+  const all = {};
+  for (const p of computePots(state).list) for (const it of p.items) {
+    if (!it.part) continue;
+    const o = (all[it.acc.id] = all[it.acc.id] || { name: "", value: 0, aside: 0 });
+    if (p.kind === "living") { o.name = o.name || tr(p.name); o.value += it.value; } else o.aside = r2(o.aside + it.value);
+  }
+  return Object.fromEntries(Object.entries(all).filter(([, o]) => o.name));
+}
+// …and what the other pots keep aside in those accounts, in the main currency.
+export function setAside(state, fxRates = {}, parts = livingParts(state)) {
+  const cur = state.meta.currency;
+  return Object.entries(parts).reduce((s, [id, o]) => {
+    const c = state.accounts.find((a) => a.id === id)?.currency || cur;
+    return s + (c === cur ? o.aside : o.aside * (fxRates[c] || 1));
+  }, 0);
+}
 
 // The emergency pot, once it has an amount of its own.
 export function safetyPot(state, fxRates = {}) {
