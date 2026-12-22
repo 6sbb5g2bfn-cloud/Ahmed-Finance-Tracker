@@ -41,6 +41,8 @@ import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/Emergency
 import ZakatScreen from "./screens/Zakat";
 import PotsScreen from "./screens/Pots";
 import PlansScreen, { PlanPage } from "./screens/Plans";
+import MatchScreen from "./screens/Match";
+import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
 import { addToPart, patchItem, potsOn, safetyPot, savedPots, shareReturn, splitAccount, tr } from "./lib/pots";
@@ -61,7 +63,7 @@ const TITLES = {
   debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
-  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"],
+  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"], match: ["Match my balances", "طابق الأرصدة"],
   freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"],
   import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
 };
@@ -455,6 +457,29 @@ function FinanceApp({ userId, userEmail }) {
     }
     if (n) { sounds.added(); toast(`${n} transactions added`); }
     return n;
+  };
+  // Match my balances: each difference becomes a correction on its account, kept out of your spending.
+  const handleMatch = async (off, ids) => {
+    try {
+      const cats = {}, rows = off.filter((x) => !x.gap.back), kind = (x) => (x.gap.diff < 0 ? "expense" : "income");
+      for (const type of new Set(rows.map(kind))) {
+        let cat = adjustCategory(appState, type);
+        if (!cat) {
+          cat = await db.setCategoryExcluded(userId, (await db.createCategory(userId, L("Balance corrections", "تسويات"), type)).id, true);
+          replaceIn("categories", cat);
+        }
+        cats[type] = cat.id;
+      }
+      if (rows.length) {
+        const saved = await db.createTransactions(userId, rows.map((x) => ({ type: kind(x), amount: Math.abs(x.gap.diff), categoryId: cats[kind(x)], accountId: x.acc.id, toAccountId: null, date: todayISO(), notes: L("Balance matched", "مطابقة الرصيد") })));
+        setAppState((p) => ({ ...p, transactions: [...p.transactions, ...saved] }));
+      }
+      for (const x of off) if (x.gap.back) await handleAddReturn(x.acc, x.gap.diff);
+      handleSaveExtras({ matched: { ...(appState.meta.extras?.matched || {}), ...Object.fromEntries(ids.map((id) => [id, todayISO()])) } }, true);
+      sounds.added(); goBack();
+      toast(!off.length ? L("Everything matches", "كله مظبوط") : off.length === 1 ? L("1 difference saved", "اتسجّل فرق واحد") : L(`${off.length} differences saved`, `اتسجّل ${off.length} فروق`));
+      return true;
+    } catch (e) { errorToast(e); return false; }
   };
   // A found subscription → a monthly recurring payment, so it gets reminders.
   const handleTrackSubscription = async (s) => {
@@ -1033,7 +1058,7 @@ function FinanceApp({ userId, userEmail }) {
             onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)}
             cardStyleId={appearance.cards} motion={appearance.motion !== false} />}
           {activeTab === "transactions" && <TransactionsScreen state={appState} onEdit={openEditTx} onAdd={openAddTx} onDelete={handleDeleteTransaction} onRepeat={handleRepeat} />}
-          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => navigate("account", { id: a.id, name: a.name })} onRestore={handleRestoreAccount} />}
+          {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => navigate("account", { id: a.id, name: a.name })} onRestore={handleRestoreAccount} onMatch={() => navigate("match")} />}
           {activeTab === "account" && <AccountPage state={appState} accountId={route.params?.id}
               onSavePots={(id, list) => handleSaveExtras({ pots: { ...(appState.meta.extras?.pots || {}), [id]: list } }, true)}
               onAddReturn={handleAddReturn} onOpenPots={(id) => navigate("funds", { open: id })}
@@ -1066,6 +1091,8 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id}
             onSave={(p) => handleSaveExtras({ plans: [p, ...savedPlans(appState).filter((x) => x.id !== p.id)] })}
             onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
+          {activeTab === "match" && <MatchScreen state={appState} fxRates={fxRates} onSave={handleMatch} onThndr={splitAccount(appState) ? pickThndr : null}
+            onAdd={(acc, gap) => setTxSheet({ mode: "add", data: { type: gap.diff < 0 ? "expense" : "income", accountId: acc.id, amount: Math.abs(gap.diff), date: todayISO(), notes: "" } })} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
