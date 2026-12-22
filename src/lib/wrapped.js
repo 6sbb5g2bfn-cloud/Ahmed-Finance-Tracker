@@ -1,4 +1,4 @@
-import { monthExpense, monthIncome, monthSaved, categorySpend, txInMonth, isNotSpending, txAmountConverted } from "./calculations";
+import { monthExpense, monthIncome, monthSaved, categorySpend, txInMonth, isNotSpending, txOwnCost } from "./calculations";
 import { rollUp, categoryPath } from "./categories";
 import { addMonthsISO, todayISO } from "./utils";
 import { dateLocale } from "./i18n";
@@ -32,7 +32,7 @@ export function buildWrapped(state, key, fxRates = {}) {
   let biggest = null;
   for (const t of txs) {
     if (t.type !== "expense" || isNotSpending(state, t.categoryId)) continue;
-    const v = txAmountConverted(state, t, fxRates);
+    const v = txOwnCost(state, t, fxRates);
     if (!biggest || v > biggest.v) biggest = { t, v };
   }
   // most-bought thing on scanned receipts

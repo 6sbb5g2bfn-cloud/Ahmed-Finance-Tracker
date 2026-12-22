@@ -211,14 +211,15 @@ function DebtCard({ d, mainCurrency, onEdit, onPay }) {
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between" onClick={onEdit}>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <IconBadge bg={t.bgAlt}><User size={16} color={t.text} /></IconBadge>
-          <div>
+          <div className="min-w-0">
             <div className="text-[14px] font-medium">{d.person}</div>
-            <div className="text-[12px]" style={{ color: t.textSoft }}>{d.dueDate ? "Due " + fmtDate(d.dueDate) : "No due date"}</div>
+            {d.notes && <div dir="auto" className="l-cut text-[12.5px]" style={{ overflowWrap: "anywhere" }}>{d.notes}</div>}
+            <div className="text-[12px]" style={{ color: t.textSoft }}>{d.dueDate ? "Due " + fmtDate(d.dueDate) : d.notes ? fmtDate(d.date) : "No due date"}</div>
           </div>
         </div>
-        <div className="text-right">
+        <div className="text-right shrink-0">
           <Amount value={remaining} size="sm" tone={settled ? undefined : d.direction === "owed" ? "pos" : "neg"} />
           <div className="text-[11px]" style={{ color: t.textFaint }}>
             of {fmtNum(d.amount)}{d.currency && d.currency !== mainCurrency ? ` ${d.currency}` : ""}

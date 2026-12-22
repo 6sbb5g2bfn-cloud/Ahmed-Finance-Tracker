@@ -1,5 +1,5 @@
 import { addMonthsISO, todayISO } from "./utils";
-import { monthIncome, categorySpend, categorySaved, txInMonth, txAmountConverted, isNotSpending, totalBalance, totalAssetsValue, monthUpcomingRecurring, investGainTotal, debtRemaining } from "./calculations";
+import { monthIncome, categorySpend, categorySaved, txInMonth, txOwnCost, isNotSpending, totalBalance, totalAssetsValue, monthUpcomingRecurring, investGainTotal, debtRemaining } from "./calculations";
 import { rollUp, categoryPath, categoryHue } from "./categories";
 import { splitSpending, salaryFlow, dailySpending } from "./flow";
 import { emergencyConfig, fundGoal } from "./emergency";
@@ -63,10 +63,10 @@ export function monthReport(state, key, fxRates = {}) {
 
   // biggest single payments and the shops you used most
   const txs = txInMonth(state, key).filter((t) => t.type === "expense" && !isNotSpending(state, t.categoryId));
-  const biggest = txs.map((t) => ({ t, v: txAmountConverted(state, t, fx) })).sort((a, b) => b.v - a.v).slice(0, 6)
+  const biggest = txs.map((t) => ({ t, v: txOwnCost(state, t, fx) })).sort((a, b) => b.v - a.v).slice(0, 6)
     .map(({ t, v }) => ({ id: t.id, date: t.date, v, cat: categoryPath(state.categories, t.categoryId) || "Uncategorized", note: t.notes || "", brand: brandOf(t) }));
   const shops = {};
-  for (const t of txs) { const b = brandOf(t); if (!b) continue; (shops[b.id] = shops[b.id] || { brand: b, v: 0, n: 0 }); shops[b.id].v += txAmountConverted(state, t, fx); shops[b.id].n++; }
+  for (const t of txs) { const b = brandOf(t); if (!b) continue; (shops[b.id] = shops[b.id] || { brand: b, v: 0, n: 0 }); shops[b.id].v += txOwnCost(state, t, fx); shops[b.id].n++; }
   const topShops = Object.values(shops).sort((a, b) => b.v - a.v).slice(0, 5);
 
   // where you stand (today's figures)

@@ -10,11 +10,11 @@ import { uid, todayISO, addDaysISO, addMonthsISO } from "./utils";
    ========================================================================= */
 const mapAccount = (r) => ({ id: r.id, name: r.name, type: r.type, initialBalance: Number(r.initial_balance), status: r.status, currency: r.currency || null, createdAt: r.created_at?.slice(0, 10) });
 const mapCategory = (r) => ({ id: r.id, name: r.name, type: r.type, icon: r.icon, core: r.core, parentId: r.parent_id || null, excludeFromSpending: !!r.exclude_from_spending });
-const mapReceiptItem = (r) => ({ id: r.id, transactionId: r.transaction_id, name: r.name, quantity: r.quantity != null ? Number(r.quantity) : null, unitPrice: r.unit_price != null ? Number(r.unit_price) : null, amount: Number(r.amount), group: r.item_group || "Other", categoryId: r.category_id || null });
+const mapReceiptItem = (r) => ({ id: r.id, transactionId: r.transaction_id, name: r.name, quantity: r.quantity != null ? Number(r.quantity) : null, unitPrice: r.unit_price != null ? Number(r.unit_price) : null, amount: Number(r.amount), group: r.item_group || "Other", categoryId: r.category_id || null, owedBy: r.owed_by || null });
 const mapTransaction = (r) => ({ id: r.id, type: r.type, amount: Number(r.amount), categoryId: r.category_id, accountId: r.account_id, toAccountId: r.to_account_id, date: r.date, notes: r.notes || "", originalAmount: r.original_amount != null ? Number(r.original_amount) : null, originalCurrency: r.original_currency || null, exchangeRate: r.exchange_rate != null ? Number(r.exchange_rate) : null, toAmount: r.to_amount != null ? Number(r.to_amount) : null, receiptPath: r.receipt_path || null, createdAt: r.created_at });
 const mapRecurring = (r) => ({ id: r.id, name: r.name, commitmentType: r.commitment_type, amount: Number(r.amount), frequency: r.frequency, startDate: r.start_date, endDate: r.end_date, categoryId: r.category_id, accountId: r.account_id, active: r.active, postedDates: r.posted_dates || [] });
 const mapInstallment = (r) => ({ id: r.id, name: r.name, totalAmount: Number(r.total_amount), monthlyPayment: Number(r.monthly_payment), numberOfPayments: r.number_of_payments, startDate: r.start_date, categoryId: r.category_id, accountId: r.account_id, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
-const mapDebt = (r) => ({ id: r.id, direction: r.direction, person: r.person, amount: Number(r.amount), currency: r.currency || null, date: r.date, dueDate: r.due_date, notes: r.notes || "", status: r.status, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
+const mapDebt = (r) => ({ id: r.id, direction: r.direction, person: r.person, amount: Number(r.amount), currency: r.currency || null, date: r.date, dueDate: r.due_date, notes: r.notes || "", status: r.status, transactionId: r.transaction_id || null, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
 const mapBudget = (r) => ({ id: r.id, categoryId: r.category_id, amount: Number(r.amount) });
 const mapGoal = (r) => ({ id: r.id, name: r.name, target: Number(r.target), targetDate: r.target_date, accountId: r.account_id, contributions: (r.contributions || []).map((c) => ({ ...c, amount: Number(c.amount) })) });
 const mapAsset = (r) => ({ id: r.id, name: r.name, type: r.type, currentValue: Number(r.current_value), costBasis: Number(r.cost_basis), purchaseDate: r.purchase_date, weightGrams: r.weight_grams != null ? Number(r.weight_grams) : null, karat: r.karat || null, notes: r.notes || "", createdAt: r.created_at?.slice(0, 10) });
@@ -192,9 +192,10 @@ export async function replaceReceiptItems(userId, transactionId, items) {
   const del = await supabase.from("receipt_items").delete().eq("transaction_id", transactionId).eq("user_id", userId);
   must(del, "Saving receipt items");
   if (!items.length) return [];
+  const owed = items.some((it) => it.owedBy); // every row in one insert needs the same columns
   const rows = items.map((it) => ({
     user_id: userId, transaction_id: transactionId, name: it.name, quantity: it.quantity ?? null,
-    unit_price: it.unitPrice ?? null, amount: it.amount, item_group: it.group || "Other", category_id: it.categoryId || null,
+    unit_price: it.unitPrice ?? null, amount: it.amount, item_group: it.group || "Other", category_id: it.categoryId || null, ...(owed ? { owed_by: it.owedBy || null } : {}),
   }));
   let res = await supabase.from("receipt_items").insert(rows).select();
   if (res.error && /category_id/.test(res.error.message || "")) {
@@ -292,7 +293,7 @@ export async function payInstallment(userId, installment, amount, date, accountI
 export async function createDebt(userId, d) {
   const res = await supabase.from("debts").insert({
     user_id: userId, direction: d.direction, person: d.person, amount: d.amount, currency: d.currency || null, date: d.date,
-    due_date: d.dueDate, notes: d.notes || "", status: d.status || "open", payments: d.payments || [],
+    due_date: d.dueDate || null, notes: d.notes || "", status: d.status || "open", payments: d.payments || [], ...(d.transactionId ? { transaction_id: d.transactionId } : {}),
   }).select().single();
   return mapDebt(must(res, "Creating debt"));
 }
@@ -734,6 +735,15 @@ export async function sendToShared(accountId, amount, date, note) {
   const res = await supabase.rpc("send_to_shared", { p_account: accountId, p_amount: amount, p_date: date, p_note: note || "" });
   if (res.error) throw new Error(/function|schema cache/i.test(res.error.message) ? "Run part 2 of the shared-accounts SQL in Supabase first." : res.error.message);
   return res.data;
+}
+// Move a payment on an account shared with you to another of its owner's categories. Works only
+// while the owner has "Can fix categories" on for that account; nothing else can be changed.
+export async function fixSharedCategory(txId, categoryId) {
+  const res = await supabase.rpc("fix_shared_category", { p_tx: txId, p_category: categoryId });
+  if (res.error) throw new Error(res.error.message);
+}
+export async function setShareCanFix(shareId, on) {
+  must(await supabase.from("account_shares").update({ can_fix: !!on }).eq("id", shareId).select().single(), "Saving");
 }
 export async function unshareAccount(shareId) {
   must(await supabase.from("account_shares").delete().eq("id", shareId), "Stopping the share");

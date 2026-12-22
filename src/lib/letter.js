@@ -21,7 +21,7 @@ export function weekFacts(book, friday) {
   const excluded = (id) => !!(cats.get(id)?.excludeFromSpending || root(id)?.excludeFromSpending);
   const curOf = (id) => { const c = accs.get(id)?.currency; return c && c !== book.main ? c : ""; }; // "" = the main one
   const inMain = (n, accId) => { const cur = curOf(accId); return cur ? n * (book.rate(cur) || 1) : n; };
-  const spentOn = (t) => (book.partsOf ? book.partsOf(t) : [{ categoryId: t.categoryId, amount: inMain(t.amount, t.accountId) }]).filter((p) => !excluded(p.categoryId));
+  const spentOn = (t) => (book.partsOf ? book.partsOf(t) : [{ categoryId: t.categoryId, amount: inMain(t.amount, t.accountId) }]).filter((p) => !p.owedBy && !excluded(p.categoryId));
 
   const from = day(friday, -7), to = day(friday, -1);
   const rows = book.transactions.filter((t) => t.date >= from && t.date <= to);

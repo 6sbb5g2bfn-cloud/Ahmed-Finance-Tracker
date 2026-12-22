@@ -37,7 +37,6 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .lux .l-block { background: transparent !important; border: 0 !important; border-top: 1px solid var(--ml-line-strong) !important; border-radius: 0 !important; padding: 14px 0 0; margin-top: 30px; }
 .lux .l-list { gap: 0; }
 .lux .l-list > .l-card + .l-card { border-top-color: var(--ml-line) !important; }
-.lux .l-leader { border-bottom: 1.5px dotted var(--ml-line-strong); transform: translateY(-3px); min-width: 12px; }
 .lux .l-total { border-bottom: 4px double currentColor; padding-bottom: 2px; }
 .lux .l-badge { background: transparent !important; width: 24px !important; justify-content: flex-start; }
 .lux .l-bar { height: 3px !important; border-radius: 0; background: var(--ml-line) !important; }
@@ -96,3 +95,24 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 @keyframes l-draw { from { stroke-dashoffset: 290; } 70%, to { stroke-dashoffset: 0; } }
 .l-stamp :is(path, circle) { stroke-dasharray: 290; animation: l-draw 1.9s cubic-bezier(.45, 0, .3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .l-draw path, .l-draw circle, .l-stamp path, .l-stamp circle { animation: none; } }
+
+.lux .l-rows { border-top: 1px solid var(--ml-line-strong); }
+.lux .l-quick { border-block: 1px solid var(--ml-line); }
+
+/* ---- the menu: an icon each, like a phone's home screen ---- */
+.lux .l-tile { width: 58px; height: 58px; border-radius: 17px; background: color-mix(in srgb, var(--ml-ink) 8%, transparent); }
+.lux .l-tile svg { width: 25px; height: 25px; }
+
+/* ---- Mist: the same look on frosted sheets, over the drawn background (Backdrop in Ledger.jsx) ---- */
+.mist .l-tile { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); }
+.mist :is(.l-card, .l-block, .l-rows, .l-panel) { background: var(--ml-glass) !important; border: 1px solid var(--ml-glass-edge) !important; border-radius: 20px !important; padding-inline: 16px; }
+.mist .l-card:is(.p-4, .p-3\.5, .p-3, .p-2\.5, .p-5), .mist .l-block { padding: 16px; }
+.mist .l-card.mt-3, .mist .l-block { margin-top: 14px; }
+.mist .l-card .l-card, .mist .l-sheet :is(.l-card, .l-block) { background: transparent !important; border-color: var(--ml-line) !important; }
+.mist .l-panel { padding-block: 16px; }
+.mist .l-list { gap: 10px; }
+.mist .l-list > .l-card { padding: 16px; }
+.mist .l-quick { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: 20px; }
+.mist .l-sum { border-top: 1px solid var(--ml-line); padding-bottom: 14px; }
+.mist .l-strip { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: 20px; padding-inline: 16px; }
+.mist .l-sec { margin-top: 26px; margin-bottom: 10px; }

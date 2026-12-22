@@ -1,4 +1,4 @@
-import { categorySpend, categorySaved, monthIncome, txInMonth, isNotSpending, txAmountConverted } from "./calculations";
+import { categorySpend, categorySaved, monthIncome, txInMonth, isNotSpending, txCategoryParts } from "./calculations";
 import { monthCardConfig } from "./home";
 import { rollUp } from "./categories";
 import { addMonthsISO, thisMonthKey } from "./utils";
@@ -14,14 +14,32 @@ const catName = (state, id) => state.categories.find((c) => c.id === id)?.name |
 // Spending split into commitments (fixed) and the rest (flexible), using the
 // month card's commitments list.
 export function splitSpending(state, key, fxRates = {}) {
-  const cfg = monthCardConfig(state);
-  const out = new Set(cfg.exclude);
+  const isFixed = fixedTest(state);
   const fixed = {}, flex = {};
-  for (const [cid, v] of Object.entries(categorySpend(state, key, fxRates))) {
-    const c = state.categories.find((x) => x.id === cid);
-    (out.has(cid) || (c?.parentId && out.has(c.parentId)) ? fixed : flex)[cid] = v;
+  for (const [cid, v] of Object.entries(categorySpend(state, key, fxRates))) (isFixed(cid) ? fixed : flex)[cid] = v;
+  return { fixed, flex, limit: monthCardConfig(state).limit };
+}
+// Is this category one of the month's commitments (rent, allowance, gym…)?
+export function fixedTest(state) {
+  const out = new Set(monthCardConfig(state).exclude), parent = new Map(state.categories.map((c) => [c.id, c.parentId]));
+  return (cid) => out.has(cid) || (!!parent.get(cid) && out.has(parent.get(cid)));
+}
+
+/* Every expense of a month as the shares it's made of, each filed under one heading:
+   flex (what the limit counts), fixed, saved, adjust (balance corrections) or owed (someone owes you for it). */
+export function monthShares(state, key, fxRates = {}) {
+  const isFixed = fixedTest(state), rows = [];
+  const fix = new Set(state.categories.filter((c) => c.excludeFromSpending && /تسوي|فروق|adjust|correction/i.test(c.name)).map((c) => c.id));
+  for (const tx of txInMonth(state, key)) {
+    if (tx.type !== "expense") continue;
+    const parts = txCategoryParts(state, tx, fxRates);
+    for (const p of parts) {
+      const parent = state.categories.find((c) => c.id === p.categoryId)?.parentId;
+      const kind = p.owedBy ? "owed" : isNotSpending(state, p.categoryId) ? (fix.has(p.categoryId) || fix.has(parent) ? "adjust" : "saved") : isFixed(p.categoryId) ? "fixed" : "flex";
+      rows.push({ ...p, tx, kind, split: parts.length > 1 });
+    }
   }
-  return { fixed, flex, limit: cfg.limit };
+  return rows.sort((a, b) => (a.tx.date < b.tx.date ? 1 : a.tx.date > b.tx.date ? -1 : (b.tx.createdAt || "").localeCompare(a.tx.createdAt || "")));
 }
 
 const sum = (m) => Object.values(m).reduce((s, v) => s + v, 0);
@@ -60,10 +78,11 @@ export function defaultFlowMonth(state, fxRates = {}) {
 export function dailySpending(state, key, fxRates = {}) {
   const days = {};
   for (const t of txInMonth(state, key)) {
-    if (t.type !== "expense" || isNotSpending(state, t.categoryId)) continue;
+    if (t.type !== "expense") continue;
+    const v = txCategoryParts(state, t, fxRates).reduce((s, p) => s + (p.owedBy || isNotSpending(state, p.categoryId) ? 0 : p.amount), 0);
+    if (!(v > 0)) continue;
     const d = Number(t.date.slice(8, 10));
     (days[d] = days[d] || { total: 0, items: [] });
-    const v = txAmountConverted(state, t, fxRates);
     days[d].total += v; days[d].items.push({ tx: t, v });
   }
   return days;

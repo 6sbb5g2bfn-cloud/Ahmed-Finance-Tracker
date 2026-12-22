@@ -23,7 +23,9 @@ export default function BottomNav({ active, onNav, onAdd, pots }) {
     { id: "menu", label: L("Menu", "القائمة"), icon: Menu },
   ];
   if (t.lux) return (
-    <nav className="fixed left-0 right-0 bottom-0 z-40 grid grid-cols-5" data-no-tr style={{ maxWidth: 480, margin: "0 auto", background: t.bg, borderTop: `1px solid ${t.line}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <nav className="fixed left-0 right-0 bottom-0 z-40 grid grid-cols-5" data-no-tr style={t.mist
+      ? { maxWidth: 456, margin: "0 auto", left: 12, right: 12, bottom: "max(10px, calc(env(safe-area-inset-bottom) - 8px))", borderRadius: 26, background: t.glass, border: `1px solid ${t.glassEdge}`, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", boxShadow: "0 10px 30px -12px rgba(23,35,43,.35)" }
+      : { maxWidth: 480, margin: "0 auto", background: t.bg, borderTop: `1px solid ${t.line}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
       {items.map((it) => {
         if (!it) return <button key="add" data-tour="add" onClick={onAdd} aria-label={L("Add transaction or scan a receipt", "إضافة معاملة أو تصوير فاتورة")} className="l-keep flex items-center justify-center active:opacity-70" style={{ height: 66 }}><Coin ink={t.dark ? t.text : t.ink} paper={t.bg} size={54} /></button>;
         const on = active === it.id;

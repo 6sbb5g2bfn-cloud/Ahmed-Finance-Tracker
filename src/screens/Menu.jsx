@@ -1,99 +1,66 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
-  Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X, Mail, MessageSquareText,
+  Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Home, Repeat, RefreshCw, Target, PieChart, CalendarRange, CalendarClock, Flag, HandCoins, Building2, ArrowLeftRight,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, GalleryHorizontalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Tag, X, Mail, MessageSquareText,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
-import { fmtNum, fmtDate, daysBetween, thisMonthKey, todayISO } from "../lib/utils";
-import { accountValue, investAccountsList, investValueTotal, totalAssetsValue, totalBalance, totalOwed } from "../lib/calculations";
-import { salaryExpected, monthCard } from "../lib/home";
-import { computePots, livingParts, setAside } from "../lib/pots";
-import { fundGoal, isEmergencyConfigured } from "../lib/emergency";
-import { zakatConfig, zakatDate, zakatOn } from "../lib/zakat";
-import { savedPlans } from "../lib/plans";
-import { comingUp } from "../lib/plan";
-import { fridayOf } from "../lib/letter";
-import { houseMonth, sharedOwners } from "../components/Shared";
-import { IndexRow } from "../components/Ledger";
+import { fmtNum } from "../lib/utils";
+import { accountValue } from "../lib/calculations";
+import { salaryExpected } from "../lib/home";
 import { L } from "../lib/i18n";
 import { Screen } from "../components/ui";
 import { Item, Box, Sec, commas } from "./Hub";
 
-/* Every screen in one place, grouped, with a search that also finds your
-   accounts, assets and categories. Replaces the old "More" list. */
+/* Every screen in one place, laid out like a phone's own home screen: an icon and a short
+   name each, no figures. The search also finds your accounts, assets and categories.
+   [id, name, icon, colour, name on the page itself when it's longer] */
 
 const groups = (salary) => [
   [L("Money", "الفلوس"), [
-    ["funds", L("Pots", "الصناديق"), GalleryVerticalEnd, "#17A67A"],
-    ["wealth", L("Wealth", "الثروة"), Gem, "#5B4BDB"],
     ["accounts", L("Accounts", "الحسابات"), Landmark, "#2E6FD8"],
-    ["match", L("Match my balances", "طابق الأرصدة"), ListChecks, "#2E6FD8"],
-    ["assets", L("Assets", "الأصول"), Wallet, "#B7791F"],
-    ["investments", L("Investments", "الاستثمارات"), TrendingUp, "#7C5CD6"],
-    ["emergency", L("Emergency fund", "محفظة الطوارئ"), ShieldCheck, "#0F8A63"],
-    ["debts", L("Debts & installments", "الأقساط والديون"), Receipt, "#C2364F"],
+    ["funds", L("Pots", "الصناديق"), GalleryVerticalEnd, "#17A67A"],
+    ["investments", L("Investing", "الاستثمار"), TrendingUp, "#7C5CD6", L("Investments", "الاستثمارات")],
+    ["wealth", L("Net worth", "صافي الثروة"), Gem, "#5B4BDB", L("Wealth", "الثروة")],
+    ["assets", L("Assets", "الأصول"), Building2, "#B7791F"],
+    ["emergency", L("Emergency", "الطوارئ"), ShieldCheck, "#0F8A63", L("Emergency fund", "محفظة الطوارئ")],
+    ["debts", L("Debts", "الديون"), HandCoins, "#C2364F", L("Debts and installments", "الأقساط والديون")],
     ["zakat", L("Zakat", "الزكاة"), Moon, "#5B4BDB"],
   ]],
   [L("Spending", "المصروف"), [
-    ["transactions", L("Activity", "المعاملات"), BarChart3, "#2E6FD8"],
     ["month", L("This month", "الشهر ده"), PieChart, "#E07A2F"],
-    ["budgets", L("Budgets & limit", "الميزانيات والليميت"), Target, "#E07A2F"],
-    ["household", L("Home money", "مصروف البيت"), Users, "#D9488B"],
-    ["recurring", L("Recurring & bills", "المتكرر والفواتير"), Repeat, "#B7791F"],
-    ["subscriptions", L("Subscriptions", "الاشتراكات"), Repeat, "#7C5CD6"],
+    ["transactions", L("Activity", "المعاملات"), Receipt, "#2E6FD8"],
+    ["household", L("Home money", "مصروف البيت"), Home, "#D9488B"],
+    ["budgets", L("Budgets", "الميزانيات"), Target, "#E07A2F", L("Budgets and limit", "الميزانيات والليميت")],
+    ["recurring", L("Bills", "الفواتير"), Repeat, "#B7791F", L("Recurring and bills", "المتكرر والفواتير")],
+    ["subscriptions", L("Subscriptions", "الاشتراكات"), RefreshCw, "#7C5CD6"],
   ]],
-  [L("Plan", "التخطيط"), [
-    ["plans", L("My plans", "خططي"), NotebookPen, "#B7791F"],
+  [L("Planning", "التخطيط"), [
     ["upcoming", L("Coming up", "الجاي"), CalendarClock, "#0E8F9A"],
-    ...(salary ? [["payday", L("Payday plan", "خطة المرتب"), CalendarRange, "#0F8A63"]] : []),
-    ["freedom", L("Freedom timeline", "الالتزامات لحد ما تخلص"), Hourglass, "#5B4BDB"],
-    ["goals", L("Savings goals", "أهداف الادخار"), Target, "#0F8A63"],
-    ["whatif", L("What if…", "ماذا لو…"), SlidersHorizontal, "#B7791F"],
-    ["fx", L("Rate watch", "سعر الصرف"), TrendingUp, "#2E6FD8"],
+    ["plans", L("My plans", "خططي"), NotebookPen, "#B7791F"],
+    ...(salary ? [["payday", L("Payday", "المرتب"), CalendarRange, "#0F8A63", L("Payday plan", "خطة المرتب")]] : []),
+    ["goals", L("Goals", "الأهداف"), Flag, "#0F8A63", L("Savings goals", "أهداف الادخار")],
+    ["freedom", L("Pay-off dates", "نهاية الالتزامات"), Hourglass, "#5B4BDB", L("Freedom timeline", "الالتزامات لحد ما تخلص")],
+    ["whatif", L("What if", "ماذا لو"), SlidersHorizontal, "#B7791F"],
+    ["fx", L("Rates", "سعر الصرف"), ArrowLeftRight, "#2E6FD8", L("Rate watch, exchange rate", "سعر الصرف")],
   ]],
-  [L("Insights", "التقارير"), [
-    ["ask", L("Ask Mega Ledger", "اسأل Mega Ledger"), Sparkles, "#2E6FD8"],
+  [L("Reports", "التقارير"), [
+    ["ask", L("Ask", "اسأل"), Sparkles, "#2E6FD8", L("Ask Mega Ledger", "اسأل Mega Ledger")],
+    ["reports", L("Charts", "الرسوم"), BarChart3, "#5B4BDB", L("Reports", "التقارير")],
+    ["report", L("Month PDF", "ريبورت PDF"), FileText, "#7C5CD6", L("Monthly report (PDF)", "الريبورت الشهري (PDF)")],
     ["letter", L("Friday letter", "جواب الجمعة"), Mail, "#B7791F"],
-    ["reports", L("Reports", "التقارير"), BarChart3, "#5B4BDB"],
-    ["report", L("Monthly report (PDF)", "الريبورت الشهري (PDF)"), FileText, "#7C5CD6"],
-    ["wrapped", L("Monthly recap", "ملخص الشهر"), Sparkles, "#D9488B"],
+    ["wrapped", L("Recap", "ملخص الشهر"), GalleryHorizontalEnd, "#D9488B", L("Monthly recap", "ملخص الشهر")],
   ]],
-  [L("App", "الأبلكيشن"), [
-    ["settings", L("Settings", "الإعدادات"), SettingsIcon, "#6B6E7E"],
+  [L("Tools", "أدوات"), [
+    ["match", L("Match balances", "طابق الأرصدة"), ListChecks, "#2E6FD8", L("Match my balances", "طابق الأرصدة")],
     ["bank", L("Bank messages", "رسايل البنك"), MessageSquareText, "#6B6E7E"],
-    ["import", L("Import a statement", "استيراد كشف حساب"), FileUp, "#6B6E7E"],
+    ["import", L("Import", "استيراد"), FileUp, "#6B6E7E", L("Import a statement", "استيراد كشف حساب")],
+    ["settings", L("Settings", "الإعدادات"), SettingsIcon, "#6B6E7E"],
   ]],
 ];
 
-/* The figure each page is about, printed at the end of its line in the index. */
-function figures(state, fx, shared) {
-  const n = (v) => fmtNum(Math.round(v) + 0), cur = state.meta.currency, out = {};
-  const cash = totalBalance(state, fx), assets = totalAssetsValue(state, fx), owed = totalOwed(state), pots = computePots(state, fx);
-  Object.assign(out, { accounts: n(cash - setAside(state, fx, livingParts(state))), assets: n(assets), wealth: n(cash + assets - owed), debts: owed > 0 ? n(owed) : "", month: n(monthCard(state, fx).spent) });
-  if (pots.list.length) out.funds = n(pots.total);
-  if (investAccountsList(state).length) out.investments = n(investValueTotal(state, fx));
-  if (isEmergencyConfigured(state)) { const g = fundGoal(state, fx); out.emergency = g.target > 0 ? `${Math.min(100, Math.round(g.pct * 100))}%` : n(g.have); }
-  const Z = zakatOn(state, fx) ? zakatDate(zakatConfig(state)) : null, days = Z ? daysBetween(todayISO(), Z.iso) : null;
-  if (Z) out.zakat = days > 0 && days <= 60 ? L(`in ${days} days`, `بعد ${days} يوم`) : fmtDate(Z.iso);
-  const owner = sharedOwners(shared)[0];
-  if (owner) out.household = n(houseMonth(shared, owner.id, thisMonthKey()).balance);
-  const next = comingUp(state, fx, 45)[0];
-  if (next) out.upcoming = fmtDate(next.date);
-  out.letter = fmtDate(fridayOf(todayISO()));
-  const plans = savedPlans(state).length, active = (state.recurringPayments || []).filter((r) => r.active !== false).length;
-  if (plans) out.plans = plans;
-  if (active) out.recurring = active;
-  if (state.budgets?.length) out.budgets = state.budgets.length;
-  if (state.savingsGoals?.length) out.goals = state.savingsGoals.length;
-  const other = state.accounts.find((a) => a.status === "active" && a.currency && a.currency !== cur)?.currency;
-  if (other && fx?.[other] > 0) out.fx = `${other} ${fmtNum(fx[other])}`;
-  return out;
-}
-
-export default function MenuScreen({ state, onOpen, focus, fxRates = {}, shared }) {
+export default function MenuScreen({ state, onOpen, focus }) {
   const t = useTheme();
-  const at = useMemo(() => (t.lux ? figures(state, fxRates, shared) : {}), [t.lux, state, fxRates, shared]);
   const [q, setQ] = useState("");
   const ref = useRef(null);
   useEffect(() => { if (focus) setTimeout(() => ref.current?.focus(), 250); }, [focus]);
@@ -102,7 +69,7 @@ export default function MenuScreen({ state, onOpen, focus, fxRates = {}, shared 
     const s = q.trim().toLowerCase();
     if (!s) return null;
     const out = [];
-    for (const [g, items] of G) for (const [id, name, I, c] of items) if (name.toLowerCase().includes(s)) out.push({ key: "s" + id, title: name, sub: g, icon: <I size={17} color={c} />, bg: c + "1C", go: () => onOpen(id) });
+    for (const [g, items] of G) for (const [id, name, I, c, full] of items) if (`${name} ${full || ""}`.toLowerCase().includes(s)) out.push({ key: "s" + id, title: full || name, sub: g, icon: <I size={17} color={c} />, bg: c + "1C", go: () => onOpen(id) });
     for (const a of state.accounts.filter((x) => x.status === "active")) if (a.name.toLowerCase().includes(s))
       out.push({ key: "a" + a.id, title: a.name, sub: L("Account", "حساب") + " · " + fmtNum(Math.round(accountValue(state, a.id))) + (a.currency && a.currency !== state.meta.currency ? " " + a.currency : ""), icon: <Landmark size={17} color="#2E6FD8" />, bg: "#2E6FD81C", go: () => onOpen("account", { id: a.id, name: a.name }) });
     for (const a of state.assets || []) if (a.name.toLowerCase().includes(s))
@@ -133,10 +100,17 @@ export default function MenuScreen({ state, onOpen, focus, fxRates = {}, shared 
           ))}
         </div>
       ) : G.map(([g, items]) => (
-        <div key={g} className="px-4 mt-7" data-no-tr>
-          <h2 className="text-[13px]" style={{ color: t.textSoft }}>{g}</h2>
-          {items.map(([id, name]) => <IndexRow key={id} id={id} name={id === "wealth" ? L("Net worth", "صافي الثروة") : name.replace(" & ", L(" and ", " و"))} value={at[id]} onClick={() => onOpen(id)} />)}
-        </div>
+        <section key={g} className="px-4 mt-6" data-no-tr>
+          <h2 className="text-[14px] mb-3" style={{ color: t.textSoft }}>{g}</h2>
+          <div className="grid grid-cols-4" style={{ gap: "16px 6px" }}>
+            {items.map(([id, name, I]) => (
+              <button key={id} data-id={id} onClick={() => onOpen(id)} className="flex flex-col items-center active:opacity-60" style={{ gap: 7 }}>
+                <span className="l-tile flex items-center justify-center" style={{ color: t.dark ? t.text : t.ink }}><I size={25} /></span>
+                <span className="text-[12px] text-center" style={{ lineHeight: "15px" }}>{name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       ))}
     </Screen>
   );
