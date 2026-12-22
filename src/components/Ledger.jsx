@@ -11,17 +11,6 @@ export const dot = (t) => (t.lux && !isAr() ? ", " : " · ");
 // The same for a line that arrives already written; the older looks' tick marks go too.
 export const plain = (t, s) => (t.lux && typeof s === "string" ? s.replace(/^✓ | ✓$/g, "").replace(/ · /g, dot(t)).replace(/(^|\s)-(?=\d)/g, "$1\u2212") : s);
 
-/* One line of an index: name, dotted leaders, figure. */
-export function IndexRow({ id, name, value, note, onClick }) {
-  return (
-    <button data-id={id} onClick={onClick} className="w-full flex items-baseline gap-2 text-start active:opacity-60" style={{ minHeight: 44, paddingTop: 11 }}>
-      <span className="shrink-0 text-[15.5px] truncate" style={{ maxWidth: "68%" }}><bdi>{name}</bdi></span>
-      {value != null && value !== "" && <span className="flex-1 l-leader" aria-hidden="true" />}
-      {value != null && value !== "" && <span className="shrink-0 text-[14px] l-soft"><bdi>{value}</bdi>{note && <span className="text-[12px]"> {note}</span>}</span>}
-    </button>
-  );
-}
-
 /* The last line of a list: what it adds up to, on a double line. */
 export function Total({ label = L("Total", "الإجمالي"), value, cur }) {
   return (
@@ -57,6 +46,19 @@ export const Dot = ({ color }) => <span className="inline-block shrink-0 rounded
 /* An icon you can tap, without a box around it. */
 export function IconBtn({ label, onClick, disabled, children, ...rest }) {
   return <button onClick={onClick} disabled={disabled} aria-label={label} className="l-icon flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44, opacity: disabled ? 0.3 : 1 }} {...rest}>{children}</button>;
+}
+
+/* The Mist theme's background: ten long ellipses turned round one centre, like the app's own seal drawn
+   as large as the screen. It stays put while the page scrolls over it. */
+const WEB = Array.from({ length: 10 }, (_, i) => i * 18);
+export function Backdrop({ t }) {
+  return (
+    <div className="fixed inset-0 pointer-events-none" aria-hidden="true" style={{ background: t.sky }}>
+      <svg width="100%" height="100%" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" fill="none" stroke={t.web} strokeWidth="1.1">
+        {WEB.map((a) => <ellipse key={a} cx="195" cy="430" rx="470" ry="138" transform={`rotate(${a} 195 430)`} />)}
+      </svg>
+    </div>
+  );
 }
 
 /* While your numbers load, the seal engraves itself. */

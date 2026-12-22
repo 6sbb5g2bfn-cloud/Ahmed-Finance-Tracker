@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { HandCoins, Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath, categoryHue, ownIcon } from "../lib/categories";
 import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
@@ -31,7 +31,40 @@ function usesOf(state) {
   return { acc, cat };
 }
 
-export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel, onMany }) {
+/* Whose is this line of the order? Yours, or it goes on someone's tab. */
+function OwedPick({ it, people, onPick }) {
+  const t = useTheme();
+  const [typing, setTyping] = useState(false), [name, setName] = useState("");
+  if (typing) return <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim()) onPick(name.trim()); setTyping(false); }} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
+    placeholder={L("Their name", "اسمه")} className="block w-full bg-transparent outline-none text-[12px]" style={{ color: t.text, borderBottom: `1px solid ${t.lineStrong}` }} />;
+  return (
+    <select value={it.owedBy || ""} onChange={(e) => (e.target.value === "+" ? setTyping(true) : onPick(e.target.value || null))} data-no-tr aria-label={L(`Who pays for ${it.name}`, `على مين ${it.name}`)}
+      className="block bg-transparent outline-none text-[12px] max-w-full" style={{ color: it.owedBy ? t.ink : t.textSoft, fontWeight: it.owedBy ? 600 : 400, minHeight: 26 }}>
+      <option value="">{L("On me", "عليّا")}</option>
+      {people.map((p) => <option key={p} value={p}>{L(`${p} owes me for it`, `دين على ${p}`)}</option>)}
+      <option value="+">{L("Someone else owes me for it…", "دين على حد تاني…")}</option>
+    </select>
+  );
+}
+
+const cents = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+/* Part of a purchase is someone else's: who, and how much of it. (Kept on the purchase's lines, as owedBy.) */
+function OwedAsk({ people, max, currency, onAdd, onClose }) {
+  const t = useTheme();
+  const [who, setWho] = useState(people[0] || "+"), [name, setName] = useState(""), [amt, setAmt] = useState("");
+  const person = who === "+" ? name.trim() : who, v = parseFloat(amt) || 0;
+  return (
+    <div className="mt-3 pb-3" data-no-tr>
+      <SelectPills options={[...people.map((p) => ({ id: p, label: p })), { id: "+", label: L("Someone else", "حد تاني") }]} value={who} onChange={setWho} />
+      {who === "+" && <div className="mt-3"><TextInput value={name} onChange={setName} placeholder={L("Name", "الاسم")} /></div>}
+      <div className="mt-4"><FieldLabel>{L(`Their part (${currency})`, `نصيبه (${currency})`)}</FieldLabel><TextInput value={amt} onChange={setAmt} placeholder="0" calc /></div>
+      {v > max && max > 0 && <div className="mt-2 text-[13px]" style={{ color: t.red }}>{L(`More than the payment (${fmtNum(max)})`, `أكتر من المبلغ كله (${fmtNum(max)})`)}</div>}
+      <div className="mt-4 flex gap-2"><GhostButton full onClick={onClose}>{L("Cancel", "إلغاء")}</GhostButton><PrimaryButton full disabled={!person || !(v > 0) || !(max > 0) || v > max} onClick={() => onAdd(person, v)}>{L("Add", "ضيف")}</PrimaryButton></div>
+    </div>
+  );
+}
+
+export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel, onMany, fxRates = {} }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
   const [amount, setAmount] = useState(initial && (initial.originalAmount ?? initial.amount) != null ? String(initial.originalAmount ?? initial.amount) : "");
@@ -49,6 +82,9 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState(null);
   const [scanNote, setScanNote] = useState("");
+
+  const [askOwed, setAskOwed] = useState(false);
+  const [owedTyped, setOwedTyped] = useState({}); // person → what they owe, when typed by hand
 
   const account = state.accounts.find((a) => a.id === accountId);
   const accountCurrency = account?.currency || state.meta.currency;
@@ -86,9 +122,31 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   const used = useMemo(() => usesOf(state), [state.transactions, state.categories]);
   const canSave = amount && parseFloat(amount) > 0 && accountId && (type !== "transfer" || (toAccountId && toAccountId !== accountId)) && conv.ok;
 
+  // What each person owes for their part of this purchase: their lines' share of what was really paid.
+  // Written in your main currency, like the rest of what they owe you.
+  const main = state.meta.currency;
+  const linked = useMemo(() => (initial?.id ? (state.debts || []).filter((d) => d.transactionId === initial.id) : []), [initial?.id, state.debts]);
+  const people = useMemo(() => [...new Set([...(state.debts || []).filter((d) => d.direction === "owed").map((d) => d.person.trim()).reverse(), ...items.map((it) => it.owedBy).filter(Boolean)])], [state.debts, items]);
+  const paidNow = isForeignEntry ? conv.got : parseFloat(amount) || 0;
+  const shareOf = (list, who, paid) => { const sum = list.reduce((s, it) => s + Math.max(0, Number(it.amount) || 0), 0), theirs = list.reduce((s, it) => s + (it.owedBy === who ? Math.max(0, Number(it.amount) || 0) : 0), 0); return sum > 0 ? cents((paid * theirs) / sum) : 0; };
+  const before = useMemo(() => (initial?.id ? (state.receiptItems || []).filter((it) => it.transactionId === initial.id) : []), [initial?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rateToMain = accountCurrency === main ? 1 : fxRates[accountCurrency] || 0;
+  const owed = type !== "expense" ? [] : [...new Set(items.map((it) => it.owedBy).filter(Boolean))].map((who) => {
+    const share = shareOf(items, who, paidNow), old = linked.find((d) => d.person === who), same = old && initial.accountId === accountId && Math.abs(shareOf(before, who, initial.amount) - share) < 0.01;
+    const cur = same ? old.currency || main : rateToMain ? main : accountCurrency; // no rate yet: keep it in the money it was paid in
+    const guess = same ? old.amount : cents(share * (rateToMain || 1));
+    return { person: who, share, currency: cur, text: owedTyped[who] ?? String(guess), amount: owedTyped[who] != null ? parseFloat(owedTyped[who]) || 0 : guess };
+  });
+  const addOwed = (who, v) => {
+    const paid = parseFloat(amount) || 0, rest = cents(paid - v), theirs = { id: uid(), name: L(`For ${who}`, `لـ ${who}`), amount: v, categoryId: null, owedBy: who };
+    setItems([...(rest > 0 ? [{ id: uid(), name: notes.trim() || L("My part", "نصيبي"), amount: rest, categoryId: null }] : []), theirs]);
+    setAskOwed(false);
+  };
+
   const submit = () => {
     if (!canSave) return;
     onSave({
+      owed: owed.filter((o) => o.amount > 0).map(({ person, amount: a, currency }) => ({ person, amount: a, currency })),
       id: initial?.id || uid(),
       type,
       amount: isForeignEntry ? conv.got : parseFloat(amount),
@@ -264,7 +322,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
               {items.map((it, i) => (
                 <div key={it.id || i} className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: `1px solid ${t.line}` }}>
                   <div className="flex-1 min-w-0">
-                    <input value={it.name} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                    <input dir="auto" value={it.name} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                       className="w-full bg-transparent outline-none text-[13px] font-medium" style={{ color: t.text }} />
                     <select value={it.categoryId || ""} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, categoryId: e.target.value || null } : x)))}
                       className="bg-transparent outline-none text-[11px] max-w-full" style={{ color: it.categoryId && it.categoryId !== categoryId ? t.ink : t.textSoft }}
@@ -276,6 +334,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
                         </optgroup>
                       ))}
                     </select>
+                    <OwedPick it={it} people={people} onPick={(who) => setItems(items.map((x, j) => (j === i ? { ...x, owedBy: who } : x)))} />
                   </div>
                   <input type="number" inputMode="decimal" value={it.amount} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, amount: e.target.value === "" ? "" : Number(e.target.value) } : x)))}
                     className="bg-transparent outline-none text-[13px] font-semibold text-right" style={{ width: 72, color: t.text, fontVariantNumeric: "tabular-nums" }} />
@@ -290,6 +349,17 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
               </div>
             </div>
           )}
+          {owed.map((o) => (
+            <div key={o.person} className="mt-3 flex items-center justify-between gap-3" data-no-tr>
+              <span className="text-[14px] min-w-0"><span className="block font-semibold">{L(<><bdi>{o.person}</bdi> will owe you</>, <>دين على <bdi>{o.person}</bdi></>)}</span>
+                <span className="block text-[12.5px]" style={{ color: t.textSoft }}>{L(`${fmtNum(o.share)} ${accountCurrency} of this, not your spending`, `${fmtNum(o.share)} ${accountCurrency} منها، ومش محسوبة عليك`)}</span></span>
+              <span className="flex items-baseline gap-1.5 shrink-0"><input value={o.text} onChange={(e) => setOwedTyped({ ...owedTyped, [o.person]: e.target.value })} inputMode="decimal" aria-label={L(`What ${o.person} owes`, `الدين على ${o.person}`)}
+                className="bg-transparent outline-none text-[16px] font-semibold text-end" style={{ width: 92, color: t.text, borderBottom: `1px solid ${t.lineStrong}` }} /><span className="text-[12.5px]" style={{ color: t.textSoft }}>{o.currency}</span></span>
+            </div>
+          ))}
+          {!items.length && (askOwed ? <OwedAsk people={people} max={parseFloat(amount) || 0} currency={txCurrency} onAdd={addOwed} onClose={() => setAskOwed(false)} />
+            : <button type="button" onClick={() => setAskOwed(true)} data-no-tr className="w-full flex items-center gap-3 text-start active:opacity-60" style={{ minHeight: 48, borderTop: t.lux ? `1px solid ${t.line}` : "none", marginTop: 8 }}>
+              <span className="shrink-0 flex justify-center" style={{ width: t.lux ? 28 : 40 }}><HandCoins size={t.lux ? 22 : 18} color={t.text} /></span><span className="text-[13.5px] font-semibold">{L("Part of it is on someone else", "جزء منه على حد تاني")}</span></button>)}
         </div>
       )}
 
@@ -408,7 +478,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
     for (const tx of state.transactions) {
       const parts = tx.type === "expense" ? txCategoryParts(state, tx) : [];
       if (parts.length > 1) {
-        parts.sort((a, b) => b.amount - a.amount).forEach((p, k) => rows.push({ ...tx, rowKey: `${tx.id}:${k}`, categoryId: p.categoryId, amount: Math.round(p.amount * 100) / 100, splitTotal: tx.amount, tx }));
+        parts.sort((a, b) => b.amount - a.amount).forEach((p, k) => rows.push({ ...tx, rowKey: `${tx.id}:${k}`, categoryId: p.categoryId, amount: Math.round(p.amount * 100) / 100, splitTotal: tx.amount, owedBy: p.owedBy, tx }));
       } else rows.push({ ...tx, rowKey: tx.id, tx });
     }
     if (fType !== "all") rows = rows.filter((r) => r.type === fType);
@@ -548,7 +618,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
                             {isTransfer ? <ArrowLeftRight size={15} color={t.blue} /> : <CategoryIcon category={cat} color={r.type === "income" ? t.green : t.text} />}
                           </IconBadge>)}
                           <div className="min-w-0">
-                            <div dir={t.lux ? "auto" : undefined} className={`l-cut ${t.lux ? "text-[15px]" : "text-[14px]"} font-medium truncate`}>{isTransfer ? (t.lux ? <bdi>{L(`${accName(r.accountId)} to ${accName(r.toAccountId)}`, `${accName(r.accountId)} لـ ${accName(r.toAccountId)}`)}</bdi> : `${accName(r.accountId)} → ${accName(r.toAccountId)}`) : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
+                            <div dir={t.lux ? "auto" : undefined} className={`l-cut ${t.lux ? "text-[15px]" : "text-[14px]"} font-medium truncate`}>{isTransfer ? (t.lux ? <bdi>{L(`${accName(r.accountId)} to ${accName(r.toAccountId)}`, `${accName(r.accountId)} لـ ${accName(r.toAccountId)}`)}</bdi> : `${accName(r.accountId)} → ${accName(r.toAccountId)}`) : r.owedBy ? <span data-no-tr>{L(<>Owed by <bdi>{r.owedBy}</bdi></>, <>دين على <bdi>{r.owedBy}</bdi></>)}</span> : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
                             <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? (t.lux ? L(", ", "، ") + r.notes.replace(/^→\s*/, "").replace(/ [—·] /g, L(", ", "، ")) : " · " + r.notes) : ""}{r.splitTotal ? (t.lux ? L(`, part of ${fmtNum(r.splitTotal)}`, `، جزء من ${fmtNum(r.splitTotal)}`) : ` · part of ${fmtNum(r.splitTotal)}`) : ""}</div>
                           </div>
                         </div>

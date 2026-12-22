@@ -34,6 +34,21 @@ export const POT_LOOKS = {
   iris: { from: "#E3E3F5", to: "#C6C8EA", ink: "#26285C", sub: "#474A7E", line: "#6A6EB4" },
   gold: { from: "#F8EDCB", to: "#EAD48F", ink: "#4B3806", sub: "#6C5418", line: "#9A7A1E" },
 };
+// The Mist theme wears the same ten colours, greyed down until they sit together on its background.
+const PLAIN_LOOKS = Object.fromEntries(Object.entries(POT_LOOKS).map(([k, v]) => [k, { ...v }]));
+const MIST_LOOKS = {
+  mauve: { from: "#E9E5EE", to: "#CFC7D9", ink: "#33264A", sub: "#584B6B", line: "#85779A" },
+  blue: { from: "#E1E7EF", to: "#C0CCDB", ink: "#1A2D49", sub: "#40546E", line: "#6F84A1" },
+  sage: { from: "#E3E9E0", to: "#C4D0C0", ink: "#23372A", sub: "#465949", line: "#708773" },
+  sand: { from: "#EDE8DC", to: "#D7CDB7", ink: "#3F3320", sub: "#61543A", line: "#94835F" },
+  rose: { from: "#ECE3E6", to: "#D5C2C9", ink: "#462431", sub: "#684855", line: "#9B7B87" },
+  teal: { from: "#DEE9E7", to: "#B9CFCA", ink: "#143833", sub: "#395852", line: "#638B83" },
+  peach: { from: "#EDE5DF", to: "#D9C8BD", ink: "#46291E", sub: "#6A5044", line: "#A17F6D" },
+  sky: { from: "#DFE8EC", to: "#BACCD5", ink: "#16303D", sub: "#3A5460", line: "#688795" },
+  iris: { from: "#E3E5EE", to: "#C5C9DA", ink: "#292C4F", sub: "#4D5070", line: "#7A7EA1" },
+  gold: { from: "#EEE8D5", to: "#D8CAA2", ink: "#403311", sub: "#62532B", line: "#937E44" },
+};
+export const setLooks = (mist) => { for (const k of Object.keys(POT_LOOKS)) Object.assign(POT_LOOKS[k], (mist ? MIST_LOOKS : PLAIN_LOOKS)[k]); };
 const KIND_LOOK = { goal: ["sage", "arches"], safety: ["blue", "rosette"], invest: ["mauve", "rise"], living: ["sand", "waves"] };
 const SPARE_LOOKS = ["rose", "teal", "peach", "iris", "gold", "sky"];
 

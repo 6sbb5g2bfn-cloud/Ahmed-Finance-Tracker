@@ -86,10 +86,10 @@ export function Screen({ children, band }) {
   const t = useTheme();
   const top = t.lux && band;
   useEffect(() => { // the phone's status bar carries on the colour of the page's top
-    statusColor(top ? POT_LOOKS[band.look].from : t.lux ? t.bg : "#F4F5FA");
+    statusColor(top ? POT_LOOKS[band.look].from : t.top || (t.lux ? t.bg : "#F4F5FA"));
   }, [top ? band.look : "", t.bg]); // eslint-disable-line react-hooks/exhaustive-deps
   if (top) return (
-    <div className="min-h-full pb-28" style={{ background: t.bg, color: t.text, fontFamily: FONT_UI }}>
+    <div className="min-h-full pb-28" style={{ background: t.mist ? "transparent" : t.bg, color: t.text, fontFamily: FONT_UI }}>
       <header style={{ background: cardBg(band.look), paddingTop: "env(safe-area-inset-top)", borderRadius: "0 0 24px 24px" }}>
         <NavTrail look={band.look} right={band.right} />
         <Face {...band} />
@@ -98,7 +98,7 @@ export function Screen({ children, band }) {
     </div>
   );
   return (
-    <div className="min-h-full pb-28" style={{ background: t.bg, color: t.text, fontFamily: FONT_UI, paddingTop: "env(safe-area-inset-top)" }}>
+    <div className="min-h-full pb-28" style={{ background: t.mist ? "transparent" : t.bg, color: t.text, fontFamily: FONT_UI, paddingTop: "env(safe-area-inset-top)" }}>
       <NavTrail />
       {children}
     </div>
@@ -470,11 +470,11 @@ export function SwipeRow({ children, onRepeat, onDelete, onLongPress }) {
   };
   return (
     <div className="relative overflow-hidden" style={{ touchAction: "pan-y" }}>
-      <div className="absolute inset-0 flex items-center justify-between px-4 text-[12px] font-bold" style={{ background: bg, color: "#fff" }}>
+      <div className="absolute inset-0 flex items-center justify-between px-4 text-[12px] font-bold" style={{ background: bg, color: "#fff", visibility: bg === "transparent" ? "hidden" : undefined }}>
         <span>{t.lux ? "Repeat today" : "↻ Repeat today"}</span>
         <button onClick={(e) => { e.stopPropagation(); st.current.open = false; set(0); onDelete?.(); }} className="h-full px-2 font-bold" style={{ color: "#fff" }}>Delete</button>
       </div>
-      <div ref={front} style={{ background: t.card, position: "relative", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+      <div ref={front} style={{ background: t.mist && bg === "transparent" ? "transparent" : t.card, position: "relative", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClickCapture={clickCapture} onContextMenu={(e) => onLongPress && e.preventDefault()}>
         {children}
       </div>

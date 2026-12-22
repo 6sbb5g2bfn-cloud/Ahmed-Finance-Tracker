@@ -32,6 +32,17 @@ export const THEMES = [
     dark: { lux: true, dark: true, ink: "#5573B5", hero: "#1C2C54", heroText: "#ECEFE9", bg: "#0F141F", bgAlt: "#1A2130", card: "#0F141F", navBg: "#0F141F", text: "#ECEFE9", textSoft: "#A9B1BC", textFaint: "#838C99",
       line: "#28303F", lineStrong: "#434D5F", cardShadow: "none", cardBorder: "transparent", green: "#6FBF9A", greenSoft: "#18302A", red: "#E08A98", redSoft: "#371C25",
       gold: "#D3AE5C", goldSoft: "#332A16", blue: "#93ABDB", blueSoft: "#1C2740", plum: "#B7A1D3", teal: "#86BDB2" } },
+  // Mist: the ledger look on a soft grey-blue sky with the seal's lines drawn large behind it. Pages sit
+  // on frosted sheets. `bg` stays a plain colour (sheets, forms); `sky` and `web` are the background.
+  { id: "mist", label: "Mist", swatch: "#A9B8BE", lux: true, mist: true,
+    light: { lux: true, mist: true, ink: "#28495A", hero: "#28495A", heroText: "#F4F7F6", bg: "#EEF2F1", bgAlt: "#DDE5E5", card: "#F4F7F6", navBg: "#F4F7F6", text: "#17232B", textSoft: "#43525B", textFaint: "#55646D",
+      line: "#D0DADB", lineStrong: "#A9B8BD", cardShadow: "none", cardBorder: "transparent", green: "#1B5F49", greenSoft: "#DCEAE4", red: "#972B40", redSoft: "#F0E0E3",
+      gold: "#76581A", goldSoft: "#EEE7D6", blue: "#28536F", blueSoft: "#DFE8EE", plum: "#584970", teal: "#2A5A55",
+      sky: "linear-gradient(170deg, #D3DBD8 0%, #C4CED0 48%, #B1BFC7 100%)", top: "#D3DBD8", web: "rgba(255,255,255,.34)", glass: "rgba(247,250,249,.74)", glassEdge: "rgba(255,255,255,.8)" },
+    dark: { lux: true, mist: true, dark: true, ink: "#5E8699", hero: "#28495A", heroText: "#E9EFEE", bg: "#1A242B", bgAlt: "#26323A", card: "#212C34", navBg: "#212C34", text: "#E9EFEE", textSoft: "#B0BDC3", textFaint: "#93A2A9",
+      line: "#35434C", lineStrong: "#4E5F69", cardShadow: "none", cardBorder: "transparent", green: "#7DC3A6", greenSoft: "#1C332D", red: "#E3939F", redSoft: "#3A232A",
+      gold: "#D2B36B", goldSoft: "#353020", blue: "#9DBFD3", blueSoft: "#213541", plum: "#B9A9CE", teal: "#8EBFB9",
+      sky: "linear-gradient(170deg, #26333B 0%, #1C272E 50%, #141C22 100%)", top: "#26333B", web: "rgba(190,212,220,.10)", glass: "rgba(38,50,58,.78)", glassEdge: "rgba(190,212,220,.12)" } },
   { id: "indigo", label: "Indigo", swatch: "#5B4BDB", light: {}, dark: {} },
   { id: "teal", label: "Teal", swatch: "#14857A",
     light: { ink: "#14857A", hero: "#0F6E56", bg: "#F1F7F5", bgAlt: "#E4EFEC", line: "#E0EAE7" },
@@ -93,6 +104,7 @@ export function applyFonts(a) {
   if (typeof document === "undefined") return;
   const lux = isLux(a);
   document.documentElement.classList.toggle("lux", lux);
+  document.documentElement.classList.toggle("mist", !!themeOf(a).mist);
   const font = FONTS.find((f) => f.id === a.font) || FONTS[0];
   ensureFontLoaded(font);
   const stack = `${font.family}, ${FALLBACK}`;

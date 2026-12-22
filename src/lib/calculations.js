@@ -161,28 +161,36 @@ function itemsByTx(state) {
   }
   return m;
 }
+// Each share: { categoryId, amount, items, own, owedBy }. `items` are the lines it's made of, `own` is the
+// amount in the account's currency. A line someone else owes you for (item.owedBy) is a share of its own:
+// that money comes back, so it isn't counted as your spending anywhere.
 export function txCategoryParts(state, t, fxRates = {}) {
   const total = txAmountConverted(state, t, fxRates);
   const its = t.type === "expense" ? itemsByTx(state).get(t.id) : null;
-  if (!its || !its.some((it) => it.categoryId && it.categoryId !== t.categoryId)) return [{ categoryId: t.categoryId, amount: total }];
+  const whole = [{ categoryId: t.categoryId, amount: total, own: t.amount, items: its || [], owedBy: null }];
+  if (!its || !its.some((it) => it.owedBy || (it.categoryId && it.categoryId !== t.categoryId))) return whole;
   // discount lines (negative) aren't a category of their own: scaling the
   // positive lines down to the amount paid spreads the discount over them
   const sum = its.reduce((s, it) => s + Math.max(0, Number(it.amount) || 0), 0);
-  if (!(sum > 0)) return [{ categoryId: t.categoryId, amount: total }];
+  if (!(sum > 0)) return whole;
   const parts = {};
   for (const it of its) {
-    if (!(Number(it.amount) > 0)) continue;
-    const cid = it.categoryId || t.categoryId;
-    parts[cid] = (parts[cid] || 0) + (Number(it.amount) || 0) * (total / sum);
+    const a = Number(it.amount);
+    if (!(a > 0)) continue;
+    const categoryId = it.categoryId || t.categoryId, key = it.owedBy ? `owed:${it.owedBy}` : categoryId;
+    const p = (parts[key] = parts[key] || { categoryId, amount: 0, own: 0, items: [], owedBy: it.owedBy || null });
+    p.amount += a * (total / sum); p.own += a * (t.amount / sum); p.items.push(it);
   }
-  return Object.entries(parts).map(([categoryId, amount]) => ({ categoryId, amount }));
+  return Object.values(parts);
 }
+// What a purchase cost you: all of it, less what someone owes you for.
+export const txOwnCost = (state, t, fxRates = {}) => txCategoryParts(state, t, fxRates).reduce((s, p) => s + (p.owedBy ? 0 : p.amount), 0);
 function expenseParts(state, txs, fxRates, wantNotSpending) {
   const out = [];
   for (const t of txs) {
     if (t.type !== "expense") continue;
     for (const p of txCategoryParts(state, t, fxRates)) {
-      if (isNotSpending(state, p.categoryId) === wantNotSpending) out.push(p);
+      if (!p.owedBy && isNotSpending(state, p.categoryId) === wantNotSpending) out.push(p);
     }
   }
   return out;

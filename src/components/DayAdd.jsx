@@ -36,7 +36,7 @@ export default function DayAdd({ state, fxRates, userId, first, onSave }) {
   if (one) return (
     <div>
       <button data-no-tr onClick={() => setEditing(null)} className="flex items-center gap-2 text-[14px] mb-3 active:opacity-60" style={{ minHeight: 44, color: t.textSoft }}><ChevronLeft size={21} color={t.text} style={{ marginInlineStart: -6 }} />{L("Back to the list", "ارجع للقايمة")}</button>
-      <TransactionForm key={one.id} state={state} userId={userId} initial={one} isNew={false} onCancel={() => setEditing(null)}
+      <TransactionForm key={one.id} state={state} fxRates={fxRates} userId={userId} initial={one} isNew={false} onCancel={() => setEditing(null)}
         onSave={(tx) => { setList(list.map((d) => (d.id === one.id ? { ...tx, id: one.id, noRate: false } : d))); setEditing(null); }}
         onDelete={() => { setList(list.filter((d) => d.id !== one.id)); setEditing(null); }} />
     </div>

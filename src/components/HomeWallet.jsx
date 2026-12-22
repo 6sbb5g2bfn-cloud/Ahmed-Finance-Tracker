@@ -162,7 +162,7 @@ export function QuickRow({ onThndr, onAdd, onSendHome }) {
   ].filter(Boolean);
   if (items.length < 4) items.unshift([L("Expense", "مصروف"), Plus, () => onAdd("expense")]);
   if (t.lux) return (
-    <div className="grid" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`, borderBlock: `1px solid ${t.line}` }}>
+    <div className="l-quick grid" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map(([label, I, go], i) => (
         <button key={label} onClick={go} className="flex flex-col items-center justify-center active:opacity-60" style={{ height: 74, gap: 7, color: t.text, borderInlineStart: i ? `1px solid ${t.line}` : "none" }}>
           <I size={21} /><span className="text-[12px] leading-4 text-center">{label}</span>
@@ -199,7 +199,7 @@ export function NextUp({ state, fxRates, rows = 3, onOpen, onPayday, onAll }) {
         <h2 className={t.lux ? "text-[14px] leading-5" : "text-[15px] font-bold leading-5"} style={t.lux ? { color: t.textSoft } : undefined}>{L("Coming up", "الجاي")}</h2>
         <button onClick={onAll} className="text-[13px] font-semibold leading-5 active:opacity-60" style={{ color: t.ink, paddingBlock: 12, paddingInlineStart: 20, margin: "-12px 0" }}>{L("All", "الكل")}</button>
       </div>
-      <div className={t.lux ? "mt-2" : "mt-2 rounded-[22px] px-4 py-0.5"} style={t.lux ? { borderTop: `1px solid ${t.lineStrong}` } : { background: t.card, border: `1px solid ${t.line}` }}>
+      <div className={t.lux ? "l-rows mt-2" : "mt-2 rounded-[22px] px-4 py-0.5"} style={t.lux ? undefined : { background: t.card, border: `1px solid ${t.line}` }}>
         {!shown.length && <div className="py-4 text-[13px] text-center" style={{ color: t.textSoft }}>{L("Nothing due in the next 45 days", "مفيش حاجة مستحقة في الـ45 يوم الجايين")}</div>}
         {shown.map((x, i) => (
           <button key={x.date + i} onClick={() => tap(x)} className="w-full flex items-center gap-2 text-start active:opacity-60" style={{ minHeight: t.lux ? 46 : 42, borderBottom: i === shown.length - 1 ? "none" : `1px solid ${t.line}` }}>

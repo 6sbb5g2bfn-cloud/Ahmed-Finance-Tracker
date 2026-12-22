@@ -7,10 +7,10 @@ import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum, u
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
 import { Sheet, Toast, HomeSkeleton, NavCtx } from "./components/ui";
-import { SealLoader } from "./components/Ledger";
+import { Backdrop, SealLoader } from "./components/Ledger";
 import BottomNav from "./components/BottomNav";
 import MenuScreen from "./screens/Menu";
-import { WealthScreen, InvestmentsScreen, MonthScreen, CategoryScreen, UpcomingScreen } from "./screens/Hub";
+import { WealthScreen, InvestmentsScreen, MonthScreen, MonthListScreen, CategoryScreen, UpcomingScreen } from "./screens/Hub";
 import { setLang, L } from "./lib/i18n";
 import { startTranslator, stopTranslator } from "./lib/phrasebook";
 import Auth from "./screens/Auth";
@@ -48,11 +48,11 @@ import { fromBank, learnCard } from "./lib/bank";
 import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
-import { addToPart, patchItem, potsOn, safetyPot, savedPots, shareReturn, splitAccount, tr } from "./lib/pots";
+import { addToPart, patchItem, potsOn, safetyPot, savedPots, setLooks, shareReturn, splitAccount, tr } from "./lib/pots";
 import { salaryExpected } from "./lib/home";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
-import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark, isLux } from "./lib/appearance";
+import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark, themeOf, isLux } from "./lib/appearance";
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { closeOpening } from "./lib/opening";
@@ -313,6 +313,7 @@ function FinanceApp({ userId, userEmail }) {
   useLayoutEffect(() => { applyFonts(appearance); }, [appearance.font, appearance.numbers, appearance.theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const darkMode = appState?.meta?.theme === "dark" || themeForcesDark(appearance);
   setHues(isLux(appearance), darkMode);
+  setLooks(!!themeOf(appearance).mist);
   const [moneyHidden, setMoneyHiddenState] = useState(isMoneyHidden());
   const toggleMoneyHidden = () => { setMoneyHidden(!moneyHidden); setMoneyHiddenState(!moneyHidden); };
   const toggleRef = useRef(null);
@@ -340,7 +341,7 @@ function FinanceApp({ userId, userEmail }) {
   const theme = themeTokens(darkMode ? DARK : LIGHT, appearance, darkMode);
   useLayoutEffect(() => {
     const root = document.documentElement.style;
-    for (const [k, v] of [["ink", theme.ink], ["paper", theme.bg], ["text", theme.text], ["soft", theme.textSoft], ["line", theme.line], ["line-strong", theme.lineStrong]]) root.setProperty(`--ml-${k}`, v);
+    for (const [k, v] of [["ink", theme.ink], ["paper", theme.top || theme.bg], ["text", theme.text], ["soft", theme.textSoft], ["line", theme.line], ["line-strong", theme.lineStrong], ["glass", theme.glass || theme.card], ["glass-edge", theme.glassEdge || theme.line]]) root.setProperty(`--ml-${k}`, v);
   }, [theme.ink, theme.bg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const replaceIn = (key, row) => setAppState((prev) => {
@@ -369,6 +370,8 @@ function FinanceApp({ userId, userEmail }) {
           const clean = tx.receiptItems.filter((it) => it.name && Number.isFinite(Number(it.amount))).map((it) => ({ ...it, amount: Number(it.amount) }));
           const savedItems = await db.replaceReceiptItems(userId, saved.id, clean);
           setAppState((p) => ({ ...p, receiptItems: [...(p.receiptItems || []).filter((it) => it.transactionId !== saved.id), ...savedItems] }));
+          const linked = (appState.debts || []).some((d) => d.transactionId === saved.id);
+          if (tx.owed?.length || linked) await syncOwed(saved, (tx.owed || []).map((o) => ({ ...o, what: [saved.notes, ...clean.filter((it) => it.owedBy === o.person).map((it) => it.name)].filter(Boolean).join(L(", ", "، ")).slice(0, 160) })), linked);
         } catch (e) { errorToast(e); }
       }
       // opened from a pot's "Add money" / "Take out": the pot moves by what really entered or left its account
@@ -412,6 +415,21 @@ function FinanceApp({ userId, userEmail }) {
       return true;
     } catch (e) { errorToast(e); return false; }
   };
+  // A payment on an account shared with you, moved to another of its owner's categories.
+  const handleFixShared = async (txId, categoryId) => {
+    try { await db.fixSharedCategory(txId, categoryId); await loadShared(); toast(L("Category changed", "التصنيف اتغيّر")); return true; } catch (e) { errorToast(e); return false; }
+  };
+  // Part of a purchase is on someone's tab: keep one debt per person in step with it. One that has been
+  // paid (even partly) is never removed, and a removed line only takes its own debt with it.
+  const syncOwed = async (tx, owed, wasOwed) => {
+    const have = (appState.debts || []).filter((d) => d.transactionId === tx.id);
+    for (const o of owed) {
+      const d = have.find((x) => x.person === o.person);
+      if (!d) replaceIn("debts", await db.createDebt(userId, { direction: "owed", person: o.person, amount: o.amount, currency: o.currency, date: tx.date, notes: o.what || tx.notes, transactionId: tx.id }));
+      else if (Math.abs(d.amount - o.amount) > 0.005 || (d.currency || "") !== (o.currency || "")) replaceIn("debts", await db.updateDebt(userId, { ...d, amount: o.amount, currency: o.currency }));
+    }
+    if (wasOwed) for (const d of have) if (!d.payments.length && !owed.some((o) => o.person === d.person)) { await db.deleteDebt(userId, d.id); removeFrom("debts", d.id); }
+  };
   // A return on cash that keeps growing (Thndr Clouds…): income on the same account,
   // in "عائد استثمار", which is left out of the month's income.
   const recordReturn = async (acc, amount) => {
@@ -451,6 +469,7 @@ function FinanceApp({ userId, userEmail }) {
   };
   const handleDeleteTransaction = async (id) => {
     try {
+      for (const d of (appState.debts || []).filter((x) => x.transactionId === id && !x.payments.length)) { await db.deleteDebt(userId, d.id); removeFrom("debts", d.id); } // it was for this purchase
       await db.deleteTransaction(userId, id);
       removeFrom("transactions", id);
       setAppState((p) => ({ ...p, receiptItems: (p.receiptItems || []).filter((it) => it.transactionId !== id) }));
@@ -479,6 +498,7 @@ function FinanceApp({ userId, userEmail }) {
       for (const [i, tx] of list.entries()) if (tx.receiptItems?.length && rows[i]) { // a receipt scanned while changing one of them
         const items = await db.replaceReceiptItems(userId, rows[i].id, tx.receiptItems.filter((it) => it.name && Number.isFinite(Number(it.amount))).map((it) => ({ ...it, amount: Number(it.amount) })));
         setAppState((p) => ({ ...p, receiptItems: [...(p.receiptItems || []), ...items] }));
+        if (tx.owed?.length) await syncOwed(rows[i], tx.owed, false);
       }
       toast(L(rows.length === 1 ? "1 entry saved" : `${rows.length} entries saved`, `اتسجّل ${rows.length}`));
     } catch (e) { errorToast(e); }
@@ -735,8 +755,13 @@ function FinanceApp({ userId, userEmail }) {
       } catch (e) { errorToast(e); }
       return;
     }
-    const fallbackCat = appState.categories.find((c) => c.name === (isOwe ? "Debt Payment" : "Other Income"));
     try {
+      // money that comes back isn't income: it goes under a category kept out of the month's totals
+      let fallbackCat = isOwe ? appState.categories.find((c) => c.name === "Debt Payment") : appState.categories.find((c) => c.type === "income" && c.excludeFromSpending && /debt|loan|دين|ديون|سلف/i.test(c.name));
+      if (!isOwe && !fallbackCat) {
+        fallbackCat = await db.setCategoryExcluded(userId, (await db.createCategory(userId, L("Debts paid back", "ديون رجعت"), "income")).id, true);
+        replaceIn("categories", fallbackCat);
+      }
       const { debt: saved, transaction } = await db.payDebt(userId, debt, amount, date, accountId, fallbackCat?.id || null);
       replaceIn("debts", saved);
       replaceIn("transactions", transaction);
@@ -1076,9 +1101,10 @@ function FinanceApp({ userId, userEmail }) {
 
   return (
     <ThemeCtx.Provider value={theme}>
-      <div className={darkMode ? "dark-scheme" : ""} style={{ minHeight: "100vh", background: theme.bg }}>
+      <div className={darkMode ? "dark-scheme" : ""} style={{ minHeight: "100vh", background: theme.mist ? "transparent" : theme.bg }}>
+        {theme.mist && <Backdrop t={theme} />}
         <NavCtx.Provider value={navValue}>
-        <div key={lang} className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.bg }}>
+        <div key={lang} className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.mist ? "transparent" : theme.bg }}>
           {activeTab === "dashboard" && <Dashboard state={appState} onNav={navigate} onSearch={() => navigate("menu", { focus: true })} fxRates={fxRates} moneyHidden={moneyHidden} onToggleMoney={toggleMoneyHidden}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }}
             onRepeat={handleRepeat} currency={cur}
@@ -1107,10 +1133,11 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "wealth" && <WealthScreen state={appState} fxRates={fxRates} onNav={navigate} />}
           {activeTab === "investments" && <InvestmentsScreen state={appState} fxRates={fxRates} onNav={navigate} />}
           {activeTab === "month" && <MonthScreen key={route.params?.key || "now"} state={appState} fxRates={fxRates} onNav={navigate} initialKey={route.params?.key} />}
-          {activeTab === "category" && <CategoryScreen key={route.params?.id} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} />}
+          {activeTab === "category" && <CategoryScreen key={route.params?.id} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} onNav={navigate} />}
+          {activeTab === "monthlist" && <MonthListScreen key={route.params?.kind} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} />}
           {activeTab === "upcoming" && <UpcomingScreen state={appState} fxRates={fxRates} onNav={navigate} onPayday={salaryExpected(appState) ? () => setPaydayOpen(true) : null}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }} />}
-          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} fxRates={fxRates} shared={shared?.withMe?.length ? shared : ownerHousehold(appState, shared)} />}
+          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} />}
           {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)}
             onOpen={(a) => navigate("asset", { id: a.id, name: a.name })} onOpenAccount={(a) => navigate("account", { id: a.id, name: a.name })} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}
@@ -1142,8 +1169,8 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "freedom" && <FreedomScreen state={appState} fxRates={fxRates} />}
           {activeTab === "household" && (shared?.withMe?.length || !ownerHousehold(appState, shared)
-            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} startSending={!!route.params?.send} />
-            : <HouseholdScreen key="own" shared={ownerHousehold(appState, shared)} onRefresh={loadShared} />)}
+            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} onFix={handleFixShared} startSending={!!route.params?.send} />
+            : <HouseholdScreen key="own" shared={ownerHousehold(appState, shared)} onRefresh={loadShared} onOpenOwn={openEditTx} />)}
           {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
           {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
@@ -1158,6 +1185,7 @@ function FinanceApp({ userId, userEmail }) {
             onKey={handleMyKey} onCreateApiToken={handleCreateApiToken} onBank={() => navigate("bank")} onReplayTour={replayTour}
             shareSection={<ShareSettings state={appState} shared={shared}
               onShare={async (acc, email) => { try { await db.shareAccount(acc, email, appState.meta.extras?.displayName || userEmail.split("@")[0]); await loadShared(); toast("Shared ✓"); return true; } catch (e) { errorToast(e); return false; } }}
+              onCanFix={async (id, on) => { try { await db.setShareCanFix(id, on); await loadShared(); } catch (e) { errorToast(e); } }}
               onUnshare={async (id) => { try { await db.unshareAccount(id); await loadShared(); toast("Stopped sharing"); } catch (e) { errorToast(e); } }} />}
             appearance={appearance} onSetAppearance={(patch) => { const a = { ...appearance, ...patch }; setAppearance(a); saveAppearanceLocal(a); handleSaveExtras({ appearance: a }, true); }} />}
 
@@ -1185,7 +1213,7 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "day" ? L("Add the whole day", "ضيف اليوم كله") : txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet?.mode === "day" && <DayAdd state={appState} fxRates={fxRates} userId={userId} first={txSheet.day} onSave={handleSaveDay} />}
-            {txSheet && txSheet.mode !== "day" && <TransactionForm onMany={txSheet.pot ? null : (entries, said) => setTxSheet({ mode: "day", day: { entries, said } })} state={appState} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
+            {txSheet && txSheet.mode !== "day" && <TransactionForm onMany={txSheet.pot ? null : (entries, said) => setTxSheet({ mode: "day", day: { entries, said } })} state={appState} fxRates={fxRates} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
 
           <Sheet open={!!accSheet} onClose={() => setAccSheet(null)} title={accSheet?.mode === "edit" ? "Edit account" : "Add account"}>

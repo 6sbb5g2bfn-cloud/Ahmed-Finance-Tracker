@@ -1,4 +1,4 @@
-import { categorySpend, categorySaved, monthIncome, accountValue, txAmountConverted, debtRemaining, isNotSpending } from "./calculations";
+import { categorySpend, categorySaved, monthIncome, accountValue, txAmountConverted, debtRemaining, isNotSpending, txCategoryParts } from "./calculations";
 import { categoryPath } from "./categories";
 import { monthCardConfig, nextPayday } from "./home";
 import { addMonthsISO, addDaysISO, thisMonthKey, todayISO } from "./utils";
@@ -53,9 +53,10 @@ export function buildAskContext(state, fxRates = {}) {
   const from = addDaysISO(today, -60);
   const txs = state.transactions.filter((t) => t.date >= from).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 350);
   const accName = (id) => state.accounts.find((a) => a.id === id)?.name || "";
+  const owedNote = (t) => txCategoryParts(state, t, fxRates).filter((p) => p.owedBy).map((p) => ` [${r(p.amount)} of it is owed back by ${p.owedBy}, not my spending]`).join("");
   for (const t of txs) {
     const kind = t.type === "transfer" ? "transfer" : t.type === "income" ? "income" : isNotSpending(state, t.categoryId) ? "saved" : "spent";
-    lines.push(`${t.date} | ${r(txAmountConverted(state, t, fxRates))} | ${kind} | ${t.type === "transfer" ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : path(t.categoryId)} | ${accName(t.accountId)} | ${(t.notes || "").slice(0, 60)}`);
+    lines.push(`${t.date} | ${r(txAmountConverted(state, t, fxRates))} | ${kind} | ${t.type === "transfer" ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : path(t.categoryId)} | ${accName(t.accountId)} | ${(t.notes || "").slice(0, 60)}${owedNote(t)}`);
   }
   return lines.join("\n").slice(0, 60000);
 }

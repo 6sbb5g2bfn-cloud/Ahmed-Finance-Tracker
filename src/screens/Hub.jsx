@@ -5,23 +5,24 @@ import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, thisMonthKey, addMonthsISO, daysBetween } from "../lib/utils";
 import {
   totalBalance, totalAssetsValue, totalOwed, investAccountsList, investValueTotal, investPutInTotal, accountValue, accountBalance,
-  categorySpend, categorySaved, monthIncome, txInMonth, txAmountConverted,
+  txInMonth, txAmountConverted, isNotSpending,
 } from "../lib/calculations";
-import { rollUp, categoryHue, categoryPath, childrenOf } from "../lib/categories";
-import { splitSpending, dailySpending } from "../lib/flow";
+import { categoryHue, childrenOf, rootOf } from "../lib/categories";
+import { monthShares } from "../lib/flow";
+import { monthCardConfig } from "../lib/home";
 import { isEmergencyConfigured, fundGoal } from "../lib/emergency";
 import { zakatConfig, zakatDate, zakatOn } from "../lib/zakat";
 import { comingUp } from "../lib/plan";
 import { L, dateLocale } from "../lib/i18n";
 import { Screen, CategoryIcon } from "../components/ui";
 import { Bar, Two, money } from "../components/Wallet";
-import { IconBtn, Strip, Total } from "../components/Ledger";
+import { POT_LOOKS } from "../lib/pots";
+import { IconBtn, Total } from "../components/Ledger";
 
 /* "Tap to go deeper": every page here opens from a number somewhere else and
    leads on to more detail. Same layout everywhere: big number → picture → list. */
 
 const fr = (n) => fmtNum(Math.abs(n) >= 100 ? Math.round(n) : n);
-const sum = (m) => Object.values(m).reduce((s, v) => s + v, 0);
 const shiftKey = (k, n) => addMonthsISO(`${k}-01`, n).slice(0, 7);
 const monthLabel = (k, long = true) => new Date(`${k}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: long ? "long" : "short", year: "numeric" });
 
@@ -52,12 +53,13 @@ export function Box({ children, className = "", style }) {
   const t = useTheme();
   return <div className={`l-card mx-4 rounded-[22px] ${className}`} style={{ background: t.card, border: `1px solid ${t.cardBorder || t.line}`, boxShadow: t.cardShadow || "none", ...style }}>{children}</div>;
 }
-export function Item({ icon, bg, title, sub, value, valueSub, tone, onClick, last }) {
+// `chevron`: the line opens a page of its own even though it ends with a figure.
+export function Item({ icon, bg, title, sub, value, valueSub, tone, onClick, last, chevron }) {
   const t = useTheme();
   const color = tone === "pos" ? t.green : tone === "neg" ? t.red : t.text;
   if (t.lux) return (
     <div onClick={onClick} data-grow={onClick ? "" : undefined} className={`flex items-center justify-between gap-4 ${onClick ? "cursor-pointer active:opacity-60" : ""}`} style={{ minHeight: 54, padding: "11px 0", borderBottom: last ? "none" : `1px solid ${t.line}` }}>
-      <div className="min-w-0">
+      <div className="flex-1 min-w-0">
         <div dir="auto" className="l-cut text-[15px] font-semibold truncate">{title}</div>
         {sub && <div dir="auto" className="l-cut text-[12.5px] truncate mt-0.5" style={{ color: t.textSoft }}>{commas(sub, true)}</div>}
       </div>
@@ -66,7 +68,8 @@ export function Item({ icon, bg, title, sub, value, valueSub, tone, onClick, las
           <div className="text-[15px] font-semibold" style={{ color }}>{value}</div>
           {valueSub && <div className="text-[12px]" style={{ color: t.textSoft }}>{valueSub}</div>}
         </div>
-      ) : onClick && <ChevronRight size={18} color={t.textFaint} className="shrink-0" />}
+      ) : null}
+      {(value == null || chevron) && onClick && <ChevronRight size={18} color={t.textFaint} className="shrink-0" style={{ marginInlineStart: chevron ? -6 : 0 }} />}
     </div>
   );
   return (
@@ -221,165 +224,169 @@ export function InvestmentsScreen({ state, fxRates, onNav }) {
 }
 
 /* ================= This month ================= */
+const add = (list) => list.reduce((s, x) => s + x.amount, 0);
+// The biggest few names in a list of shares: "Rent, Allowance, Gym".
+function topNames(state, list, n = 3) {
+  const by = {};
+  for (const p of list) by[p.categoryId] = (by[p.categoryId] || 0) + p.amount;
+  return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, n).map(([id]) => state.categories.find((c) => c.id === id)?.name).filter(Boolean).join(L(", ", "، "));
+}
+const incomeOf = (state, key, fx) => txInMonth(state, key).filter((x) => x.type === "income" && !isNotSpending(state, x.categoryId))
+  .map((tx) => ({ tx, categoryId: tx.categoryId, amount: txAmountConverted(state, tx, fx), own: tx.amount, items: [] })).sort((a, b) => (a.tx.date < b.tx.date ? 1 : -1));
+
+/* What left the month without touching the limit, each kind with a page of its own payments. */
+const KINDS = {
+  fixed: () => [L("Rent and fixed bills", "الإيجار والالتزامات الثابتة"), L("Paid every month. Not part of your limit.", "بتتدفع كل شهر، ومش محسوبة في الليميت.")],
+  saved: () => [L("Savings and installments", "ادخار وأقساط"), L("Jam’iyas, savings and property installments. Still yours, so not spending.", "جمعيات وادخار وأقساط عقار. لسه فلوسك، فمش مصروف.")],
+  owed: () => [L("Paid for someone else", "دفعته عن حد"), L("They owe you this back. It’s in Debts.", "هيرجعلك، ومتسجل في الديون.")],
+  income: () => [L("Money in", "فلوس دخلت"), L("What came in this month.", "اللي دخل الشهر ده.")],
+};
+
 export function MonthScreen({ state, fxRates, onNav, initialKey }) {
   const t = useTheme();
   const [k, setK] = useState(initialKey || thisMonthKey());
-  const cur = state.meta.currency;
-  const { fixed, flex, limit } = useMemo(() => splitSpending(state, k, fxRates), [state, k, fxRates]);
-  const flexSpent = sum(flex), fixedSpent = sum(fixed);
-  const saved = useMemo(() => sum(categorySaved(state, k, fxRates)), [state, k, fxRates]);
-  const income = useMemo(() => monthIncome(state, k, fxRates), [state, k, fxRates]);
-  const days = useMemo(() => dailySpending(state, k, fxRates), [state, k, fxRates]);
+  const cur = state.meta.currency, limit = monthCardConfig(state).limit;
+  const shares = useMemo(() => monthShares(state, k, fxRates), [state, k, fxRates]);
+  const of = (kind) => shares.filter((p) => p.kind === kind);
+  const flex = of("flex"), flexSpent = add(flex);
+  const income = useMemo(() => incomeOf(state, k, fxRates), [state, k, fxRates]);
   const [y, m] = k.split("-").map(Number);
   const nDays = new Date(y, m, 0).getDate();
   const isNow = k === thisMonthKey();
   const lastDay = isNow ? Number(todayISO().slice(8, 10)) : nDays;
-  const bars = Array.from({ length: nDays }, (_, i) => days[i + 1]?.total || 0);
+  // the chart and the list are the same money as the big figure on top
+  const bars = Array.from({ length: nDays }, () => 0);
+  for (const p of flex) bars[Number(p.tx.date.slice(8, 10)) - 1] += p.amount;
   const maxBar = Math.max(1, ...bars);
-  const groups = useMemo(() => Object.entries(rollUp(state.categories, categorySpend(state, k, fxRates))).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]), [state, k, fxRates]);
-  const allSpent = groups.reduce((s, [, v]) => s + v, 0);
+  const groups = useMemo(() => {
+    const by = {};
+    for (const p of shares) if (p.kind === "flex") { const r = rootOf(state.categories, p.categoryId); by[r] = (by[r] || 0) + p.amount; }
+    return Object.entries(by).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
+  }, [shares, state.categories]);
   const over = limit > 0 ? flexSpent - limit : 0;
   const pct = limit > 0 ? Math.min(1, flexSpent / limit) : 0;
+  const others = ["fixed", "saved", "owed"].map((kind) => [kind, of(kind)]).filter(([, list]) => list.length);
   const W = 320, H = 70, bw = W / nDays;
-  if (t.lux) return (
-    <Screen band={{ look: "peach", seal: "days", sealArg: { n: nDays, done: lastDay }, right: <MonthSwitch k={k} setK={setK} />, name: isNow ? L("This month", "الشهر ده") : monthLabel(k), amount: flexSpent,
-      sub: limit > 0 ? L(`${cur} spent, limit ${fr(limit)}`, `${cur} مصروف، والليميت ${fr(limit)}`) : L(`${cur} spent, bills not counted`, `${cur} مصروف، من غير الالتزامات`),
-      foot: limit > 0 ? <><Bar look="peach" h={6} parts={over > 0 ? [[(limit / flexSpent) * 100, "#5A2413"], [(over / flexSpent) * 100, "#C2402F"]] : [[pct * 100, "#5A2413"]]} />
-        <Two look="peach" start={over > 0 ? L(`${fr(over)} over the limit`, `زيادة ${fr(over)} عن الليميت`) : L(`${fr(-over)} left`, `فاضل ${fr(-over)}`)} end={isNow ? L(`Day ${lastDay} of ${nDays}`, `يوم ${lastDay} من ${nDays}`) : ""} /></> : null }}>
-      <div className="px-4 mt-6"><Strip items={[
-        { label: L("Fixed bills", "الالتزامات الثابتة"), value: fr(fixedSpent), onClick: () => onNav("recurring") },
-        { label: L("Savings and installments", "ادخار وأقساط"), value: fr(saved) },
-        { label: L("Income", "الدخل"), value: fr(income), onClick: () => onNav("transactions") }]} /></div>
+  const name = isNow ? L("This month", "الشهر ده") : monthLabel(k);
+  const list = (kind) => onNav("monthlist", { kind, key: k, name: KINDS[kind]()[0] });
+  const body = <>
+    <Sec>{L("Where it went", "راحت فين")}</Sec>
+    <Box>
+      {groups.length ? groups.map(([id, v], i) => {
+        const c = state.categories.find((x) => x.id === id), hue = categoryHue(state.categories, id);
+        return (
+          <button key={id} onClick={() => onNav("category", { id, key: k, scope: "flex", name: c?.name || "Other" })} className={`w-full flex items-center gap-3 text-start active:opacity-60 ${t.lux ? "" : "px-4"}`} style={{ minHeight: 60, borderBottom: i === groups.length - 1 ? "none" : `1px solid ${t.line}` }}>
+            <span className="shrink-0" style={{ width: 24 }}><CategoryIcon category={c} color={hue} size={20} /></span>
+            <span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold truncate"><bdi>{c?.name || L("Other", "أخرى")}</bdi></span>
+              <span className="block mt-1.5" style={{ height: 3, borderRadius: 3, width: `${Math.max(2, (v / groups[0][1]) * 100)}%`, background: hue }} /></span>
+            <span className="text-end shrink-0 text-[15px] font-semibold" style={{ minWidth: 64 }}>{fr(v)}</span>
+            <ChevronRight size={17} color={t.textFaint} className="shrink-0" />
+          </button>
+        );
+      }) : <div className={`py-4 text-[14px] ${t.lux ? "" : "px-4"}`} style={{ color: t.textSoft }}>{L("Nothing spent yet this month.", "مفيش مصاريف لسه الشهر ده.")}</div>}
+      {groups.length > 0 && <div className={`l-sum ${t.lux ? "" : "px-4 pb-3"}`}><Total value={fr(flexSpent)} cur={cur} /></div>}
+    </Box>
+    {flexSpent > 0 && <>
       <Sec>{L("Day by day", "يوم بيوم")}</Sec>
-      <div className="px-4" style={{ paddingTop: 6 }}>
+      <Box className="p-4">
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H + 14} preserveAspectRatio="none" style={{ display: "block", borderBottom: `1px solid ${t.lineStrong}`, transform: document.documentElement.dir === "rtl" ? "scaleX(-1)" : "none" }}>
-          {bars.map((v, i) => v > 0 && <rect key={i} x={i * bw + 2.5} y={H - Math.max(2, (v / maxBar) * (H - 4))} width={Math.max(1, bw - 5)} height={Math.max(2, (v / maxBar) * (H - 4))} fill="#B4694D" />)}
+          {bars.map((v, i) => v > 0 && <rect key={i} x={i * bw + 2.5} y={H - Math.max(2, (v / maxBar) * (H - 4))} width={Math.max(1, bw - 5)} height={Math.max(2, (v / maxBar) * (H - 4))} fill={t.lux ? POT_LOOKS.peach.line : "#F08A4B"} />)}
         </svg>
         <div className="flex justify-between text-[12px] mt-1.5" style={{ color: t.textFaint }}><span>1</span><span>{Math.ceil(nDays / 2)}</span><span>{nDays}</span></div>
-      </div>
-      <Sec>{L("Where it went", "راحت فين")}</Sec>
-      <Box>
-        {groups.length ? groups.map(([id, v], i) => {
-          const c = state.categories.find((x) => x.id === id), hue = categoryHue(state.categories, id);
-          return (
-            <button key={id} onClick={() => onNav("category", { id, key: k, name: c?.name || "Other" })} className="w-full flex items-center gap-3 text-start active:opacity-60" style={{ minHeight: 60, borderBottom: i === groups.length - 1 ? "none" : `1px solid ${t.line}` }}>
-              <span className="shrink-0" style={{ width: 24 }}><CategoryIcon category={c} color={hue} size={20} /></span>
-              <span className="flex-1 min-w-0"><span className="block text-[15px] font-semibold truncate"><bdi>{c?.name || L("Other", "أخرى")}</bdi></span>
-                <span className="block mt-1.5" style={{ height: 3, width: `${Math.max(2, (v / groups[0][1]) * 100)}%`, background: hue }} /></span>
-              <span className="text-end shrink-0" style={{ minWidth: 72 }}><span className="block text-[15px] font-semibold">{fr(v)}</span><span className="block text-[12px]" style={{ color: t.textSoft }}>{Math.round((v / Math.max(1, allSpent)) * 100)}%</span></span>
-            </button>
-          );
-        }) : <div className="py-4 text-[14px]" style={{ color: t.textSoft }}>{L("Nothing spent yet this month.", "مفيش مصاريف لسه الشهر ده.")}</div>}
       </Box>
-      {groups.length > 0 && <div className="px-4"><Total value={fr(allSpent)} cur={cur} /></div>}
-    </Screen>
+    </>}
+    {others.length > 0 && <>
+      <Sec>{L("Also paid, outside your limit", "اتدفع كمان، بره الليميت")}</Sec>
+      <Box>{others.map(([kind, rows], i) => <Item key={kind} last={i === others.length - 1} title={KINDS[kind]()[0]} sub={kind === "owed" ? [...new Set(rows.map((p) => p.owedBy))].join(L(", ", "، ")) : topNames(state, rows)} value={fr(add(rows))} chevron onClick={() => list(kind)} />)}</Box>
+    </>}
+    {income.length > 0 && <>
+      <Sec>{L("Came in", "دخل")}</Sec>
+      <Box><Item last title={KINDS.income()[0]} sub={topNames(state, income)} value={`+${fr(add(income))}`} tone="pos" chevron onClick={() => list("income")} /></Box>
+    </>}
+  </>;
+  if (t.lux) return (
+    <Screen band={{ look: "peach", seal: "days", sealArg: { n: nDays, done: lastDay }, right: <MonthSwitch k={k} setK={setK} />, name, amount: flexSpent,
+      sub: limit > 0 ? L(`${cur} spent, limit ${fr(limit)}`, `${cur} مصروف، والليميت ${fr(limit)}`) : L(`${cur} spent, bills not counted`, `${cur} مصروف، من غير الالتزامات`),
+      foot: limit > 0 ? <><Bar look="peach" h={6} parts={over > 0 ? [[(limit / flexSpent) * 100, POT_LOOKS.peach.ink], [(over / flexSpent) * 100, "#B5402F"]] : [[pct * 100, POT_LOOKS.peach.ink]]} />
+        <Two look="peach" start={over > 0 ? L(`${fr(over)} over the limit`, `زيادة ${fr(over)} عن الليميت`) : L(`${fr(-over)} left`, `فاضل ${fr(-over)}`)} end={isNow ? L(`Day ${lastDay} of ${nDays}`, `يوم ${lastDay} من ${nDays}`) : ""} /></> : null }}>{body}</Screen>
   );
   return (
     <Screen>
-      <Head title={isNow ? L("This month", "الشهر ده") : monthLabel(k)} sub={isNow ? `${monthLabel(k)} · ${L(`day ${lastDay} of ${nDays}`, `يوم ${lastDay} من ${nDays}`)}` : ""} right={<MonthSwitch k={k} setK={setK} />} />
+      <Head title={name} sub={isNow ? `${monthLabel(k)} · ${L(`day ${lastDay} of ${nDays}`, `يوم ${lastDay} من ${nDays}`)}` : ""} right={<MonthSwitch k={k} setK={setK} />} />
       <Box className="p-4 mt-4">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[12.5px]" style={{ color: t.textSoft }}>{L("Flexible spending", "المصروف المرن")}{limit > 0 ? ` · ${L("limit", "الليميت")} ${fr(limit)}` : ""}</div>
+          <div className="text-[12.5px]" style={{ color: t.textSoft }}>{L("Spent", "اتصرف")}{limit > 0 ? ` · ${L("limit", "الليميت")} ${fr(limit)}` : ""}</div>
           {limit > 0 && <span className="text-[11.5px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ background: over > 0 ? t.red + "1F" : t.green + "1F", color: over > 0 ? t.red : t.green }}>{over > 0 ? L(`Over by ${fr(over)}`, `زيادة ${fr(over)}`) : L(`${fr(-over)} left`, `فاضل ${fr(-over)}`)}</span>}
         </div>
         <div className="mt-1"><BigNum value={flexSpent} cur={cur} /></div>
         {limit > 0 && <div className="mt-2.5 rounded-full overflow-hidden" style={{ height: 10, background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct * 100}%`, background: over > 0 ? t.red : t.ink, transition: "width .6s" }} /></div>}
-        <div className="grid grid-cols-3 gap-2 mt-3">
-          {[[L("Fixed bills", "الالتزامات الثابتة"), fixedSpent, () => onNav("recurring")], [L("Savings & installments", "ادخار وأقساط"), saved, null], [L("Income", "الدخل"), income, () => onNav("transactions")]].map(([lb, v, go], i) => (
-            <button key={i} onClick={go || undefined} className="rounded-xl p-2.5 text-start" style={{ background: t.bgAlt, cursor: go ? "pointer" : "default" }}>
-              <div className="text-[11px] leading-tight" style={{ color: t.textSoft }}>{lb}</div>
-              <div className="text-[14px] font-bold tabular-nums mt-0.5">{fr(v)}</div>
-            </button>
-          ))}
-        </div>
       </Box>
-
-      <Box className="p-4 mt-3">
-        <div className="text-[12.5px] mb-2" style={{ color: t.textSoft }}>{L("Day by day", "يوم بيوم")}</div>
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" style={{ transform: document.documentElement.dir === "rtl" ? "scaleX(-1)" : "none" }}>
-          {bars.map((v, i) => { const h = v ? Math.max(3, (v / maxBar) * (H - 4)) : 2; return <rect key={i} x={i * bw + 1.5} y={H - h} width={Math.max(1, bw - 3)} height={h} rx="2.5" fill={i + 1 > lastDay ? t.line : "#F08A4B"} opacity={v ? 0.92 : 0.35} />; })}
-        </svg>
-        <div className="flex justify-between text-[10.5px] mt-1" style={{ color: t.textFaint }}><span>1</span><span>{Math.ceil(nDays / 2)}</span><span>{nDays}</span></div>
-      </Box>
-
-      <Sec right={fr(allSpent)}>{L("Where it went", "راحت فين")}</Sec>
-      <Box>
-        {groups.length ? groups.map(([id, v], i) => {
-          const c = state.categories.find((x) => x.id === id);
-          const hue = categoryHue(state.categories, id);
-          return (
-            <div key={id} onClick={() => onNav("category", { id, key: k, name: c?.name || "Other" })} className="flex items-center gap-3 px-4 py-3 cursor-pointer active:opacity-60" style={{ borderBottom: i === groups.length - 1 ? "none" : `1px solid ${t.line}` }}>
-              <span className="shrink-0 rounded-xl flex items-center justify-center" style={{ width: 34, height: 34, background: hue + "22" }}><CategoryIcon category={c} color={hue} size={16} /></span>
-              <div className="flex-1 min-w-0">
-                <div className="text-[14px] font-semibold truncate"><bdi>{c?.name || L("Other", "أخرى")}</bdi></div>
-                <div className="mt-1.5 rounded-full overflow-hidden" style={{ height: 6, background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${(v / groups[0][1]) * 100}%`, background: hue }} /></div>
-              </div>
-              <div className="text-end shrink-0"><div className="text-[14px] font-bold tabular-nums">{fr(v)}</div><div className="text-[11px]" style={{ color: t.textSoft }}>{Math.round((v / Math.max(1, allSpent)) * 100)}%</div></div>
-              <ChevronRight size={16} color={t.textFaint} className="shrink-0" />
-            </div>
-          );
-        }) : <div className="p-5 text-[13px] text-center" style={{ color: t.textSoft }}>{L("Nothing spent yet this month.", "مفيش مصاريف لسه الشهر ده.")}</div>}
-      </Box>
+      {body}
     </Screen>
   );
 }
 
-/* ================= One category ================= */
-export function CategoryScreen({ state, fxRates, params, onOpenTx }) {
+/* One line for one payment, always in the main currency, so a list adds up to its total.
+   What was really paid (another currency, or the whole order it was part of) is the small print. */
+function PayLine({ state, p, last, onOpenTx, tone, sign = "" }) {
+  const main = state.meta.currency, x = p.tx, acc = state.accounts.find((a) => a.id === x.accountId), c = acc?.currency || main;
+  const note = (x.notes || "").replace(/^→\s*/, "").trim(), cat = state.categories.find((k) => k.id === p.categoryId)?.name || L("Other", "أخرى");
+  const things = p.split ? p.items.map((it) => it.name).join(L(", ", "، ")) : "";
+  return <Item last={last} title={things || note || cat} sub={[fmtDate(x.date), acc?.name, p.split && note].filter(Boolean).join(L(", ", "، "))}
+    value={sign + fr(p.amount)} valueSub={p.split ? L(`of ${fr(x.amount)} ${c}`, `من ${fr(x.amount)} ${c}`) : c !== main ? `${fr(x.amount)} ${c}` : ""} tone={tone} onClick={() => onOpenTx(x)} />;
+}
+
+/* The payments behind one line of This month: fixed bills, savings, what others owe you, money in. */
+export function MonthListScreen({ state, fxRates, params, onOpenTx }) {
   const t = useTheme();
   const [k, setK] = useState(params.key || thisMonthKey());
-  const cat = state.categories.find((c) => c.id === params.id);
-  const kids = childrenOf(state.categories, params.id);
-  const ids = new Set([params.id, ...kids.map((c) => c.id)]);
-  const pick = (key) => txInMonth(state, key).filter((x) => x.type === "expense" && ids.has(x.categoryId));
-  const txs = pick(k).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || "").localeCompare(a.createdAt || "")));
-  const tot = txs.reduce((s, x) => s + txAmountConverted(state, x, fxRates), 0);
-  const prev = pick(shiftKey(k, -1)).reduce((s, x) => s + txAmountConverted(state, x, fxRates), 0);
-  const bySub = kids.map((c) => [c, txs.filter((x) => x.categoryId === c.id).reduce((s, x) => s + txAmountConverted(state, x, fxRates), 0)]).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
-  const hue = categoryHue(state.categories, params.id);
+  const kind = KINDS[params.kind] ? params.kind : "fixed", [title, about] = KINDS[kind](), cur = state.meta.currency;
+  const rows = useMemo(() => (kind === "income" ? incomeOf(state, k, fxRates) : monthShares(state, k, fxRates).filter((p) => p.kind === kind)), [state, k, fxRates, kind]);
+  const tot = add(rows), when = L(`${cur} in ${monthLabel(k)}`, `${cur} في ${monthLabel(k)}`), sw = <MonthSwitch k={k} setK={setK} />;
+  const list = <div className="mt-6"><Box>
+    {rows.length ? rows.map((p, i) => <PayLine key={i} state={state} p={p} last={i === rows.length - 1} onOpenTx={onOpenTx} tone={kind === "income" ? "pos" : undefined} sign={kind === "income" ? "+" : ""} />)
+      : <div className={`py-4 text-[14px] ${t.lux ? "" : "px-4"}`} style={{ color: t.textSoft }}>{L("Nothing in this month.", "مفيش حاجة في الشهر ده.")}</div>}
+  </Box></div>;
+  if (t.lux) return <Screen band={{ look: kind === "income" ? "sage" : kind === "saved" ? "teal" : kind === "owed" ? "iris" : "sky", seal: kind === "income" ? "rise" : "waves", right: sw, name: title, amount: tot, sub: when, foot: about }}>{list}</Screen>;
+  return <Screen><Head title={title} sub={monthLabel(k)} right={sw} /><Box className="p-4 mt-4"><BigNum value={tot} cur={cur} /><div className="text-[12.5px] mt-1" style={{ color: t.textSoft }}>{about}</div></Box>{list}</Screen>;
+}
+
+/* ================= One category =================
+   Opened from This month it holds exactly what that line said (scope "flex"): only this
+   category's share of each order, and no fixed bills. Each sub-category sits with its own payments. */
+export function CategoryScreen({ state, fxRates, params, onOpenTx, onNav }) {
+  const t = useTheme();
+  const [k, setK] = useState(params.key || thisMonthKey());
+  const cat = state.categories.find((c) => c.id === params.id), cur = state.meta.currency;
+  const ids = new Set([params.id, ...childrenOf(state.categories, params.id).map((c) => c.id)]);
+  const pick = (key) => monthShares(state, key, fxRates).filter((p) => p.kind !== "owed" && ids.has(p.categoryId));
+  const all = pick(k), mine = (p) => params.scope !== "flex" || p.kind === "flex";
+  const rows = all.filter(mine), aside = all.filter((p) => !mine(p));
+  const tot = add(rows), prev = add(pick(shiftKey(k, -1)).filter(mine));
+  const by = {};
+  for (const p of rows) (by[p.categoryId] = by[p.categoryId] || []).push(p);
+  const subs = Object.entries(by).sort((a, b) => add(b[1]) - add(a[1]));
+  const vs = prev > 0.5 ? L(`${fr(prev)} the month before`, `الشهر اللي قبله ${fr(prev)}`) : null, sw = <MonthSwitch k={k} setK={setK} />;
+  const title = cat?.name || params.name || L("Category", "الكاتيجوري");
+  const body = <>
+    {subs.map(([id, list]) => (
+      <div key={id}>
+        <Sec right={subs.length > 1 ? fr(add(list)) : ""}>{id === params.id ? (subs.length > 1 ? L("Not in a sub-category", "من غير تصنيف فرعي") : L("Payments", "المدفوعات")) : state.categories.find((c) => c.id === id)?.name}</Sec>
+        <Box>{list.map((p, i) => <PayLine key={p.tx.id + i} state={state} p={p} last={i === list.length - 1} onOpenTx={onOpenTx} />)}</Box>
+      </div>
+    ))}
+    {!rows.length && <Box className="p-4 mt-6"><div className="text-[14px]" style={{ color: t.textSoft }}>{L("No payments in this month.", "مفيش مدفوعات في الشهر ده.")}</div></Box>}
+    {aside.length > 0 && <>
+      <Sec>{L("Not counted here", "مش محسوب هنا")}</Sec>
+      <Box>{["fixed", "saved", "adjust"].map((kind) => [kind, aside.filter((p) => p.kind === kind)]).filter(([, l]) => l.length).map(([kind, l], i, a) =>
+        <Item key={kind} last={i === a.length - 1} title={topNames(state, l)} sub={KINDS[kind]?.()[0]} value={fr(add(l))} chevron={!!KINDS[kind]} onClick={KINDS[kind] ? () => onNav("monthlist", { kind, key: k, name: KINDS[kind]()[0] }) : undefined} />)}</Box>
+    </>}
+  </>;
   if (t.lux) {
-    const [y, m] = k.split("-").map(Number), n = new Date(y, m, 0).getDate(), cur = state.meta.currency;
-    return (
-      <Screen band={{ look: "peach", seal: "days", sealArg: { n, done: k === thisMonthKey() ? Number(todayISO().slice(8, 10)) : n }, right: <MonthSwitch k={k} setK={setK} />, name: cat?.name || params.name || L("Category", "الكاتيجوري"), amount: tot,
-        sub: L(`${cur} in ${monthLabel(k)}`, `${cur} في ${monthLabel(k)}`), foot: prev > 0 ? L(`${fr(prev)} the month before, ${tot >= prev ? "up" : "down"} ${Math.round(Math.abs(tot / prev - 1) * 100)}%`, `الشهر اللي قبله ${fr(prev)}، ${tot >= prev ? "زاد" : "قلّ"} ${Math.round(Math.abs(tot / prev - 1) * 100)}%`) : null }}>
-        {bySub.length > 0 && <>
-          <Sec>{L("Inside it", "جواها")}</Sec>
-          <Box>{bySub.map(([c, v], i) => <Item key={c.id} last={i === bySub.length - 1} title={c.name} value={fr(v)} valueSub={`${Math.round((v / Math.max(1, tot)) * 100)}%`} />)}</Box>
-        </>}
-        <Sec>{L("Payments", "المدفوعات")}</Sec>
-        <Box>
-          {txs.length ? txs.map((x, i) => {
-            const acc = state.accounts.find((a) => a.id === x.accountId), c = acc?.currency || cur;
-            return <Item key={x.id} last={i === txs.length - 1} title={x.notes || categoryPath(state.categories, x.categoryId)} sub={[fmtDate(x.date), acc?.name, x.notes && categoryPath(state.categories, x.categoryId)].filter(Boolean).join(L(", ", "، "))} value={fr(x.amount)} valueSub={c !== cur ? c : ""} onClick={() => onOpenTx(x)} />;
-          }) : <div className="py-4 text-[14px]" style={{ color: t.textSoft }}>{L("No payments in this month.", "مفيش مدفوعات في الشهر ده.")}</div>}
-        </Box>
-        {txs.length > 1 && <div className="px-4"><Total value={fr(tot)} cur={cur} /></div>}
-      </Screen>
-    );
+    const [y, m] = k.split("-").map(Number), n = new Date(y, m, 0).getDate();
+    return <Screen band={{ look: "peach", seal: "days", sealArg: { n, done: k === thisMonthKey() ? Number(todayISO().slice(8, 10)) : n }, right: sw, name: title, amount: tot, sub: L(`${cur} in ${monthLabel(k)}`, `${cur} في ${monthLabel(k)}`), foot: vs }}>{body}</Screen>;
   }
-  return (
-    <Screen>
-      <Head title={cat?.name || params.name || L("Category", "الكاتيجوري")} sub={monthLabel(k)} right={<MonthSwitch k={k} setK={setK} />} />
-      <Box className="p-4 mt-4">
-        <div className="text-[12.5px]" style={{ color: t.textSoft }}>{L("Spent", "اتصرف")}</div>
-        <BigNum value={tot} cur={state.meta.currency} />
-        <div className="text-[12.5px] mt-1" style={{ color: t.textSoft }}>{L("Last month", "الشهر اللي فات")} {fr(prev)}{prev > 0 ? ` · ${tot >= prev ? "▲" : "▼"} ${Math.round(Math.abs(tot / prev - 1) * 100)}%` : ""}</div>
-      </Box>
-      {bySub.length > 0 && <>
-        <Sec>{L("Inside it", "جواها")}</Sec>
-        <Box>{bySub.map(([c, v], i) => <Item key={c.id} last={i === bySub.length - 1} icon={<CategoryIcon category={c} color={hue} size={15} />} bg={hue + "22"} title={c.name} value={fr(v)} valueSub={`${Math.round((v / Math.max(1, tot)) * 100)}%`} />)}</Box>
-      </>}
-      <Sec right={txs.length ? String(txs.length) : ""}>{L("Payments", "المدفوعات")}</Sec>
-      <Box>
-        {txs.length ? txs.map((x, i) => {
-          const acc = state.accounts.find((a) => a.id === x.accountId);
-          const c = acc?.currency || state.meta.currency;
-          return <Item key={x.id} last={i === txs.length - 1} title={x.notes || categoryPath(state.categories, x.categoryId)} sub={`${fmtDate(x.date)} · ${acc?.name || ""}${x.notes ? " · " + categoryPath(state.categories, x.categoryId) : ""}`}
-            value={fr(x.amount)} valueSub={c !== state.meta.currency ? c : ""} onClick={() => onOpenTx(x)} />;
-        }) : <div className="p-5 text-[13px] text-center" style={{ color: t.textSoft }}>{L("No payments in this month.", "مفيش مدفوعات في الشهر ده.")}</div>}
-      </Box>
-    </Screen>
-  );
+  return <Screen><Head title={title} sub={monthLabel(k)} right={sw} /><Box className="p-4 mt-4"><div className="text-[12.5px]" style={{ color: t.textSoft }}>{L("Spent", "اتصرف")}</div><BigNum value={tot} cur={cur} />{vs && <div className="text-[12.5px] mt-1" style={{ color: t.textSoft }}>{vs}</div>}</Box>{body}</Screen>;
 }
 
 /* ================= Coming up ================= */
