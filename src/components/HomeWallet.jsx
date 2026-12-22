@@ -5,7 +5,7 @@ import { accountValue, investAccountsList, assetGain } from "../lib/calculations
 import { emergencyConfig, isEmergencyConfigured, fundBalance } from "../lib/emergency";
 import { zakatConfig, zakatDate, computeZakat, paidInfo, hijriOf, HIJRI_MONTHS } from "../lib/zakat";
 import { comingUp } from "../lib/plan";
-import { potsOn, POT_LOOKS } from "../lib/pots";
+import { potsOn, livingParts, setAside, POT_LOOKS } from "../lib/pots";
 import { houseMonth, sharedOwners } from "./Shared";
 import { L, isAr } from "../lib/i18n";
 import { Bar, Two, Foot, Num, money } from "./Wallet";
@@ -66,9 +66,11 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
   const cur = state.meta.currency, today = todayISO(), out = [];
   const ink = (k) => POT_LOOKS[k].ink;
 
-  out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "Accounts", name: L("Accounts", "الحسابات"), amount: bal,
-    sub: investAccountsList(state).length ? L(`${cur}, not counting your stocks`, `${cur} من غير الأسهم`) : L(`${cur} in all`, `${cur} في الإجمالي`),
-    body: <Cells look="sky" items={cardAccounts.map((a) => ({ name: a.name, v: accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }))} /> });
+  // An account split between pots shows here as the pot you live on; the others keep their share aside.
+  const live = livingParts(state), aside = setAside(state, fxRates, live);
+  out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "Accounts", name: L("Accounts", "الحسابات"), amount: bal - aside,
+    sub: aside >= 1 ? L(`${cur}, without what’s set aside`, `${cur} من غير اللي متشال`) : investAccountsList(state).length ? L(`${cur}, not counting your stocks`, `${cur} من غير الأسهم`) : L(`${cur} in all`, `${cur} في الإجمالي`),
+    body: <Cells look="sky" items={cardAccounts.map((a) => ({ name: live[a.id]?.name || a.name, v: live[a.id] ? live[a.id].value : accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }))} /> });
 
   {
     const over = mc.over > 0, set = mc.plan > 0, days = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
@@ -103,7 +105,7 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
       body: (<>
         <Bar look="teal" parts={[[(Math.max(0, bal) / all) * 100, ink("teal")], [(gold / all) * 100, "#C79A2B"], [(Math.max(0, other) / all) * 100, "#6FA99E"]]} />
         <div style={{ height: 12 }} />
-        <Cells look="teal" items={[{ name: L("Cash", "كاش"), v: bal }, { name: L("Gold", "دهب"), v: gold }, { name: L("Other assets", "أصول تانية"), v: other }]} />
+        <Cells look="teal" items={[{ name: aside >= 1 ? L("Cash and pots", "كاش وصناديق") : L("Cash", "كاش"), v: bal }, { name: L("Gold", "دهب"), v: gold }, { name: L("Other assets", "أصول تانية"), v: other }]} />
       </>) });
   }
 

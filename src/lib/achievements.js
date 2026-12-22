@@ -1,6 +1,6 @@
 import { monthIncome, monthSaved, categorySpend, debtRemaining } from "./calculations";
 import { spendIncludingChildren } from "./categories";
-import { emergencyConfig, isEmergencyConfigured, fundBalance } from "./emergency";
+import { isEmergencyConfigured, fundGoal } from "./emergency";
 import { addDaysISO, addMonthsISO, todayISO } from "./utils";
 import { zakatConfig } from "./zakat";
 
@@ -29,8 +29,7 @@ export function achievements(state, fxRates = {}) {
   const underBudget = budgets.length > 0 && Object.keys(lmSpend).length > 0
     && budgets.every((b) => spendIncludingChildren(state.categories, lmSpend, b.categoryId) <= b.amount);
   const inc = monthIncome(state, lastMonth, fxRates), saved = monthSaved(state, lastMonth, fxRates);
-  const efCfg = emergencyConfig(state);
-  const efPct = isEmergencyConfigured(state) && efCfg.target > 0 ? fundBalance(state, fxRates, efCfg) / efCfg.target : 0;
+  const efPct = isEmergencyConfigured(state) ? fundGoal(state, fxRates).pct : 0;
   const zk = zakatConfig(state);
   const zakatPaid = Object.values(zk.paid || {}).some((p) => p && (p.done || p.amount));
   const debtsCleared = (state.debts || []).filter((d) => d.payments?.length && debtRemaining(d) <= 0).length;

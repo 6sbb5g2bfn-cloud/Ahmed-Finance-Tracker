@@ -34,8 +34,8 @@ function subOf(pot, cur) {
   const note = pot.note ? ` ${tr(pot.note)}` : "";
   if (pot.kind === "living") return L(`${cur} to live on`, `${cur} للمعيشة`);
   if (pot.kind === "invest") return L(`${cur} in ${inUse(pot)}`, `${cur} في ${inUse(pot)}`);
-  if (pot.goal > 0 && pot.kind === "safety" && pot.pct >= 1) return L(`${cur}, ${fmtNum(pot.goal)} target reached`, `${cur}، وصل لهدف ${fmtNum(pot.goal)}`);
-  return pot.goal > 0 ? L(`${cur} of ${fmtNum(pot.goal)}${note}`, `${cur} من ${fmtNum(pot.goal)}${note}`) : `${cur}${note}`;
+  if (pot.goal > 0 && pot.kind === "safety" && pot.pct >= 1) return L(`${cur}, ${money(pot.goal)} target reached`, `${cur}، وصل لهدف ${money(pot.goal)}`);
+  return pot.goal > 0 ? L(`${cur} of ${money(pot.goal)}${note}`, `${cur} من ${money(pot.goal)}${note}`) : `${cur}${note}`;
 }
 
 const Text = ({ children, top = 14 }) => <div className="text-[13.5px]" style={{ marginTop: top, lineHeight: "20px" }}>{children}</div>;
@@ -44,7 +44,7 @@ const Text = ({ children, top = 14 }) => <div className="text-[13.5px]" style={{
 function GoalBody({ pot, state, fxRates }) {
   const cur = state.meta.currency, k = POT_LOOKS[pot.look], p = goalPlan(pot, state, fxRates);
   const each = both(p.monthly.map((m) => `${fmtNum(m.amount)} ${m.currency}`));
-  const goal = fmtNum(pot.goal);
+  const goal = money(pot.goal);
   const places = pot.items.filter((it) => it.main > 0);
   return (
     <>
@@ -76,7 +76,7 @@ function RowsBody({ pot, cur }) {
         return [
           <span key={it.key + "n"} style={cell}><bdi className="truncate">{tr(it.name)}</bdi></span>,
           <span key={it.key + "v"} className="font-semibold justify-end" style={{ ...cell, paddingInlineStart: 12 }}><Num>{money(it.value)}</Num></span>,
-          <span key={it.key + "t"} className="justify-end text-end" style={{ ...cell, paddingInlineStart: 16, color: k.sub }}>{note}</span>,
+          <span key={it.key + "t"} className="justify-end text-end gap-1.5" style={{ ...cell, paddingInlineStart: 16, color: k.sub }}>{note}{pot.byParts && it.target > 0 && it.value >= it.target && <Check size={14} strokeWidth={2.6} color={k.ink} aria-label={L("reached", "وصل")} />}</span>,
         ];
       })}
     </div>
@@ -291,7 +291,7 @@ function PotForm({ pot, pots, state, onSave, onDelete }) {
 }
 
 /* ---------- a big payment: who pays for this one ---------- */
-function BillForm({ bill, pots, state, onSave }) {
+function BillForm({ bill, bills, pots, state, onSave, onOpen }) {
   const t = useTheme();
   const [ids, setIds] = useState(billIds(state));
   const big = (state.recurringPayments || []).filter((r) => r.active !== false && r.frequency !== "monthly" && r.frequency !== "weekly" && r.frequency !== "daily");
@@ -308,6 +308,13 @@ function BillForm({ bill, pots, state, onSave }) {
         </div>
         <div className="mt-2 text-[11.5px]" style={{ color: t.textFaint }}>{L("Only a note for planning: nothing is moved or paid.", "ملاحظة للتخطيط بس: مفيش فلوس بتتحرك أو بتتدفع.")}</div>
       </>}
+      {!bill && bills.map((b) => (
+        <button key={b.key} onClick={() => onOpen(b.key)} className="mb-2 w-full flex items-center justify-between gap-3 px-3.5 text-start active:opacity-70" style={{ minHeight: 60, borderRadius: 14, border: `1px solid ${t.line}`, background: t.card }}>
+          <span className="min-w-0"><span className="block text-[14px] font-semibold truncate"><bdi>{b.rec.name}</bdi></span>
+            <span className="block text-[12.5px] truncate" style={{ color: b.by ? t.textSoft : t.gold }}>{fmtDate(b.date)}{L(", ", "، ")}{b.by ? L(`from ${payerName(b.by, pots)}`, `من ${payerName(b.by, pots)}`) : L("choose who pays", "اختار هيتدفع منين")}</span></span>
+          <Num className="shrink-0 text-[14px] font-semibold">{fmtNum(b.amount)}</Num>
+        </button>
+      ))}
       <div className="mt-6 text-[13px] font-semibold">{L("Big payments to plan here", "الدفعات الكبيرة اللي تتخطط هنا")}</div>
       <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }}>{L("These are kept out of what the living pot has to cover.", "دي مش بتتحسب على صندوق المعيشة.")}</div>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -380,14 +387,14 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
           </button>
         ))}
 
-        {bills.map((b) => {
+        {bills.map((b) => { // only the ones a pot pays for: the rest are in Coming up, and under "Big payments"
           const payer = b.by && list.find((p) => `pot:${p.id}` === b.by), short = payer && payer.held < b.amount;
-          return (
+          return payer && (
             <button key={b.key} onClick={() => setSheet({ type: "bill", key: b.key })} className="mt-4 w-full flex items-center justify-between gap-3 text-start active:opacity-70 rounded-[22px]" style={{ minHeight: 72, padding: "10px 18px", background: t.card, border: `1px solid ${t.line}` }}>
               <span className="min-w-0"><span className="block text-[14px] font-semibold leading-5 truncate"><bdi>{b.rec.name}</bdi></span>
-                <span className="block text-[12.5px] truncate" style={{ lineHeight: "17px", color: t.textSoft }}>{b.by ? L(`${fmtDate(b.date)}, from ${payerName(b.by, list)}`, `${fmtDate(b.date)}، من ${payerName(b.by, list)}`) : L(`${fmtDate(b.date)}, not planned yet`, `${fmtDate(b.date)}، لسه مش متخططة`)}</span></span>
+                <span className="block text-[12.5px] truncate" style={{ lineHeight: "17px", color: t.textSoft }}>{L(`${fmtDate(b.date)}, from ${payerName(b.by, list)}`, `${fmtDate(b.date)}، من ${payerName(b.by, list)}`)}</span></span>
               <span className="text-end shrink-0"><Num className="block text-[15px] font-bold leading-5">{fmtNum(b.amount)}</Num>
-                <span className="block text-[12.5px]" style={{ lineHeight: "17px", color: b.by && !short ? t.green : t.gold }}>{!b.by ? L("Choose who pays", "اختار منين") : short ? L(`Short by ${money(b.amount - payer.held)}`, `ناقص ${money(b.amount - payer.held)}`) : L("Covered", "متغطي")}</span></span>
+                <span className="block text-[12.5px]" style={{ lineHeight: "17px", color: short ? t.gold : t.green }}>{short ? L(`Short by ${money(b.amount - payer.held)}`, `ناقص ${money(b.amount - payer.held)}`) : L("Covered", "متغطي")}</span></span>
             </button>
           );
         })}
@@ -413,7 +420,7 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
         {sheet?.type === "new" && <PotForm pot={blank(sheet.rest)} pots={list} state={state} onSave={savePot} />}
       </Sheet>
       <Sheet open={sheet?.type === "bill"} onClose={close} title={bills.find((b) => b.key === sheet?.key)?.rec.name || L("Big payments", "الدفعات الكبيرة")}>
-        {sheet?.type === "bill" && <BillForm bill={bills.find((b) => b.key === sheet.key)} pots={list} state={state} onSave={onSaveBills} />}
+        {sheet?.type === "bill" && <BillForm key={sheet.key || "all"} bill={bills.find((b) => b.key === sheet.key)} bills={bills} pots={list} state={state} onSave={onSaveBills} onOpen={(key) => setSheet({ type: "bill", key })} />}
       </Sheet>
     </Screen>
   );

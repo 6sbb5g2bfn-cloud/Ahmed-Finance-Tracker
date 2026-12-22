@@ -4,7 +4,7 @@ import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum, addMonthsISO, thisMonthKey } from "../lib/utils";
 import { splitSpending } from "../lib/flow";
 import { rollUp } from "../lib/categories";
-import { emergencyConfig, fundBalance } from "../lib/emergency";
+import { emergencyConfig, fundGoal } from "../lib/emergency";
 import { Screen, Card, SelectPills } from "../components/ui";
 import { dateLocale } from "../lib/i18n";
 
@@ -24,7 +24,7 @@ export default function WhatIf({ state, fxRates }) {
     return { groups: Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => ({ id, v, name: state.categories.find((c) => c.id === id)?.name || "Other" })), flex };
   }, [state, fxRates]);
   const cfg = emergencyConfig(state);
-  const have = fundBalance(state, fxRates, cfg);
+  const { target, left } = fundGoal(state, fxRates, cfg);
   const limit = state.meta.extras?.monthCard?.limit || 0;
   const [gid, setGid] = useState(avg.groups[0]?.id || null);
   const [cut, setCut] = useState(0);
@@ -33,12 +33,12 @@ export default function WhatIf({ state, fxRates }) {
   const g = avg.groups.find((x) => x.id === gid);
   const saved = g ? (g.v * cut) / 100 : 0;
   const lump = parseFloat(String(oneOff).replace(/,/g, "")) || 0;
-  const gap = Math.max(0, (cfg.target || 0) - have - lump);
+  const gap = Math.max(0, left - lump);
   const perMonth = (cfg.monthlyContribution || 0) + extra + saved;
-  const months = !cfg.target ? null : gap === 0 ? 0 : perMonth > 0 ? Math.ceil(gap / perMonth) : null;
+  const months = !target ? null : gap === 0 ? 0 : perMonth > 0 ? Math.ceil(gap / perMonth) : null;
   const when = months ? new Date(addMonthsISO(`${thisMonthKey()}-01`, months) + "T12:00:00").toLocaleDateString(dateLocale(), { month: "long", year: "numeric" }) : null;
   const flexAfter = avg.flex - saved;
-  const pct = cfg.target ? Math.min(100, ((have + lump) / cfg.target) * 100) : 0;
+  const pct = target ? Math.min(100, (1 - gap / target) * 100) : 0;
 
   return (
     <Screen>
@@ -56,9 +56,9 @@ export default function WhatIf({ state, fxRates }) {
           <input value={oneOff} onChange={(e) => setOneOff(e.target.value)} inputMode="decimal" placeholder="0" className="mt-1.5 w-full px-3 py-2.5 rounded-xl text-[14px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
         </Card>
         <Card className="p-4 mt-3">
-          <div className="text-[12px]" style={{ color: t.textSoft }}>Emergency fund full ({fmtNum(cfg.target || 0)} {cur})</div>
+          <div className="text-[12px]" style={{ color: t.textSoft }}>Emergency fund full ({fmtNum(target)} {cur})</div>
           <div className="text-[22px] font-extrabold mt-0.5" style={{ color: months === 0 ? t.green : months == null ? t.red : t.text }}>
-            {!cfg.target ? "Set a target on the Emergency fund page" : months === 0 ? "Already full ✓" : months == null ? "Not at this pace" : `${when} · ${months} months`}
+            {!target ? "Set a target on the Emergency fund page" : months === 0 ? "Already full ✓" : months == null ? "Not at this pace" : `${when} · ${months} months`}
           </div>
           <div className="mt-2 h-2.5 rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct}%`, background: t.ink, transition: "width .5s" }} /></div>
           <div className="flex justify-between text-[13px] mt-3"><span style={{ color: t.textSoft }}>Going in each month</span><b className="tabular-nums">{fmtNum(perMonth)}</b></div>
