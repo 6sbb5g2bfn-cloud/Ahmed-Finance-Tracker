@@ -10,7 +10,7 @@ import {
 import { rollUp, categoryHue, categoryPath, childrenOf } from "../lib/categories";
 import { splitSpending, dailySpending } from "../lib/flow";
 import { isEmergencyConfigured, fundGoal } from "../lib/emergency";
-import { zakatConfig, zakatDate } from "../lib/zakat";
+import { zakatConfig, zakatDate, zakatOn } from "../lib/zakat";
 import { comingUp } from "../lib/plan";
 import { L, dateLocale } from "../lib/i18n";
 import { Screen, CategoryIcon } from "../components/ui";
@@ -117,7 +117,7 @@ export function WealthScreen({ state, fxRates, onNav }) {
   const inv = investAccountsList(state);
   const efOn = isEmergencyConfigured(state);
   const ef = efOn ? fundGoal(state, fxRates) : null;
-  const Z = zakatDate(zakatConfig(state));
+  const Z = zakatDate(zakatConfig(state)), zakat = Z && zakatOn(state, fxRates);
   const ic = (I, c) => <I size={17} color={c} strokeWidth={1.9} />;
   if (t.lux) return (
     <Screen band={{ look: "teal", seal: "moire", name: L("Net worth", "صافي الثروة"), amount: net, sub: owed > 0 ? L(`${cur}, after ${money(owed)} you owe`, `${cur} بعد ${money(owed)} عليك`) : L(`${cur} in all`, `${cur} في الإجمالي`),
@@ -137,8 +137,8 @@ export function WealthScreen({ state, fxRates, onNav }) {
       </>}
       <Sec>{L("What you owe", "اللي عليك")}</Sec>
       <Box>
-        <Item title={L("Debts and installments", "الأقساط والديون")} value={fr(owed)} tone={owed > 0 ? "neg" : undefined} onClick={() => onNav("debts")} />
-        <Item last title={L("Zakat", "الزكاة")} sub={Z ? L(`Due ${fmtDate(Z.iso, { day: "numeric", month: "long", year: "numeric" })}`, `مستحقة ${fmtDate(Z.iso, { day: "numeric", month: "long", year: "numeric" })}`) : ""} onClick={() => onNav("zakat")} />
+        <Item last={!zakat} title={L("Debts and installments", "الأقساط والديون")} value={fr(owed)} tone={owed > 0 ? "neg" : undefined} onClick={() => onNav("debts")} />
+        {zakat && <Item last title={L("Zakat", "الزكاة")} sub={Z ? L(`Due ${fmtDate(Z.iso, { day: "numeric", month: "long", year: "numeric" })}`, `مستحقة ${fmtDate(Z.iso, { day: "numeric", month: "long", year: "numeric" })}`) : ""} onClick={() => onNav("zakat")} />}
       </Box>
     </Screen>
   );

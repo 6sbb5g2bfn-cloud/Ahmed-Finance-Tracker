@@ -1,7 +1,6 @@
 import { FONT_UI } from "../lib/constants";
-import { POT_LOOKS } from "../lib/pots";
 import { L, isAr } from "../lib/i18n";
-import { Num, Seal, sealPath } from "./Wallet";
+import { Num, sealPath } from "./Wallet";
 
 /* Pieces of the ledger look (Settings → Theme → Ledger): a page opens as the
    card it belongs to, lists are ruled lines on paper, and a total sits on a
@@ -58,14 +57,6 @@ export const Dot = ({ color }) => <span className="inline-block shrink-0 rounded
 /* An icon you can tap, without a box around it. */
 export function IconBtn({ label, onClick, disabled, children, ...rest }) {
   return <button onClick={onClick} disabled={disabled} aria-label={label} className="l-icon flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44, opacity: disabled ? 0.3 : 1 }} {...rest}>{children}</button>;
-}
-
-/* Achievements are struck as seals. */
-const BADGE_SEALS = { first10: ["rise", "sage"], tx100: ["moire", "teal"], tx1000: ["bank", "sky"], streak7: ["days", "peach", { n: 7, done: 7 }], streak30: ["days", "rose", { n: 30, done: 30 }], receipts10: ["waves", "sand"],
-  underbudget: ["sun", "gold"], saver20: ["arches", "sage"], ef50: ["rosette", "sky"], ef100: ["rosette", "blue"], zakat: ["moon", "iris"], debtfree: ["house", "rose"] };
-export function BadgeSeal({ id, earned = true, size = 64, faint }) {
-  const [kind, look, arg] = BADGE_SEALS[id] || ["rosette", "blue"];
-  return <Seal kind={kind} arg={arg} size={size} color={earned ? POT_LOOKS[look].line : faint} />;
 }
 
 /* While your numbers load, the seal engraves itself. */

@@ -10,7 +10,7 @@ export const TOUR_STEPS = [
   { target: "hide", title: "Hide amounts", text: "Showing the app to someone? Tap the eye and every number turns into dots. Tap again to bring them back." },
   { target: "add", title: "Add or scan", text: "Add an expense, income or transfer, or scan a receipt (photos or a PDF). The reader lists the items and files each one under the right category." },
   { target: "nav-transactions", title: "Activity", text: "Everything you've recorded. Search, filter and sort; a receipt split across categories shows one row per category." },
-  { target: "nav-wealth", title: "Wealth", text: "Everything you own and owe. Tap any number to go deeper: accounts, assets, investments, the emergency fund." },
+  { target: "nav-wealth", title: "Net worth", text: "Everything you own and owe. Tap any number to go deeper: accounts, assets, investments, the emergency fund." },
   { target: "nav-funds", title: "Pots", text: "What your money is for: each pot shows what it holds and how far it has to go. Move money between them, or update them from a screenshot." },
   { target: "nav-menu", title: "Menu", text: "Every screen in one place, with a search that also finds your accounts, assets and categories." },
   { target: "settings", title: "Settings", text: "Categories, currency, notifications, Face ID, and logging bank SMS automatically from your iPhone." },

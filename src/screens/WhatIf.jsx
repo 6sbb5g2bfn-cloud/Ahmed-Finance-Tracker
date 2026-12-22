@@ -58,7 +58,7 @@ export default function WhatIf({ state, fxRates }) {
         </Card>
         <Card className="p-4 mt-3">
           <div className="text-[12px]" style={{ color: t.textSoft }}>Emergency fund full ({fmtNum(target)} {cur})</div>
-          <div className="text-[22px] font-extrabold mt-0.5" style={{ color: months === 0 ? t.green : months == null ? t.red : t.text }}>
+          <div className={`${target ? "text-[22px]" : "text-[15px]"} font-extrabold mt-0.5`} style={{ color: !target ? t.textSoft : months === 0 ? t.green : months == null ? t.red : t.text }}>
             {!target ? "Set a target on the Emergency fund page" : months === 0 ? (t.lux ? "Already full" : "Already full ✓") : months == null ? "Not at this pace" : plain ? `${when}, in ${months} months` : `${when} · ${months} months`}
           </div>
           <div className="l-bar mt-2 h-2.5 rounded-full overflow-hidden" style={{ background: t.bgAlt }}><div className="h-full rounded-full" style={{ width: `${pct}%`, background: t.ink, transition: "width .5s" }} /></div>

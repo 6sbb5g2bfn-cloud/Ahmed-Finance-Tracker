@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
-  Settings as SettingsIcon, Eye, EyeOff, Flame, ScanLine, Plus, ArrowLeftRight, ChevronRight, CalendarClock,
+  Settings as SettingsIcon, Eye, EyeOff, ScanLine, Plus, ArrowLeftRight, ChevronRight, CalendarClock,
   AlertTriangle, CreditCard, TrendingUp, SlidersHorizontal, RefreshCw, ChevronUp, ChevronDown, Moon, ShieldCheck, Sparkles,
   Search, Landmark, Gem, Users, BarChart3,
 } from "lucide-react";
@@ -12,7 +12,6 @@ import { totalBalance, totalAssetsValue, assetGain, accountValue, frequentTransa
 import { LiquidGlass, Screen, Card, CategoryIcon, Odometer, Sheet } from "../components/ui";
 import BrandLogo from "../components/BrandLogo";
 import { brandOf } from "../lib/brands";
-import { streaks } from "../lib/achievements";
 import { monthCard, monthCardConfig, committedCategories, topGroups, homeAlerts, homeLayout, HOME_SECTIONS } from "../lib/home";
 import { cardStyle, cardSkin } from "../lib/cardStyles";
 import { salaryFlow, defaultFlowMonth, dailySpending } from "../lib/flow";
@@ -20,6 +19,7 @@ import { lastSalary, comingUp } from "../lib/plan";
 import { HouseholdCard, houseMonth, sharedOwners } from "../components/Shared";
 import { SalaryBar } from "../components/SalaryFlow";
 import { WalletStack, cardBg } from "../components/Wallet";
+import { plain } from "../components/Ledger";
 import { walletCards, QuickRow, NextUp } from "../components/HomeWallet";
 import { isNotSpending } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundGoal, fundCoverageMonths } from "../lib/emergency";
@@ -146,16 +146,16 @@ function AlertStrip({ items, onTap }) {
     <button onClick={() => onTap(a)} className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left"
       style={{ background: t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
       <Icon size={17} color={color} className="shrink-0" />
-      <span className="flex-1 text-[13px] truncate" style={{ opacity: show ? 1 : 0, transition: "opacity .2s" }}>{a.text}</span>
+      <span className="flex-1 text-[13px] truncate" style={{ opacity: show ? 1 : 0, transition: "opacity .2s" }}>{plain(t, a.text)}</span>
       {items.length > 1 && <span className="text-[11px] shrink-0" style={{ color: t.textFaint }}>{(i % items.length) + 1}/{items.length}</span>}
     </button>
   );
 }
 
 export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, currency, fxRates, moneyHidden, onToggleMoney, onAdd, onOpenTx, onSaveLayout, onSaveName, onRefresh, onSaveHomeAccounts, onSaveMonthCard, onReviewMonth, cardStyleId, onAsk, onPayday, shared, onOpenHousehold, onSaveCardOrder, onSearch, onSaveExtras, onThndr, motion = true }) {
-  const look = cardStyle(cardStyleId);
-  const wallet = look.family === "wallet";
   const t = useTheme();
+  const look = cardStyle(cardStyleId);
+  const wallet = t.lux || look.family === "wallet"; // the ledger look comes with its own cards
   const [tab, setTab] = useState("upcoming");
   const [editOpen, setEditOpen] = useState(false);
   const [monthOpen, setMonthOpen] = useState(false);
@@ -170,8 +170,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
     if (pull > 60 && onRefresh) { setRefreshing(true); setPull(48); try { await onRefresh(); } finally { setRefreshing(false); setPull(0); } }
     else setPull(0);
   };
-  const layout = homeLayout(state);
-  const st = streaks(state);
+  const whole = homeLayout(state), old = (s) => HOME_SECTIONS.find((h) => h.id === s.id)?.old;
+  const layout = t.lux ? whole.filter((s) => !old(s)) : whole; // what the wallet already shows isn't offered twice
+  const saveLayout = (l) => onSaveLayout(l && t.lux ? [...l, ...whole.filter(old)] : l);
 
   const mc = useMemo(() => monthCard(state, fxRates), [state, fxRates]);
   const bal = totalBalance(state, fxRates);
@@ -410,7 +411,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           return (
             <button key={x.id} onClick={() => onOpenTx(x)} className="w-full flex items-center gap-3 px-4 py-2.5 text-start active:opacity-60" style={{ borderTop: i === 0 ? "none" : `1px solid ${t.line}` }}>
               {br ? <BrandLogo brand={br} size={34} radius={11} /> : <span className="rounded-xl flex items-center justify-center shrink-0" style={{ width: 34, height: 34, background: (x.type === "transfer" ? t.ink : hue) + "1F" }}>{x.type === "transfer" ? <ArrowLeftRight size={15} color={t.ink} /> : <CategoryIcon category={cat} color={hue} size={15} />}</span>}
-              <div className="flex-1 min-w-0"><div className="text-[13.5px] font-semibold truncate"><bdi>{title}</bdi></div><div className="text-[11.5px] truncate" style={{ color: t.textSoft }}><bdi>{sub}</bdi></div></div>
+              <div className="flex-1 min-w-0"><div className="text-[13.5px] font-semibold truncate"><bdi>{title}</bdi></div><div className="text-[11.5px] truncate" style={{ color: t.textSoft }}><bdi>{plain(t, sub)}</bdi></div></div>
               <div className="text-end shrink-0"><div className="text-[13.5px] font-bold tabular-nums" style={{ color: x.type === "income" ? t.green : t.text }}>{x.type === "income" ? "+" : x.type === "transfer" ? "" : "−"}{R(x.amount)}</div>{c !== currency && <div className="text-[10.5px]" style={{ color: t.textSoft }}>{c}</div>}</div>
             </button>
           );
@@ -422,7 +423,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
     cards: wallet ? <WalletStack cards={cards} onOpen={onNav} /> : <div><CardStack key={cards.map((c) => c.id).join()} cards={cards} onOpen={onNav} look={look} motion={motion} /></div>,
     flow: (() => { const fl = salaryFlow(state, defaultFlowMonth(state, fxRates), fxRates); return fl.total > 0 ? (
       <Card className="p-4"><SalaryBar flow={fl} currency={currency} />
-        <button onClick={() => onNav("reports")} className="mt-1 text-[12px] font-semibold" style={{ color: t.ink }}>See the full flow →</button></Card>) : null; })(),
+        <button onClick={() => onNav("reports")} className="mt-1 text-[12px] font-semibold" style={{ color: t.ink }}>{t.lux ? "See the full flow" : "See the full flow →"}</button></Card>) : null; })(),
     alerts: alerts.length ? <AlertStrip items={alerts} onTap={(a) => (a.ref ? onOpenOccurrence(a.ref) : a.nav && onNav(a.nav))} /> : null,
     next: <NextUp state={state} fxRates={fxRates} rows={nRows} onOpen={onOpenOccurrence} onPayday={onPayday} onAll={() => onNav("upcoming")} />,
     quick: wallet ? <QuickRow onThndr={onThndr} onAdd={onAdd} onSendHome={shared && !shared.self && shared.withMe?.length ? () => onNav("household", { send: true }) : null} /> : (
@@ -482,7 +483,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           {tabRows.length === 0 && <div className="py-5 text-center text-[13px]" style={{ color: t.textFaint }}>{tab === "today" ? L("Nothing recorded today yet", "مفيش معاملات النهارده لسه") : tab === "upcoming" ? L("Nothing due this month", "مفيش حاجة مستحقة الشهر ده") : L("No transactions yet", "مفيش معاملات لسه")}</div>}
           {tabRows.map((r, i) => (
             <button key={r.key} onClick={r.tap} className="w-full flex items-center justify-between px-2 py-2.5 text-left" style={{ borderBottom: i === tabRows.length - 1 ? "none" : `1px solid ${t.line}` }}>
-              <div className="flex items-center gap-2.5 min-w-0">{r.brand && <BrandLogo brand={r.brand} size={30} radius={9} />}<div className="min-w-0"><div className="text-[13px] font-semibold truncate">{r.title}</div>{r.sub && <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{r.sub}</div>}</div></div>
+              <div className="flex items-center gap-2.5 min-w-0">{r.brand && <BrandLogo brand={r.brand} size={30} radius={9} />}<div className="min-w-0"><div className="text-[13px] font-semibold truncate">{r.title}</div>{r.sub && <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{plain(t, r.sub)}</div>}</div></div>
               <span className="text-[13px] font-bold shrink-0 ml-3" style={{ color: r.upcoming ? t.text : r.amount < 0 ? t.red : t.green, fontVariantNumeric: "tabular-nums" }}>{r.upcoming ? "" : r.amount < 0 ? "−" : "+"}{fmtNum(Math.abs(r.amount))}</span>
             </button>
           ))}
@@ -494,7 +495,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const move = (i, d) => {
     const next = [...layout]; const j = i + d;
     if (j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j], next[i]]; onSaveLayout(next);
+    [next[i], next[j]] = [next[j], next[i]]; saveLayout(next);
   };
 
   return (
@@ -537,9 +538,6 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
         <div className="flex items-center gap-1.5 shrink-0">
           {onAsk && <button onClick={onAsk} aria-label="Ask" className="flex items-center gap-1 px-2.5 rounded-full text-[12px] font-bold"
             style={{ height: 36, background: `linear-gradient(135deg, ${t.ink}, ${t.ink}bb)`, color: "#fff" }}><Sparkles size={14} />{L("Ask", "اسأل")}</button>}
-          <button onClick={() => onNav("achievements")} className="flex items-center gap-1 px-2.5 rounded-full text-[12px] font-bold" style={{ height: 36, background: st.current ? "rgba(242,166,0,0.15)" : t.card, color: st.current ? t.gold : t.textSoft }}>
-            <Flame size={14} />{st.current}
-          </button>
           <button data-tour="hide" onClick={onToggleMoney} aria-label={moneyHidden ? "Show amounts" : "Hide amounts"} className="rounded-full flex items-center justify-center"
             style={{ width: 36, height: 36, background: moneyHidden ? t.ink : t.card, boxShadow: t.cardShadow, border: `1px solid ${t.cardBorder}` }}>
             {moneyHidden ? <EyeOff size={16} color="#fff" /> : <Eye size={16} color={t.text} />}
@@ -610,14 +608,15 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
                 <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="p-0.5" style={{ opacity: i === 0 ? 0.3 : 1 }}><ChevronUp size={16} /></button>
                 <button onClick={() => move(i, 1)} disabled={i === layout.length - 1} aria-label="Move down" className="p-0.5" style={{ opacity: i === layout.length - 1 ? 0.3 : 1 }}><ChevronDown size={16} /></button>
               </div>
-              <span className="flex-1 text-[14px]">{meta?.label}</span>
-              <button onClick={() => onSaveLayout(layout.map((x) => (x.id === s.id ? { ...x, on: !x.on } : x)))} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: s.on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
+              <span className="flex-1 text-[14px]">{plain(t, meta?.label)}</span>
+              <button onClick={() => saveLayout(layout.map((x) => (x.id === s.id ? { ...x, on: !x.on } : x)))} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: s.on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
                 <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: s.on ? 22 : 2 }} />
               </button>
             </div>
           );
         })}
         <button onClick={() => onSaveLayout(null)} className="mt-3 text-[13px]" style={{ color: t.ink }}>Reset to default</button>
+        {!t.lux && <>
         <div className="text-[13px] font-semibold mt-6">{L("Shortcut tiles", "المربعات")}</div>
         <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>{L("Pick which tiles show, in the order you tap them.", "اختار المربعات اللي تظهر، بالترتيب اللي تدوس بيه.")}</div>
         <div className="flex flex-wrap gap-2">
@@ -632,8 +631,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
           })}
         </div>
         <button onClick={() => onSaveExtras?.({ homeTiles: null })} className="mt-2 text-[12.5px]" style={{ color: t.ink }}>{L("Automatic tiles", "مربعات تلقائية")}</button>
+        </>}
         <div className="text-[13px] font-semibold mt-6">{L("Rows in lists", "عدد الصفوف في القوايم")}</div>
-        <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>{L("For Today · Coming up · Recent and Recent activity.", "في النهارده · الجاي · الأخير وآخر المعاملات.")}</div>
+        <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>{t.lux ? L("For Coming up and Recent activity.", "في الجاي وآخر المعاملات.") : L("For Today · Coming up · Recent and Recent activity.", "في النهارده · الجاي · الأخير وآخر المعاملات.")}</div>
         <div className="flex gap-2">
           {[[3, "3"], [5, "5"], [0, L("All", "الكل")]].map(([v, lbl]) => (
             <button key={v} onClick={() => onSaveExtras?.({ homeRows: v })} className="flex-1 py-2 rounded-xl text-[13px] font-semibold" style={{ background: rowsPref === v ? t.ink : t.bgAlt, color: rowsPref === v ? "#fff" : t.text }}>{lbl}</button>
@@ -648,7 +648,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
               <button onClick={() => moveCard(i, 1)} disabled={i === cards.length - 1} aria-label="Move down" className="p-0.5" style={{ opacity: i === cards.length - 1 ? 0.3 : 1 }}><ChevronDown size={16} /></button>
             </div>
             <span className="rounded-md shrink-0" style={{ width: 22, height: 15, background: c.look ? cardBg(c.look) : c.bg }} />
-            <span className="flex-1 text-[14px]">{c.label}</span>
+            <span className="flex-1 text-[14px]">{t.lux ? c.name : c.label}</span>
             {i === 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: t.bgAlt, color: t.ink }}>{L("On top", "في الوش")}</span>}
           </div>
         ))}

@@ -433,7 +433,7 @@ export async function setPushEnabled(userId, enabled) {
   const res = await supabase.from("user_settings").update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", userId);
   must(res, "Updating push notification preference");
 }
-// Small per-user settings kept together: card billing cycles, tour/achievement state.
+// Small per-user settings kept together: card billing cycles, tour state.
 export async function setExtras(userId, extras) {
   const res = await supabase.from("user_settings").update({ extras, updated_at: new Date().toISOString() }).eq("user_id", userId);
   if (res.error && /extras/.test(res.error.message || "")) {

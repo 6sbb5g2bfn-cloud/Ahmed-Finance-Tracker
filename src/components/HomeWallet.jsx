@@ -3,7 +3,7 @@ import { useTheme } from "../context/ThemeContext";
 import { fmtNum, fmtDate, todayISO, daysBetween, addDaysISO, thisMonthKey } from "../lib/utils";
 import { accountValue, investAccountsList, assetGain } from "../lib/calculations";
 import { emergencyConfig, isEmergencyConfigured, fundBalance } from "../lib/emergency";
-import { zakatConfig, zakatDate, computeZakat, paidInfo, hijriOf, HIJRI_MONTHS } from "../lib/zakat";
+import { zakatConfig, zakatDate, zakatOn, computeZakat, paidInfo, hijriOf, HIJRI_MONTHS } from "../lib/zakat";
 import { comingUp } from "../lib/plan";
 import { potsOn, livingParts, setAside, POT_LOOKS } from "../lib/pots";
 import { houseMonth, sharedOwners } from "./Shared";
@@ -70,7 +70,7 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
   const live = livingParts(state), aside = setAside(state, fxRates, live);
   out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "Accounts", name: L("Accounts", "الحسابات"), amount: bal - aside,
     sub: aside >= 1 ? L(`${cur}, without what’s set aside`, `${cur} من غير اللي متشال`) : investAccountsList(state).length ? L(`${cur}, not counting your stocks`, `${cur} من غير الأسهم`) : L(`${cur} in all`, `${cur} في الإجمالي`),
-    body: <Cells look="sky" items={cardAccounts.map((a) => ({ name: live[a.id]?.name || a.name, v: live[a.id] ? live[a.id].value : accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }))} /> });
+    body: !cardAccounts.length ? <Foot top={0}>{L("Tap to add your first account", "دوس وضيف أول حساب")}</Foot> : <Cells look="sky" items={cardAccounts.map((a) => ({ name: live[a.id]?.name || a.name, v: live[a.id] ? live[a.id].value : accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }))} /> });
 
   {
     const over = mc.over > 0, set = mc.plan > 0, days = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
@@ -133,7 +133,7 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
       </>) });
   }
 
-  const zc = zakatConfig(state), Z = zakatDate(zc);
+  const zc = zakatConfig(state), Z = zakatOn(state, fxRates) ? zakatDate(zc) : null;
   if (Z) {
     const days = daysBetween(today, Z.iso), paid = paidInfo(zc, Z.hijriYear), part = paid?.total > 0;
     if (days <= 60 && !paid?.done) {

@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -10,7 +10,7 @@ import { accountValue, investAccountsList, investValueTotal, totalAssetsValue, t
 import { salaryExpected, monthCard } from "../lib/home";
 import { computePots, livingParts, setAside } from "../lib/pots";
 import { fundGoal, isEmergencyConfigured } from "../lib/emergency";
-import { zakatConfig, zakatDate } from "../lib/zakat";
+import { zakatConfig, zakatDate, zakatOn } from "../lib/zakat";
 import { savedPlans } from "../lib/plans";
 import { comingUp } from "../lib/plan";
 import { houseMonth, sharedOwners } from "../components/Shared";
@@ -55,7 +55,6 @@ const groups = (salary) => [
     ["reports", L("Reports", "التقارير"), BarChart3, "#5B4BDB"],
     ["report", L("Monthly report (PDF)", "الريبورت الشهري (PDF)"), FileText, "#7C5CD6"],
     ["wrapped", L("Monthly recap", "ملخص الشهر"), Sparkles, "#D9488B"],
-    ["achievements", L("Achievements", "الإنجازات"), Trophy, "#B7791F"],
   ]],
   [L("App", "الأبلكيشن"), [
     ["settings", L("Settings", "الإعدادات"), SettingsIcon, "#6B6E7E"],
@@ -71,7 +70,7 @@ function figures(state, fx, shared) {
   if (pots.list.length) out.funds = n(pots.total);
   if (investAccountsList(state).length) out.investments = n(investValueTotal(state, fx));
   if (isEmergencyConfigured(state)) { const g = fundGoal(state, fx); out.emergency = g.target > 0 ? `${Math.min(100, Math.round(g.pct * 100))}%` : n(g.have); }
-  const Z = zakatDate(zakatConfig(state)), days = Z ? daysBetween(todayISO(), Z.iso) : null;
+  const Z = zakatOn(state, fx) ? zakatDate(zakatConfig(state)) : null, days = Z ? daysBetween(todayISO(), Z.iso) : null;
   if (Z) out.zakat = days > 0 && days <= 60 ? L(`in ${days} days`, `بعد ${days} يوم`) : fmtDate(Z.iso);
   const owner = sharedOwners(shared)[0];
   if (owner) out.household = n(houseMonth(shared, owner.id, thisMonthKey()).balance);

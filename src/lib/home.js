@@ -108,26 +108,27 @@ export function homeAlerts(state, fxRates = {}) {
   return out;
 }
 
-// The home page (Dec 2026 "tap to go deeper"): net worth, this month, 4 tiles and
-// recent activity are on; the earlier sections stay available in Edit home.
+// The home page: the cards, the things done most, and what's coming up. The rest is
+// there to switch on in Edit home.
 export const HOME_SECTIONS = [
-  { id: "hero", label: "Net worth" },
-  { id: "month", label: "This month" },
-  { id: "tiles", label: "Shortcuts (4 tiles)" },
-  { id: "recent", label: "Recent activity" },
   { id: "cards", label: "Cards" },
-  { id: "household", label: "Home money (shared)" },
-  { id: "alerts", label: "Alerts strip" },
   { id: "quick", label: "Quick actions" },
   { id: "next", label: "Coming up" },
+  { id: "recent", label: "Recent activity" },
+  { id: "alerts", label: "Alerts strip" },
   { id: "groups", label: "Top 4 categories" },
   { id: "flow", label: "Where the income went (bar)" },
   { id: "tabs", label: "Today · Upcoming · Recent" },
+  { id: "household", label: "Home money (shared)", old: true }, // these four are cards in the wallet already
+  { id: "hero", label: "Net worth", old: true },
+  { id: "month", label: "This month", old: true },
+  { id: "tiles", label: "Shortcuts (4 tiles)", old: true },
 ];
-const ON_BY_DEFAULT = new Set(["hero", "month", "tiles", "recent"]);
+const ON_BY_DEFAULT = new Set(["cards", "quick", "next"]);
 export const DEFAULT_LAYOUT = HOME_SECTIONS.map((s) => ({ id: s.id, on: ON_BY_DEFAULT.has(s.id) }));
+// extras.homeLayout3: layouts saved for the earlier home pages aren't carried over
 export function homeLayout(state) {
-  const saved = state.meta.extras?.homeLayout2;
+  const saved = state.meta.extras?.homeLayout3;
   if (!Array.isArray(saved)) return DEFAULT_LAYOUT;
   const known = saved.filter((s) => HOME_SECTIONS.some((h) => h.id === s.id));
   // a section added later goes right after the one it follows by default

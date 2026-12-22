@@ -98,7 +98,7 @@ export function SalaryBar({ flow, currency }) {
   const t = useTheme();
   const [open, setOpen] = useState(null);
   const g = open && flow.groups.find((x) => x.id === open);
-  const base = Math.max(1, flow.income || flow.total);
+  const base = Math.max(1, flow.total); // the income, or everything that went out when that was more
   const parts = g ? g.items.map((it, i) => ({ id: it.id + i, name: it.name, v: it.v, c: shade(g.c, i * 0.2), pct: it.v / g.v }))
     : flow.groups.map((x) => ({ id: x.id, name: x.name, v: x.v, c: x.c, pct: x.v / base }));
   if (flow.total <= 0) return null;

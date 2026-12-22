@@ -56,13 +56,22 @@ export const THEMES = [
     dark: { ink: "#A8841C", hero: "#1B2547", heroText: "#F5E7B8", bg: "#0B0F1C", bgAlt: "#121830", card: "#141B33", line: "#232C4A", cardBorder: "#232C4A", navBg: "#141B33", gold: "#E5C25A" } },
 ];
 
-export const themeOf = (a) => THEMES.find((x) => x.id === a?.theme) || THEMES.find((x) => x.id === "indigo");
+export const themeOf = (a) => THEMES.find((x) => x.id === a?.theme) || THEMES[0];
 
-const KEY = "ml-appearance";
+/* The ledger look is what every account starts on. A choice saved before it came
+   (no `v`) keeps its language, sounds and own font, and moves to it once; what's
+   picked in Settings from then on is saved with the `v` and stays. */
+const KEY = "ml-appearance", LOOK = 2;
+const NOW = { font: "alexandria", numbers: "same", theme: "ledger", cards: "wallet", v: LOOK };
+const upTo = (a) => {
+  if (!a || a.v >= LOOK) return a || {};
+  const { theme, cards, numbers, font, ...rest } = a; // eslint-disable-line no-unused-vars
+  return { ...rest, ...NOW, font: font && font !== "classic" ? font : NOW.font };
+};
 export function loadAppearance(fromAccount) {
   let local = {};
   try { local = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { /* private mode */ }
-  return { font: "classic", numbers: "same", theme: "indigo", ...local, ...(fromAccount || {}) };
+  return { ...NOW, ...upTo(local), ...upTo(fromAccount) };
 }
 export function saveAppearanceLocal(a) {
   try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { /* private mode */ }

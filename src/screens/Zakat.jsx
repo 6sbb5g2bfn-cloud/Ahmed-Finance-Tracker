@@ -229,7 +229,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
           onCommit={(v) => save({ goldPrice24: v, goldPriceDate: v ? todayISO() : null })} />
         <div className="mt-1.5 text-[11px]" style={{ color: res.goldMissing ? t.red : t.textFaint }}>
           {res.goldMissing ? "Type the price to value your gold by weight." :
-            plain(t, `21k ${fmtNum(p24 * 21 / 24)} · 18k ${fmtNum(p24 * 18 / 24)}${cfg.goldPriceDate ? ` · entered ${fmtDateLong(cfg.goldPriceDate)}` : ""}`)}
+            p24 > 0 && plain(t, `21k ${fmtNum(p24 * 21 / 24)} · 18k ${fmtNum(p24 * 18 / 24)}${cfg.goldPriceDate ? ` · entered ${fmtDateLong(cfg.goldPriceDate)}` : ""}`)}
         </div>
       </Card></div>
 

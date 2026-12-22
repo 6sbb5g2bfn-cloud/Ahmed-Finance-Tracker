@@ -19,7 +19,7 @@ export default function BottomNav({ active, onNav, onAdd, pots }) {
     { id: "dashboard", label: L("Home", "الرئيسية"), icon: Home },
     { id: "transactions", label: L("Activity", "المعاملات"), icon: Receipt },
     null,
-    pots ? { id: "funds", label: L("Pots", "الصناديق"), icon: GalleryVerticalEnd } : { id: "wealth", label: L("Wealth", "الثروة"), icon: Gem },
+    pots ? { id: "funds", label: L("Pots", "الصناديق"), icon: GalleryVerticalEnd } : { id: "wealth", label: t.lux ? L("Net worth", "صافي الثروة") : L("Wealth", "الثروة"), icon: Gem },
     { id: "menu", label: L("Menu", "القائمة"), icon: Menu },
   ];
   if (t.lux) return (

@@ -32,6 +32,13 @@ export const DEFAULT_ZAKAT_CONFIG = {
   paid: {},            // hijriYear -> { due, payments: [{ id, amount, date }], done }
 };
 
+// Worth a place on the home page and in the menu: it was set up, or there's gold in the
+// app and enough money to owe it (the nisab, 85 g of gold at today's price).
+export function zakatOn(state, fxRates = {}) {
+  if (Object.keys(state.meta.zakat || {}).length) return true;
+  const p24 = Number(state.meta.extras?.goldAuto?.p24) || 0;
+  return state.assets.some((a) => a.type === "gold") && (!p24 || computeZakat(state, fxRates).base >= 85 * p24);
+}
 export function zakatConfig(state) {
   const c = state.meta.zakat || {};
   return { ...DEFAULT_ZAKAT_CONFIG, ...c };

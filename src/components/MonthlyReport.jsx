@@ -4,7 +4,7 @@ import { X, ChevronLeft, ChevronRight, Share } from "lucide-react";
 import { monthReport, monthName } from "../lib/report";
 import { thisMonthKey, addMonthsISO, fmtDate } from "../lib/utils";
 import { brandLogo } from "../lib/brands";
-import { dateLocale } from "../lib/i18n";
+import { dateLocale, isAr } from "../lib/i18n";
 import { useTheme } from "../context/ThemeContext";
 import { Seal } from "./Wallet";
 import { dot } from "./Ledger";
@@ -176,12 +176,12 @@ export default function MonthlyReport({ state, fxRates, initialKey, name, onClos
         </div>
 
         {r.notes.length > 0 && lux && (
-          <div className="rp-keep"><div className="rp-h">In short</div>{r.notes.map((n, i) => <div key={i} dir="ltr" style={{ fontSize: 12.5, lineHeight: 1.65 }}>{n}</div>)}</div>
+          <div className="rp-keep"><div className="rp-h">In short</div>{r.notes.map((n, i) => <div key={i} dir={isAr() ? "rtl" : "ltr"} style={{ fontSize: 12.5, lineHeight: 1.65, textAlign: "left" }}>{n}</div>)}</div>
         )}
         {r.notes.length > 0 && !lux && (
           <div className="rp-keep" style={{ marginTop: 12, borderRadius: 12, padding: "11px 14px", background: "#EEF0FF", borderLeft: `3px solid ${C.ink}` }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: C.ink, letterSpacing: ".06em", textTransform: "uppercase", marginBottom: 4 }}>In short</div>
-            {r.notes.map((n, i) => <div key={i} dir="ltr" style={{ fontSize: 12, lineHeight: 1.6 }}>• {n}</div>)}
+            {r.notes.map((n, i) => <div key={i} dir={isAr() ? "rtl" : "ltr"} style={{ fontSize: 12, lineHeight: 1.6, textAlign: "left" }}>• {n}</div>)}
           </div>
         )}
 

@@ -124,7 +124,7 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
         <div className="text-[13px] mt-1 opacity-90">البيت › سوبر ماركت وتموين · 594.41</div>
       </div>
 
-      {[["motion", "Cards move with your phone", "Tilt and a soft light on the home cards"], ["sounds", "Sounds", "A soft sound when you add, close a month or earn a badge"]].map(([k, l, d]) => {
+      {[["motion", "Cards move with your phone", "Tilt and a soft light on the home cards"], ["sounds", "Sounds", "A soft sound when you add something or close a month"]].filter(([k]) => k !== "motion" || !(t.lux || a.cards === "wallet")).map(([k, l, d]) => {
         const on = a[k] !== false;
         return (
           <button key={k} onClick={() => onSet({ [k]: !on })} className="l-option mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
@@ -154,7 +154,7 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
       <div className="mt-5 text-[13px] font-semibold">Theme</div>
       <div className="grid grid-cols-4 gap-2 mt-2">
         {THEMES.map((th) => {
-          const on = (a.theme || "indigo") === th.id;
+          const on = themeOf(a).id === th.id;
           return (
             <button key={th.id} onClick={() => onSet({ theme: th.id })} className="flex flex-col items-center gap-1.5 py-2.5 rounded-2xl"
               style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent" }}>
@@ -171,7 +171,7 @@ function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
         </button>
       </div>
 
-      <HomeCardPicker value={a.cards} onPick={(id) => onSet({ cards: id })} />
+      {!t.lux && <HomeCardPicker value={a.cards} onPick={(id) => onSet({ cards: id })} />}
 
       <div className="mt-5 text-[13px] font-semibold">Font</div>
       <div className="grid grid-cols-3 gap-2 mt-2">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { LIGHT, DARK, FONT_UI, setHues } from "./lib/constants";
@@ -47,9 +47,6 @@ import { salaryExpected } from "./lib/home";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
 import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark, isLux } from "./lib/appearance";
-import Celebrate from "./components/Celebrate";
-import AchievementsScreen from "./screens/Achievements";
-import { achievements } from "./lib/achievements";
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
@@ -63,7 +60,7 @@ const TITLES = {
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
   plans: ["My plans", "خططي"], plan: ["Plan", "خطة"],
-  freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"], achievements: ["Achievements", "الإنجازات"],
+  freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"],
   import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
 };
 const routeTitle = (r) => r.params?.name || (TITLES[r.id] ? L(...TITLES[r.id]) : r.id);
@@ -121,7 +118,6 @@ function FinanceApp({ userId, userEmail }) {
   useEffect(() => { window.scrollTo(0, 0); }, [nav]);
   const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
   const [tourOpen, setTourOpen] = useState(false);
-  const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
   const [askOpen, setAskOpen] = useState(false); // false, or { q } — a question typed in the menu's search
@@ -701,7 +697,7 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
-  /* ---- small settings: tour, card cycles, achievements ---- */
+  /* ---- small settings: tour, card cycles ---- */
   const extrasQueue = useRef(Promise.resolve()); // one save at a time, so two quick ones both stay
   const handleSaveExtras = async (patch, silent = false) => {
     setAppState((p) => ({ ...p, meta: { ...p.meta, extras: { ...(p.meta.extras || {}), ...patch } } }));
@@ -761,22 +757,6 @@ function FinanceApp({ userId, userEmail }) {
       return token;
     } catch (e) { errorToast(e); return null; }
   };
-
-  // a badge newly earned → celebrate once (the first time this runs, everything
-  // already earned is just recorded, no pop-ups)
-  const earnedKey = useMemo(() => (appState ? achievements(appState, fxRates).filter((a) => a.earned).map((a) => a.id).join(",") : ""), [appState, fxRates]);
-  useEffect(() => {
-    if (!appState || locked || tourOpen) return;
-    const earned = earnedKey ? earnedKey.split(",") : [];
-    const seen = appState.meta.extras?.badgesSeen;
-    if (!Array.isArray(seen)) { handleSaveExtras({ badgesSeen: earned }, true); return; }
-    const fresh = earned.filter((id) => !seen.includes(id));
-    if (fresh.length) {
-      setCelebrate(achievements(appState, fxRates).find((a) => a.id === fresh[0]));
-      sounds.badge();
-      handleSaveExtras({ badgesSeen: [...seen, ...fresh] }, true);
-    }
-  }, [earnedKey, locked, tourOpen]); // eslint-disable-line
 
   /* ---- monthly recap ---- */
   const openWrapped = (auto) => {
@@ -1022,7 +1002,7 @@ function FinanceApp({ userId, userEmail }) {
             onRepeat={handleRepeat} currency={cur}
             onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
             onOpenTx={openEditTx}
-            onSaveLayout={(l) => handleSaveExtras({ homeLayout2: l }, true)}
+            onSaveLayout={(l) => handleSaveExtras({ homeLayout3: l }, true)}
             onSaveExtras={(patch) => handleSaveExtras(patch, true)}
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
@@ -1068,7 +1048,6 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id}
             onSave={(p) => handleSaveExtras({ plans: [p, ...savedPlans(appState).filter((x) => x.id !== p.id)] })}
             onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
-          {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
@@ -1100,7 +1079,6 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
           {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
-          {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
 
           <Sheet open={paydayOpen} onClose={() => setPaydayOpen(false)} title="Payday plan">
             {paydayOpen && <PaydayPlan state={appState} fxRates={fxRates}
