@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, RotateCcw, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath, categoryHue } from "../lib/categories";
 import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
@@ -10,7 +10,9 @@ import { fmtDate, fmtNum, todayISO, uid, addMonthsISO, addDaysISO, thisMonthKey 
 import { BRANDS, brandOf, usedBrands, lastCategoryFor } from "../lib/brands";
 import BrandLogo from "../components/BrandLogo";
 import VoiceAdd from "../components/VoiceAdd";
-import { dateLocale } from "../lib/i18n";
+import { ConvertBox, useConversion } from "../components/Convert";
+import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
+import { dateLocale, L } from "../lib/i18n";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
   GhostButton, PrimaryButton, TextInput, ConfirmDialog, SwipeRow, QuickMenu,
@@ -41,18 +43,16 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   const toAccountCurrency = toAccount?.currency || state.meta.currency;
 
   const [txCurrency, setTxCurrency] = useState(initial?.originalCurrency || accountCurrency);
-  const [rate, setRate] = useState(initial?.exchangeRate != null ? String(initial.exchangeRate) : "");
-  const [rateLoading, setRateLoading] = useState(false);
-  const [rateError, setRateError] = useState(null);
-
   // Two distinct cases need a rate, never both at once:
   // - expense/income entered in a different currency than the account itself
   // - a transfer between two accounts that are each in a different currency
   const isForeignEntry = type !== "transfer" && txCurrency !== accountCurrency;
   const isCrossCurrencyTransfer = type === "transfer" && !!toAccountId && accountCurrency !== toAccountCurrency;
   const needsRate = isForeignEntry || isCrossCurrencyTransfer;
-  const rateFrom = type === "transfer" ? accountCurrency : txCurrency;
-  const rateTo = type === "transfer" ? toAccountCurrency : accountCurrency;
+  const conv = useConversion({ on: needsRate, kind: type === "transfer" ? "t" : type === "income" ? "i" : "e", amount,
+    from: type === "transfer" ? accountCurrency : txCurrency, to: type === "transfer" ? toAccountCurrency : accountCurrency,
+    saved: isNew ? null : initial?.toAmount ?? (initial?.originalAmount != null ? initial.amount : null), gaps: state.meta.extras?.fxGap });
+  const [pad, setPad] = useState(false);
 
   // When switching to a different account, the "account's currency" default
   // no longer applies automatically once the user has deliberately picked one -
@@ -62,26 +62,6 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
     // eslint-disable-next-line
   }, [accountId]);
 
-  const fetchLiveRate = async () => {
-    if (!needsRate) return;
-    setRateLoading(true);
-    setRateError(null);
-    try {
-      const resp = await fetch(`/api/exchange-rate?from=${encodeURIComponent(rateFrom)}&to=${encodeURIComponent(rateTo)}`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "Couldn't load a live rate");
-      setRate(String(data.rate));
-    } catch (e) {
-      setRateError(e.message || "Couldn't load a live rate");
-    } finally {
-      setRateLoading(false);
-    }
-  };
-  useEffect(() => {
-    if (needsRate) fetchLiveRate();
-    // eslint-disable-next-line
-  }, [rateFrom, rateTo, needsRate]);
-
   const cats = state.categories.filter((c) => c.type === type || c.type === "both");
   useEffect(() => {
     if (type !== "transfer" && !cats.find((c) => c.id === categoryId)) setCategoryId(cats[0]?.id || null);
@@ -89,23 +69,22 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   }, [type]);
 
   const activeAccounts = state.accounts.filter((a) => a.status === "active");
-  const parsedRate = parseFloat(rate);
-  const convertedAmount = needsRate && amount && parsedRate > 0 ? parseFloat(amount) * parsedRate : null;
-  const canSave = amount && parseFloat(amount) > 0 && accountId && (type !== "transfer" || (toAccountId && toAccountId !== accountId)) && (!needsRate || parsedRate > 0);
+  const canSave = amount && parseFloat(amount) > 0 && accountId && (type !== "transfer" || (toAccountId && toAccountId !== accountId)) && conv.ok;
 
   const submit = () => {
     if (!canSave) return;
     onSave({
       id: initial?.id || uid(),
       type,
-      amount: isForeignEntry ? convertedAmount : parseFloat(amount),
+      amount: isForeignEntry ? conv.got : parseFloat(amount),
       categoryId: type === "transfer" ? null : categoryId,
       accountId, toAccountId: type === "transfer" ? toAccountId : null,
       date, notes, createdAt: initial?.createdAt || todayISO(),
       originalAmount: isForeignEntry ? parseFloat(amount) : null,
       originalCurrency: isForeignEntry ? txCurrency : null,
-      exchangeRate: needsRate ? parsedRate : null,
-      toAmount: isCrossCurrencyTransfer ? convertedAmount : null,
+      exchangeRate: needsRate ? Number(conv.rate.toPrecision(10)) : null,
+      toAmount: isCrossCurrencyTransfer ? conv.got : null,
+      learn: needsRate && isNew && conv.market && date >= addDaysISO(todayISO(), -2) ? { pair: conv.pair, gap: 1 - conv.rate / conv.market } : null,
       receiptPath: type === "expense" ? receiptPath : null,
       receiptItems: type === "expense" ? items : [],
     });
@@ -225,40 +204,19 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
             />
           </div>
         )}
-        <input
-          autoFocus type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00"
-          value={amount} onChange={(e) => setAmount(e.target.value)}
-          className="w-full text-3xl bg-transparent outline-none py-1"
-          style={{ fontFamily: FONT_DISPLAY, color: t.text, borderBottom: `2px solid ${t.line}`, fontVariantNumeric: "tabular-nums" }}
-        />
-        {type === "transfer" && <div className="mt-1 text-[11px]" style={{ color: t.textFaint }}>In {accountCurrency}, {account?.name}'s own currency.</div>}
+        <div className="flex items-center gap-2" style={{ borderBottom: `2px solid ${t.line}` }}>
+          <AmountInput autoFocus placeholder="0.00" value={amount} onChange={setAmount} aria-label="Amount"
+            className="flex-1 min-w-0 text-3xl bg-transparent outline-none py-1" style={{ fontFamily: FONT_DISPLAY, color: t.text }} />
+          <CalcToggle open={pad} onClick={() => setPad(!pad)} />
+        </div>
+        {pad && <CalcPad value={amount} onChange={setAmount} onDone={() => setPad(false)} />}
+        {type === "transfer" && <div className="mt-1 text-[11px]" style={{ color: t.textFaint }} data-no-tr>{L(`In ${accountCurrency}, the currency of ${account?.name}`, `بالـ ${accountCurrency}، عملة ${account?.name}`)}</div>}
       </div>
 
-      {needsRate && (
-        <div className="mt-3 rounded-2xl p-4" style={{ background: t.ink }}>
-          <div className="flex items-center justify-between">
-            <span className="text-[10px]" style={{ color: "rgba(246,243,236,0.7)" }}>1 {rateFrom} = ? {rateTo}</span>
-            <button onClick={fetchLiveRate} className="flex items-center gap-1 text-[10px]" style={{ color: "rgba(246,243,236,0.7)" }}>
-              <RotateCcw size={11} /> {rateLoading ? "loading…" : "refresh"}
-            </button>
-          </div>
-          <input
-            type="number" inputMode="decimal" step="0.0001" min="0" placeholder="0.00"
-            value={rate} onChange={(e) => setRate(e.target.value)}
-            className="w-full text-lg bg-transparent outline-none mt-1"
-            style={{ color: t.bg, borderBottom: "1px solid rgba(246,243,236,0.25)" }}
-          />
-          {rateError && <div className="mt-2 text-[11px]" style={{ color: "#E08585" }}>{rateError} — enter it yourself above.</div>}
-          {convertedAmount != null && (
-            <div className="mt-2.5 text-[13px]" style={{ color: t.bg }}>
-              ≈ {fmtNum(convertedAmount)} {rateTo}{" "}
-              <span style={{ color: "rgba(246,243,236,0.6)" }}>
-                {type === "transfer" ? `(received in ${toAccount?.name || "the destination account"})` : "(recorded against this account)"}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+      {needsRate && <ConvertBox c={conv}
+        label={type === "transfer" ? L(`Arrives in ${toAccount?.name}`, `وصل في ${toAccount?.name}`) : type === "income" ? L(`Added to ${account?.name}`, `اتضاف في ${account?.name}`) : L(`Taken from ${account?.name}`, `اتخصم من ${account?.name}`)}
+        hint={type === "expense" ? L("Type what was really taken, and the rate works itself out.", "اكتب اللي اتخصم فعلاً، والسعر يتحسب لوحده.") : L("Type what really arrived, and the rate works itself out.", "اكتب اللي وصل فعلاً، والسعر يتحسب لوحده.")}
+        change={type === "expense" ? L("At the market rate. If they took a different amount, type it.", "بسعر السوق. لو اتخصم مبلغ تاني، اكتبه.") : L("At the market rate. If a different amount arrived, type it.", "بسعر السوق. لو وصل مبلغ تاني، اكتبه.")} />}
 
       {type === "expense" && (
         <div className="mt-5 rounded-[22px] p-3.5" style={{ background: t.ink + "12", border: `1px dashed ${t.ink}55` }}>

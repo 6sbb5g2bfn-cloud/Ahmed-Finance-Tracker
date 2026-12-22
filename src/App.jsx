@@ -38,6 +38,8 @@ import SettingsScreen from "./screens/Settings";
 import EmergencyFundScreen, { EmergencyFundSetupForm } from "./screens/EmergencyFund";
 import ZakatScreen from "./screens/Zakat";
 import PotsScreen from "./screens/Pots";
+import PlansScreen, { PlanPage } from "./screens/Plans";
+import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
 import { addToPart, patchItem, potsOn, safetyPot, savedPots, shareReturn, splitAccount, tr } from "./lib/pots";
 import { salaryExpected } from "./lib/home";
@@ -59,6 +61,7 @@ const TITLES = {
   debts: ["Debts & installments", "الأقساط والديون"], zakat: ["Zakat", "الزكاة"], month: ["This month", "الشهر ده"], upcoming: ["Coming up", "الجاي"],
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
+  plans: ["My plans", "خططي"], plan: ["Plan", "خطة"],
   freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"], achievements: ["Achievements", "الإنجازات"],
   import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
 };
@@ -329,6 +332,11 @@ function FinanceApp({ userId, userEmail }) {
         const { key, accId } = txSheet.pot;
         const d = saved.toAccountId === accId ? saved.toAmount ?? saved.amount : saved.accountId === accId ? (saved.type === "income" ? saved.amount : -saved.amount) : 0;
         if (d) handleSaveExtras({ funds: addToPart(savedPots(appState), key, d) }, true);
+      }
+      // how far under (or over) the market it really was: the next one like it starts from there
+      if (!isEdit && tx.learn && Math.abs(tx.learn.gap) <= 0.08) {
+        const old = appState.meta.extras?.fxGap || {};
+        if (Math.abs((old[tx.learn.pair] || 0) - tx.learn.gap) > 0.0002) handleSaveExtras({ fxGap: { ...old, [tx.learn.pair]: Math.round(tx.learn.gap * 1e5) / 1e5 } }, true);
       }
       setTxSheet(null);
       if (!isEdit) { sounds.added(); notifyShared(saved); }
@@ -1049,6 +1057,10 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "funds" && <PotsScreen key={route.params?.open || "all"} openId={route.params?.open} state={appState} fxRates={fxRates} onForm={openPotForm}
             onSave={(f, msg) => { handleSaveExtras({ funds: f }); toast(msg); }} onSaveBills={(b) => handleSaveExtras({ potBills: b }, true)}
             onThndr={pickThndr} onTypeThndr={() => setThndr({ file: null })} />}
+          {activeTab === "plans" && <PlansScreen state={appState} fxRates={fxRates} onOpen={(id, name) => navigate("plan", name ? { id, name } : { id })} />}
+          {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id}
+            onSave={(p) => handleSaveExtras({ plans: [p, ...savedPlans(appState).filter((x) => x.id !== p.id)] })}
+            onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
           {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}

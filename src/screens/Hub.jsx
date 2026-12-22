@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, ChevronLeft, Landmark, Gem, TrendingUp, ShieldCheck, Receipt, Moon, Hourglass, Repeat, CalendarRange } from "lucide-react";
+import { ChevronRight, ChevronLeft, Landmark, Gem, TrendingUp, ShieldCheck, Receipt, Moon, Hourglass, Repeat, CalendarRange, NotebookPen } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, thisMonthKey, addMonthsISO, daysBetween } from "../lib/utils";
@@ -310,6 +310,7 @@ export function UpcomingScreen({ state, fxRates, onNav, onOpenOccurrence, onPayd
       })}
       <Sec>{L("Plan ahead", "خطط لقدام")}</Sec>
       <Box>
+        <Item icon={<NotebookPen size={17} color="#B7791F" />} bg="#E0A52622" title={L("My plans", "خططي")} sub={L("Write down what you’re thinking", "اكتب اللي بتفكر فيه")} onClick={() => onNav("plans")} />
         {onPayday && <Item icon={<CalendarRange size={17} color={t.green} />} bg={t.green + "1F"} title={L("Payday plan", "خطة المرتب")} sub={L("Split the salary when it lands", "قسّم المرتب لما ينزل")} onClick={onPayday} />}
         <Item icon={<Hourglass size={17} color={t.ink} />} bg={t.ink + "1A"} title={L("Freedom timeline", "الالتزامات لحد ما تخلص")} sub={L("When each commitment ends", "كل التزام بيخلص إمتى")} onClick={() => onNav("freedom")} />
         <Item last icon={<Repeat size={17} color="#B7791F" />} bg="#E0A52622" title={L("Recurring & bills", "المتكرر والفواتير")} sub={L("Everything that repeats", "كل اللي بيتكرر")} onClick={() => onNav("recurring")} />

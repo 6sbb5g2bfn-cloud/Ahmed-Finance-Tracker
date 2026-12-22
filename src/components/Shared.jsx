@@ -5,9 +5,10 @@ import { FONT_DISPLAY, CATEGORY_HUES } from "../lib/constants";
 import { fmtNum, fmtDate, thisMonthKey, addMonthsISO, todayISO } from "../lib/utils";
 import { categoryPath, rootOf } from "../lib/categories";
 import { Screen, Card } from "./ui";
+import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { L, dateLocale } from "../lib/i18n";
 
-/* Accounts someone shares with you (e.g. Israa's home money, cash + card):
+/* Accounts someone shares with you (home money, cash + card):
    what came in, what's left and where every pound went, by her categories. */
 
 const fr = (n) => fmtNum(Math.round(n || 0));
@@ -130,6 +131,7 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
   const [fromAmt, setFromAmt] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pad, setPad] = useState(null); // which field has its calculator open
   const toCur = accs.find((a) => a.id === to)?.currency || myState.meta.currency;
   const fromCur = mine.find((a) => a.id === from)?.currency || myState.meta.currency;
   const v = parseFloat(String(amt).replace(/,/g, "")) || 0;
@@ -144,8 +146,15 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
         <label><span style={{ color: t.textSoft }}>{L("From your account", "من حسابك")}</span><select value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <label><span style={{ color: t.textSoft }}>{L("To account", "لحساب")}</span><select value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       </div>
-      <input value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" placeholder={L(`Amount (${toCur})`, `المبلغ (${toCur})`)} className="mt-2 w-full px-3 py-2.5 rounded-xl text-[16px] font-bold outline-none tabular-nums" style={field} />
-      {toCur !== fromCur && <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>{L(`Taken from your account (${fromCur})`, `اتخصم من حسابك (${fromCur})`)}</span><input value={fromAmt} onChange={(e) => setFromAmt(e.target.value)} inputMode="decimal" placeholder={guess ? String(guess) : "0"} className="mt-1 w-full px-3 py-2 rounded-xl text-[14px] outline-none tabular-nums" style={field} /></label>}
+      <div className="mt-2 flex items-center rounded-xl pe-2" style={field}>
+        <AmountInput value={amt} onChange={setAmt} placeholder={L(`Amount (${toCur})`, `المبلغ (${toCur})`)} className="flex-1 min-w-0 px-3 py-2.5 text-[16px] font-bold outline-none bg-transparent" />
+        <CalcToggle open={pad === "amt"} onClick={() => setPad(pad === "amt" ? null : "amt")} />
+      </div>
+      {pad === "amt" && <CalcPad value={amt} onChange={setAmt} onDone={() => setPad(null)} />}
+      {toCur !== fromCur && <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>{L(`Taken from your account (${fromCur})`, `اتخصم من حسابك (${fromCur})`)}</span>
+        <span className="mt-1 flex items-center rounded-xl pe-2" style={field}><AmountInput value={fromAmt} onChange={setFromAmt} placeholder={guess ? fmtNum(guess) : "0"} className="flex-1 min-w-0 px-3 py-2 text-[14px] outline-none bg-transparent" />
+          <CalcToggle open={pad === "from"} onClick={() => setPad(pad === "from" ? null : "from")} /></span></label>}
+      {toCur !== fromCur && pad === "from" && <CalcPad value={fromAmt} onChange={setFromAmt} onDone={() => setPad(null)} />}
       <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>{L("Recorded on your side as", "يتسجّل عندك في")}</span>
         <select value={cat} onChange={(e) => setCat(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>
           <option value="">{L("Choose a category…", "اختار كاتيجوري…")}</option>

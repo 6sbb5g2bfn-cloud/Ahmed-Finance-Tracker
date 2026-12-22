@@ -168,7 +168,7 @@ function MoveMoney({ pot, dir, pots, state, onSave, onForm }) {
       {items.length > 1 && <div className="mb-4"><FieldLabel>{L("Which part", "أنهي جزء")}</FieldLabel>
         <SelectPills options={items.map((x) => ({ id: x.key, label: tr(x.name) }))} value={key} onChange={(k) => { const n = items.find((x) => x.key === k); setKey(k); setPicked(null); setAmt(into && n.monthly > 0 ? String(n.monthly) : ""); }} /></div>}
       <FieldLabel>{L(`Amount (${it.currency})`, `المبلغ (${it.currency})`)}</FieldLabel>
-      <TextInput type="text" inputMode="decimal" value={amt} onChange={setAmt} placeholder="0" />
+      <TextInput type="text" inputMode="decimal" value={amt} onChange={setAmt} placeholder="0" calc />
       <div className="mt-1.5 text-[12px]" style={{ color: short ? t.red : t.textSoft }}>
         {short ? L(`There’s only ${money(Math.max(0, source.value))} in ${tr(source.pot ? source.pot.name : it.name)}`, `فيه بس ${money(Math.max(0, source.value))} في ${tr(source.pot ? source.pot.name : it.name)}`)
           : L(`${withCur(Math.round(it.value), it.currency, main)} in it now${v > 0 ? `, ${money(it.value + (into ? v : -v))} after` : ""}`, `فيه دلوقتي ${withCur(Math.round(it.value), it.currency, main)}${v > 0 ? `، وبعدها ${money(it.value + (into ? v : -v))}` : ""}`)}
