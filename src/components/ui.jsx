@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { FONT_DISPLAY, FONT_UI, FONT_NUM, NUM_WEIGHT, ICONS } from "../lib/constants";
 import { fmtNum, clamp } from "../lib/utils";
 import { L } from "../lib/i18n";
+import { statusColor } from "../lib/opening";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { Face, cardBg } from "./Wallet";
 import { POT_LOOKS } from "../lib/pots";
@@ -85,8 +86,7 @@ export function Screen({ children, band }) {
   const t = useTheme();
   const top = t.lux && band;
   useEffect(() => { // the phone's status bar carries on the colour of the page's top
-    const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute("content", top ? POT_LOOKS[band.look].from : t.lux ? t.bg : "#F4F5FA");
+    statusColor(top ? POT_LOOKS[band.look].from : t.lux ? t.bg : "#F4F5FA");
   }, [top ? band.look : "", t.bg]); // eslint-disable-line react-hooks/exhaustive-deps
   if (top) return (
     <div className="min-h-full pb-28" style={{ background: t.bg, color: t.text, fontFamily: FONT_UI }}>
@@ -311,7 +311,7 @@ export function Sheet({ open, onClose, title, children, footer }) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end" style={{ maxWidth: 480, margin: "0 auto" }}>
       <div ref={shade} className="absolute inset-0" style={{ background: "rgba(10,14,12,0.5)" }} onClick={onClose} />
-      <div ref={panel} className="l-sheet relative rounded-t-3xl flex flex-col" style={{ background: t.bg, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)", transformOrigin: "center" }}>
+      <div ref={panel} className="l-sheet relative rounded-t-3xl flex flex-col" style={{ background: t.bg, color: t.text, maxHeight: "88vh", boxShadow: "0 -8px 30px rgba(0,0,0,0.25)", transformOrigin: "center" }}>
         <div ref={body} className="flex flex-col min-h-0">
         <div className="l-sheet-head flex items-center justify-between px-4 pt-4 pb-3" style={{ borderBottom: `1px solid ${t.line}` }}>
           <div className="text-[17px] font-bold" style={{ fontFamily: FONT_DISPLAY }}>{title}</div>

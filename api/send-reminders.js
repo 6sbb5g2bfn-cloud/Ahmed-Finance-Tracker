@@ -1,58 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
-import webpush from "web-push";
+import { every } from "./_rows.js";
+import { pushReady, pushTo } from "./_push.js";
+import { sendLetters } from "./_letter.js";
+import { addMonthsISO, generateOccurrences, postedAmountForDate } from "./_bills.js";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
-function addMonthsISO(iso, n) {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCMonth(d.getUTCMonth() + n);
-  return d.toISOString().slice(0, 10);
-}
 function daysBetween(a, b) {
   return Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 86400000);
-}
-
-// Same occurrence logic as src/lib/utils.js, ported to plain Node (no imports across
-// the client/server boundary) so the reminder window matches what the app itself shows.
-function generateOccurrences(item, rangeStartISO, rangeEndISO) {
-  const dates = [];
-  let cursor = new Date(item.start_date + "T00:00:00Z");
-  const rangeStart = new Date(rangeStartISO + "T00:00:00Z");
-  const rangeEnd = new Date(rangeEndISO + "T00:00:00Z");
-  const end = item.end_date ? new Date(item.end_date + "T00:00:00Z") : null;
-  let guard = 0;
-  while (cursor <= rangeEnd && guard < 3000) {
-    if (cursor >= rangeStart && (item.frequency === "once" || !end || cursor <= end)) dates.push(cursor.toISOString().slice(0, 10));
-    if (item.frequency === "once") break;
-    const nd = new Date(cursor);
-    switch (item.frequency) {
-      case "daily": nd.setUTCDate(nd.getUTCDate() + 1); break;
-      case "weekly": nd.setUTCDate(nd.getUTCDate() + 7); break;
-      case "quarterly": nd.setUTCMonth(nd.getUTCMonth() + 3); break;
-      case "every4months": nd.setUTCMonth(nd.getUTCMonth() + 4); break;
-      case "yearly": nd.setUTCFullYear(nd.getUTCFullYear() + 1); break;
-      case "monthly":
-      default: nd.setUTCMonth(nd.getUTCMonth() + 1); break;
-    }
-    cursor = nd;
-    guard++;
-    if (end && cursor > end) break;
-  }
-  return dates;
-}
-
-function postedAmountForDate(postedDates, date) {
-  let sum = 0;
-  let fullyCoveredLegacy = false;
-  for (const p of postedDates || []) {
-    if (typeof p === "string") {
-      if (p === date) fullyCoveredLegacy = true;
-    } else if (p && p.date === date) {
-      sum += Number(p.amount) || 0;
-    }
-  }
-  return { sum, fullyCoveredLegacy };
 }
 
 function nextUnpostedOccurrence(item) {
@@ -133,27 +89,6 @@ function logKey(userId, itemType, itemId, date, channel) {
   return userId + "|" + itemType + "|" + itemId + "|" + date + "|" + channel;
 }
 
-// Sends to every subscription a user has (e.g. multiple devices). Returns true
-// if at least one succeeded. Expired/invalid subscriptions (410/404) are deleted.
-async function pushToUser(supabase, userId, subscriptions, title, body) {
-  const mySubs = subscriptions.filter((s) => s.user_id === userId);
-  let anySucceeded = false;
-  for (const sub of mySubs) {
-    try {
-      await webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify({ title, body })
-      );
-      anySucceeded = true;
-    } catch (e) {
-      if (e.statusCode === 404 || e.statusCode === 410) {
-        await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-      }
-    }
-  }
-  return anySucceeded;
-}
-
 export default async function handler(req, res) {
   const authHeader = req.headers["authorization"] === `Bearer ${process.env.CRON_SECRET}`;
   const queryParam = req.query && req.query.secret === process.env.CRON_SECRET;
@@ -168,10 +103,13 @@ export default async function handler(req, res) {
     if (!process.env.VAPID_PRIVATE_KEY) throw new Error("VAPID_PRIVATE_KEY is not set for this environment");
     if (!process.env.VITE_VAPID_PUBLIC_KEY) throw new Error("VITE_VAPID_PUBLIC_KEY is not set for this environment");
 
-    webpush.setVapidDetails("mailto:noreply@example.com", process.env.VITE_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+    pushReady();
 
     const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
     const today = todayISO();
+
+    // Fridays: the letter. On its own, so nothing about it can hold the reminders back.
+    const letters = await sendLetters(supabase, today).catch((e) => { console.error("friday letter failed:", e); return 0; });
 
     const [settingsRes, recurringRes, installmentsRes, debtsRes] = await Promise.all([
       supabase.from("user_settings").select("user_id, reminders_enabled, push_enabled").or("reminders_enabled.eq.true,push_enabled.eq.true"),
@@ -194,7 +132,7 @@ export default async function handler(req, res) {
       wantsEmail[row.user_id] = !!row.reminders_enabled;
       wantsPush[row.user_id] = !!row.push_enabled;
     }
-    if (enabledUserIds.size === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, note: "no users opted in" });
+    if (enabledUserIds.size === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, letters, note: "no users opted in" });
 
     // which currency each account is in, so an amount can say so (simply left out if this fails)
     const accRes = await supabase.from("accounts").select("id, currency").in("user_id", [...enabledUserIds]);
@@ -252,18 +190,18 @@ export default async function handler(req, res) {
     if (cardIds.length) {
       const [cardAccRes, cardTxRes] = await Promise.all([
         supabase.from("accounts").select("id, user_id, name, initial_balance, currency").in("id", cardIds),
-        supabase.from("transactions").select("type, amount, to_amount, account_id, to_account_id, date").or(`account_id.in.(${cardIds.join(",")}),to_account_id.in.(${cardIds.join(",")})`),
+        every((o) => supabase.from("transactions").select("id, type, amount, to_amount, account_id, to_account_id, date", o).or(`account_id.in.(${cardIds.join(",")}),to_account_id.in.(${cardIds.join(",")})`).order("id")),
       ]);
       for (const acc of cardAccRes.data || []) {
         const d = cardDue(acc, cardTxRes.data || [], (cyclesByUser[acc.user_id] || {})[acc.id], today);
         if (!d) continue;
         const daysAway = daysBetween(today, d.due);
-        if (daysAway <= 3) addItem(acc.user_id, { type: "card", id: acc.id, date: d.due, name: acc.name + " payment", amount: d.left, cur: acc.currency, overdue: daysAway < 0 });
+        if (daysAway <= 3) addItem(acc.user_id, { type: "debt" /* reminder_log only knows recurring, installment and debt */, id: acc.id, date: d.due, name: acc.name + " payment", amount: d.left, cur: acc.currency, overdue: daysAway < 0 });
       }
     }
 
     const userIds = Object.keys(perUser);
-    if (userIds.length === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, note: "nobody has anything due within their reminder window right now" });
+    if (userIds.length === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, letters, note: "nobody has anything due within their reminder window right now" });
 
     const [logRes, subsRes] = await Promise.all([
       supabase.from("reminder_log").select("user_id, item_type, item_id, occurrence_date, channel, sent_at").in("user_id", userIds),
@@ -342,7 +280,7 @@ export default async function handler(req, res) {
         } else {
           const title = headline(items);
           const body = items.map((it) => it.name + " " + money(it) + (it.overdue ? " (overdue)" : "")).join(", ");
-          const ok = await pushToUser(supabase, userId, subscriptions, title, body);
+          const ok = await pushTo(supabase, subscriptions.filter((s) => s.user_id === userId), { title, body });
           if (ok) {
             pushSent++;
             detail.pushResult = "sent to " + userSubCount + " device(s)";
@@ -366,7 +304,7 @@ export default async function handler(req, res) {
       if (upsertRes.error) throw new Error("Writing reminder_log failed: " + upsertRes.error.message);
     }
 
-    return res.status(200).json({ emailSent, pushSent, skipped, details });
+    return res.status(200).json({ emailSent, pushSent, letters, skipped, details });
   } catch (e) {
     console.error("send-reminders failed:", e);
     return res.status(500).json({ error: e.message || String(e) });

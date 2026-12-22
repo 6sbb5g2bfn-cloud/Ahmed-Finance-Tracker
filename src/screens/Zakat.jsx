@@ -3,7 +3,7 @@ import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, FREQUENCIES } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
-import { zakatConfig, zakatDate, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
+import { zakatConfig, zakatDate, zakatGold, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
 import { L } from "../lib/i18n";
 import { fmtDate } from "../lib/utils";
 import { Moons, hijri } from "../components/HomeWallet";
@@ -33,9 +33,9 @@ function Pills({ options, value, onChange }) {
 }
 
 // number input that saves when you leave it
-function NumField({ value, onCommit, placeholder }) {
+function NumField({ value, onCommit, placeholder, autoFocus }) {
   const [v, setV] = useState(value == null || value === "" ? "" : String(value));
-  return <TextInput type="number" inputMode="decimal" value={v} onChange={setV} placeholder={placeholder}
+  return <TextInput type="number" inputMode="decimal" value={v} onChange={setV} placeholder={placeholder} autoFocus={autoFocus}
     onBlur={() => onCommit(v === "" ? null : parseFloat(v))} />;
 }
 
@@ -141,6 +141,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
   const Z = zakatDate(cfg);
   const res = useMemo(() => (Z ? computeZakat(state, fxRates, cfg, Z.iso) : null), [state, fxRates]); // eslint-disable-line
   const save = (patch) => onSaveConfig({ ...cfg, ...patch });
+  const [typing, setTyping] = useState(false); // a gold price of your own instead of today's
   const toggleIn = (key, id, included) => {
     const list = new Set(cfg[key] || []);
     if (included) list.delete(id); else list.add(id);
@@ -171,7 +172,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
     else savePaid({ due, payments, done: total >= due - 0.5 });
   };
   const recurring = state.recurringPayments;
-  const p24 = Number(cfg.goldPrice24) || 0;
+  const gold = zakatGold(state, cfg, Z.iso), knows = Number(state.meta.extras?.goldAuto?.p24) > 0;
 
   const Section = ({ title, group, children, empty }) => {
     const rows = by(group);
@@ -221,16 +222,28 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
       </div>
       </>}
 
-      {/* gold price */}
-      <SectionTitle>Gold price on the day</SectionTitle>
+      {/* gold price: the app knows it; typing another stays possible */}
+      <SectionTitle right={(gold.typed ? knows : gold.p24 > 0) && !typing && <button data-no-tr onClick={() => (gold.typed ? save({ goldPrice24: null, goldPriceDate: null }) : setTyping(true))} className="text-[13px] active:opacity-60" style={{ color: t.lux ? t.blue : t.ink, minHeight: 32 }}>
+        {gold.typed ? L("Use today’s price", "استخدم سعر النهارده") : L("Type another", "اكتب سعر تاني")}</button>}>Gold price on the day</SectionTitle>
       <div className="px-4"><Card className="p-4">
-        <FieldLabel>24k, per gram ({cur})</FieldLabel>
-        <NumField key={`g${cfg.goldPrice24}`} value={cfg.goldPrice24} placeholder="e.g. 6743"
-          onCommit={(v) => save({ goldPrice24: v, goldPriceDate: v ? todayISO() : null })} />
-        <div className="mt-1.5 text-[11px]" style={{ color: res.goldMissing ? t.red : t.textFaint }}>
-          {res.goldMissing ? "Type the price to value your gold by weight." :
-            p24 > 0 && plain(t, `21k ${fmtNum(p24 * 21 / 24)} · 18k ${fmtNum(p24 * 18 / 24)}${cfg.goldPriceDate ? ` · entered ${fmtDateLong(cfg.goldPriceDate)}` : ""}`)}
-        </div>
+        {!gold.typed && gold.p24 > 0 && !typing ? (
+          <div data-no-tr>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[15px] font-semibold">{L("24k, per gram", "عيار ٢٤، للجرام")}</span>
+              <span className="text-[20px]" style={{ lineHeight: "28px" }}><bdi dir="ltr">{fmtNum(gold.p24)}<span className="text-[12px]" style={{ color: t.textSoft }}> {cur}</span></bdi></span>
+            </div>
+            <div className="mt-1 flex items-center gap-1.5 text-[13.5px]" style={{ color: t.green }}><Check size={15} className="shrink-0" />
+              {gold.date === todayISO() ? L("Filled in by itself, today’s price", "اتكتب لوحده، سعر النهارده") : L(`Filled in by itself, the price on ${fmtDate(gold.date)}`, `اتكتب لوحده، سعر يوم ${fmtDate(gold.date)}`)}</div>
+          </div>
+        ) : (<>
+          <FieldLabel>24k, per gram ({cur})</FieldLabel>
+          <NumField key={`g${cfg.goldPrice24}`} value={gold.typed ? gold.p24 : null} placeholder={gold.p24 > 0 ? fmtNum(gold.p24) : "e.g. 6743"}
+            autoFocus={typing} onCommit={(v) => { setTyping(false); if (v || gold.typed) save({ goldPrice24: v, goldPriceDate: v ? todayISO() : null }); }} />
+          <div className="mt-1.5 text-[11px]" style={{ color: res.goldMissing ? t.red : t.textFaint }}>
+            {res.goldMissing ? "Type the price to value your gold by weight." :
+              gold.p24 > 0 && plain(t, `21k ${fmtNum(gold.p24 * 21 / 24)} · 18k ${fmtNum(gold.p24 * 18 / 24)}${gold.typed && gold.date ? ` · entered ${fmtDateLong(gold.date)}` : ""}`)}
+          </div>
+        </>)}
       </Card></div>
 
       <Section title="Banks & cash" group="cash">

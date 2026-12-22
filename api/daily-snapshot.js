@@ -1,44 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
-import webpush from "web-push";
+import { every } from "./_rows.js";
+import { pushReady, pushTo } from "./_push.js";
+import { fetchRate } from "./_rates.js";
+import { changeExtras } from "./_extras.js";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
-}
-
-async function fetchRate(from, to) {
-  if (from === to) return 1;
-  const tryFetch = async (url) => {
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error("rate fetch failed");
-    return resp.json();
-  };
-  let data;
-  try {
-    data = await tryFetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${from.toLowerCase()}.json`);
-  } catch (e) {
-    data = await tryFetch(`https://latest.currency-api.pages.dev/v1/currencies/${from.toLowerCase()}.json`);
-  }
-  const rate = data[from.toLowerCase()] && data[from.toLowerCase()][to.toLowerCase()];
-  if (rate == null) throw new Error(`No rate for ${from} -> ${to}`);
-  return Number(rate);
-}
-
-async function pushToUser(supabase, subscriptions, title, body) {
-  let anySucceeded = false;
-  for (const sub of subscriptions) {
-    try {
-      await webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify({ title, body })
-      );
-      anySucceeded = true;
-    } catch (e) {
-      if (e.statusCode === 404 || e.statusCode === 410) {
-        await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-      }
-    }
-  }
-  return anySucceeded;
 }
 
 export default async function handler(req, res) {
@@ -54,7 +21,7 @@ export default async function handler(req, res) {
     if (!process.env.VAPID_PRIVATE_KEY) throw new Error("VAPID_PRIVATE_KEY is not set for this environment");
     if (!process.env.VITE_VAPID_PUBLIC_KEY) throw new Error("VITE_VAPID_PUBLIC_KEY is not set for this environment");
 
-    webpush.setVapidDetails("mailto:noreply@example.com", process.env.VITE_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+    pushReady();
 
     const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
     // Optional ?date=YYYY-MM-DD override, for testing against a real past day -
@@ -82,13 +49,12 @@ export default async function handler(req, res) {
     const accountCurrencyById = {};
     for (const a of accountsRes.data || []) accountCurrencyById[a.id] = a.currency;
 
-    // Every distinct (foreign currency -> user's main currency) pair actually
-    // needed today, fetched once each rather than per-transaction.
+    // Every (foreign currency -> user's main currency) pair among their accounts, each fetched once.
+    // (Not only the ones spent in today: the budget alerts below add up the whole month.)
     const neededPairs = new Set();
-    for (const tx of txRes.data || []) {
-      const mainCurrency = currencyByUser[tx.user_id] || "EGP";
-      const txCurrency = accountCurrencyById[tx.account_id] || mainCurrency;
-      if (txCurrency !== mainCurrency) neededPairs.add(txCurrency + "|" + mainCurrency);
+    for (const a of accountsRes.data || []) {
+      const mainCurrency = currencyByUser[a.user_id] || "EGP";
+      if (a.currency && a.currency !== mainCurrency) neededPairs.add(a.currency + "|" + mainCurrency);
     }
     const rates = {};
     for (const pair of neededPairs) {
@@ -141,7 +107,7 @@ export default async function handler(req, res) {
       const title = "Today's spending";
       const top = Object.entries(byGroup[userId] || {}).sort((a, b) => b[1] - a[1])[0];
       const body = Math.round(t.sum).toLocaleString() + " " + currency + " across " + t.count + " transaction" + (t.count > 1 ? "s" : "") + (top ? ", mostly " + top[0] : "");
-      const ok = await pushToUser(supabase, subs, title, body);
+      const ok = await pushTo(supabase, subs, { title, body });
       if (ok) sent++;
       else skipped.push({ userId, reason: "all sends failed" });
     }
@@ -152,10 +118,10 @@ export default async function handler(req, res) {
       const monthStart = today.slice(0, 8) + "01";
       const [budRes, monthTxRes, logRes] = await Promise.all([
         supabase.from("budgets").select("id, user_id, category_id, amount").in("user_id", userIds),
-        supabase.from("transactions").select("user_id, account_id, amount, category_id").eq("type", "expense").gte("date", monthStart).lte("date", today).in("user_id", userIds),
-        supabase.from("reminder_log").select("user_id, item_type, item_id, occurrence_date").in("user_id", userIds).in("item_type", ["budget80", "budget100"]).eq("occurrence_date", monthStart),
+        every((o) => supabase.from("transactions").select("id, user_id, account_id, amount, category_id", o).eq("type", "expense").gte("date", monthStart).lte("date", today).in("user_id", userIds).order("id")),
+        supabase.from("reminder_log").select("item_id, channel").in("user_id", userIds).in("channel", ["budget80", "budget100"]).eq("occurrence_date", monthStart),
       ]);
-      const sentKeys = new Set((logRes.data || []).map((r) => r.item_type + "|" + r.item_id));
+      const sentKeys = new Set((logRes.data || []).map((r) => r.channel + "|" + r.item_id));
       for (const b of budRes.data || []) {
         const ids = new Set([b.category_id, ...Object.values(catById).filter((c) => c.parent_id === b.category_id).map((c) => c.id)]);
         const spent = (monthTxRes.data || []).filter((x) => x.user_id === b.user_id && ids.has(x.category_id)).reduce((s, x) => s + Number(x.amount) * rateFor(x.user_id, x.account_id), 0);
@@ -168,9 +134,10 @@ export default async function handler(req, res) {
         const cur = currencyByUser[b.user_id] || "EGP";
         const title = level === "budget100" ? name + " budget used up" : name + " budget at " + Math.round(pct * 100) + "%";
         const body = Math.round(spent).toLocaleString() + " of " + Math.round(Number(b.amount)).toLocaleString() + " " + cur + " spent this month";
-        if (await pushToUser(supabase, subs, title, body)) {
+        if (await pushTo(supabase, subs, { title, body })) {
           budgetAlerts++;
-          await supabase.from("reminder_log").insert({ user_id: b.user_id, item_type: level, item_id: b.id, occurrence_date: monthStart, channel: "push", sent_at: new Date().toISOString() });
+          // the log only knows three kinds of item, so which alert it was goes in `channel` (as a kind it was refused, and the alert came back every evening)
+          await supabase.from("reminder_log").insert({ user_id: b.user_id, item_type: "recurring", item_id: b.id, occurrence_date: monthStart, channel: level, sent_at: new Date().toISOString() });
         }
       }
     } catch (e) { skipped.push({ reason: "budget alerts: " + (e.message || e) }); }
@@ -186,10 +153,10 @@ export default async function handler(req, res) {
         const above = rate >= Number(a.above);
         if (above && !a.lastAbove) {
           const subs = subscriptionsByUser[row.user_id] || [];
-          if (subs.length && await pushToUser(supabase, subs, `${a.from} → ${a.to} is ${rate.toFixed(2)}`, `Above your ${Number(a.above).toFixed(2)} alert. A good time to send money.`)) fxAlerts++;
+          if (subs.length && await pushTo(supabase, subs, { title: `${a.from} → ${a.to} is ${rate.toFixed(2)}`, body: `Above your ${Number(a.above).toFixed(2)} alert. A good time to send money.` })) fxAlerts++;
         }
         if (above !== !!a.lastAbove) {
-          await supabase.from("user_settings").update({ extras: { ...row.extras, fxAlert: { ...a, lastAbove: above, lastRate: rate } } }).eq("user_id", row.user_id);
+          await changeExtras(supabase, row.user_id, (x) => ({ fxAlert: { ...(x.fxAlert || a), lastAbove: above, lastRate: rate } }));
         }
       }
     } catch (e) { skipped.push({ reason: "fx alerts: " + (e.message || e) }); }

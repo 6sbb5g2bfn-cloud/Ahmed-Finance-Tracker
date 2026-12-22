@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X, Mail, MessageSquareText,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -13,6 +13,7 @@ import { fundGoal, isEmergencyConfigured } from "../lib/emergency";
 import { zakatConfig, zakatDate, zakatOn } from "../lib/zakat";
 import { savedPlans } from "../lib/plans";
 import { comingUp } from "../lib/plan";
+import { fridayOf } from "../lib/letter";
 import { houseMonth, sharedOwners } from "../components/Shared";
 import { IndexRow } from "../components/Ledger";
 import { L } from "../lib/i18n";
@@ -27,6 +28,7 @@ const groups = (salary) => [
     ["funds", L("Pots", "الصناديق"), GalleryVerticalEnd, "#17A67A"],
     ["wealth", L("Wealth", "الثروة"), Gem, "#5B4BDB"],
     ["accounts", L("Accounts", "الحسابات"), Landmark, "#2E6FD8"],
+    ["match", L("Match my balances", "طابق الأرصدة"), ListChecks, "#2E6FD8"],
     ["assets", L("Assets", "الأصول"), Wallet, "#B7791F"],
     ["investments", L("Investments", "الاستثمارات"), TrendingUp, "#7C5CD6"],
     ["emergency", L("Emergency fund", "محفظة الطوارئ"), ShieldCheck, "#0F8A63"],
@@ -52,12 +54,14 @@ const groups = (salary) => [
   ]],
   [L("Insights", "التقارير"), [
     ["ask", L("Ask Mega Ledger", "اسأل Mega Ledger"), Sparkles, "#2E6FD8"],
+    ["letter", L("Friday letter", "جواب الجمعة"), Mail, "#B7791F"],
     ["reports", L("Reports", "التقارير"), BarChart3, "#5B4BDB"],
     ["report", L("Monthly report (PDF)", "الريبورت الشهري (PDF)"), FileText, "#7C5CD6"],
     ["wrapped", L("Monthly recap", "ملخص الشهر"), Sparkles, "#D9488B"],
   ]],
   [L("App", "الأبلكيشن"), [
     ["settings", L("Settings", "الإعدادات"), SettingsIcon, "#6B6E7E"],
+    ["bank", L("Bank messages", "رسايل البنك"), MessageSquareText, "#6B6E7E"],
     ["import", L("Import a statement", "استيراد كشف حساب"), FileUp, "#6B6E7E"],
   ]],
 ];
@@ -76,6 +80,7 @@ function figures(state, fx, shared) {
   if (owner) out.household = n(houseMonth(shared, owner.id, thisMonthKey()).balance);
   const next = comingUp(state, fx, 45)[0];
   if (next) out.upcoming = fmtDate(next.date);
+  out.letter = fmtDate(fridayOf(todayISO()));
   const plans = savedPlans(state).length, active = (state.recurringPayments || []).filter((r) => r.active !== false).length;
   if (plans) out.plans = plans;
   if (active) out.recurring = active;

@@ -52,6 +52,12 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .lux .l-strip > :first-child { padding-inline-start: 0; border-inline-start: 0; }
 .lux .l-list > .l-card { padding-top: 13px; padding-bottom: 13px; }
 
+/* what's waiting for you, under the date on the home page */
+.l-lines:not(:empty) { margin-bottom: 4px; }
+.lux .l-lines:not(:empty) { margin-bottom: 18px; }
+.lux .l-lines > * + * { margin-top: 0; }
+.lux .l-lines > * + * > button { border-top: 0 !important; }
+
 /* ---- controls ---- */
 .lux .l-tab { min-height: 44px; color: var(--ml-soft); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
 .lux .l-tab.on { color: var(--ml-text); font-weight: 500; }
@@ -85,7 +91,8 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .lux input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--ml-ink); border: 5px solid var(--ml-paper); box-shadow: 0 0 0 1px var(--ml-ink); }
 
 /* ---- the seal that engraves itself while loading ---- */
-.l-draw path { stroke-dasharray: 190; animation: l-draw 2s cubic-bezier(.45, 0, .3, 1) infinite alternate; }
+.l-draw path { stroke-dasharray: 210; animation: l-draw 2s cubic-bezier(.45, 0, .3, 1) infinite alternate; }
 .l-draw circle { stroke-dasharray: 290; animation: l-draw 2s cubic-bezier(.45, 0, .3, 1) infinite alternate; }
 @keyframes l-draw { from { stroke-dashoffset: 290; } 70%, to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .l-draw path, .l-draw circle { animation: none; } }
+.l-stamp :is(path, circle) { stroke-dasharray: 290; animation: l-draw 1.9s cubic-bezier(.45, 0, .3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .l-draw path, .l-draw circle, .l-stamp path, .l-stamp circle { animation: none; } }

@@ -24,6 +24,23 @@ function must(res, action) {
   return res.data;
 }
 
+/* The database hands out 1,000 rows at most each time it's asked. This keeps asking until it
+   has them all: a balance adds up every transaction, so none may be missing.
+   `ask(opt)` builds the query, sorted by something unique. */
+const PAGE = 1000;
+async function every(ask) {
+  const first = await ask({ count: "exact" }).range(0, PAGE - 1);
+  if (first.error) return first;
+  const out = first.data;
+  while (first.count > out.length) {
+    const next = await ask({}).range(out.length, out.length + PAGE - 1);
+    if (next.error) return next;
+    if (!next.data.length) break;
+    out.push(...next.data);
+  }
+  return { data: out, error: null };
+}
+
 /* =========================================================================
    LOAD — fetch everything for the signed-in user in parallel, seeding
    default categories + a settings row the very first time.
@@ -52,7 +69,7 @@ export async function fetchAllData(userId) {
   const [accounts, categories, transactions, recurring, installments, debts, budgets, goals, assets] = await Promise.all([
     supabase.from("accounts").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("categories").select("*").eq("user_id", userId).order("created_at"),
-    supabase.from("transactions").select("*").eq("user_id", userId).order("date", { ascending: false }),
+    every((o) => supabase.from("transactions").select("*", o).eq("user_id", userId).order("date", { ascending: false }).order("id")),
     supabase.from("recurring_payments").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("installments").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("debts").select("*").eq("user_id", userId).order("created_at"),
@@ -63,10 +80,10 @@ export async function fetchAllData(userId) {
   // Every query is filtered to your own rows: once someone shares an account
   // with you, the database also lets you read theirs — those load separately.
   // receipt_items only exists after the Dec 2026 migration — never let it block loading.
-  const receiptItems = await supabase.from("receipt_items").select("*").eq("user_id", userId).order("created_at");
+  const receiptItems = await every((o) => supabase.from("receipt_items").select("*", o).eq("user_id", userId).order("created_at").order("id"));
 
   return {
-    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {}, hasApiToken: !!settings.api_token },
+    meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {} },
     accounts: must(accounts, "Loading accounts").map(mapAccount),
     categories: must(categories, "Loading categories").map(mapCategory),
     transactions: must(transactions, "Loading transactions").map(mapTransaction),
@@ -131,15 +148,22 @@ export async function deleteCategory(userId, id) {
 /* =========================================================================
    TRANSACTIONS
    ========================================================================= */
+const newTransaction = (userId, tx) => ({
+  user_id: userId, type: tx.type, amount: tx.amount, category_id: tx.categoryId, account_id: tx.accountId,
+  to_account_id: tx.toAccountId, date: tx.date, notes: tx.notes || "",
+  original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
+  to_amount: tx.toAmount ?? null,
+  ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
+});
 export async function createTransaction(userId, tx) {
-  const res = await supabase.from("transactions").insert({
-    user_id: userId, type: tx.type, amount: tx.amount, category_id: tx.categoryId, account_id: tx.accountId,
-    to_account_id: tx.toAccountId, date: tx.date, notes: tx.notes || "",
-    original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
-    to_amount: tx.toAmount ?? null,
-    ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
-  }).select().single();
+  const res = await supabase.from("transactions").insert(newTransaction(userId, tx)).select().single();
   return mapTransaction(must(res, "Creating transaction"));
+}
+// Several in one go: all of them are saved, or none. They keep their order.
+export async function createTransactions(userId, list) {
+  const now = Date.now(), photos = list.some((tx) => tx.receiptPath);
+  const res = await supabase.from("transactions").insert(list.map((tx, i) => ({ ...newTransaction(userId, tx), ...(photos ? { receipt_path: tx.receiptPath || null } : {}), created_at: new Date(now + i).toISOString() }))).select();
+  return must(res, "Saving").map(mapTransaction);
 }
 export async function updateTransaction(userId, tx) {
   const res = await supabase.from("transactions").update({
@@ -433,24 +457,29 @@ export async function setPushEnabled(userId, enabled) {
   const res = await supabase.from("user_settings").update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", userId);
   must(res, "Updating push notification preference");
 }
-// Small per-user settings kept together: card billing cycles, tour state.
-export async function setExtras(userId, extras) {
-  const res = await supabase.from("user_settings").update({ extras, updated_at: new Date().toISOString() }).eq("user_id", userId);
-  if (res.error && /extras/.test(res.error.message || "")) {
-    throw new Error("Run supabase/2026-12-upgrade.sql in Supabase first, then try again.");
-  }
-  must(res, "Saving settings");
-}
-
+// Small per-user settings are kept together, in `extras`: card billing cycles, pots, the tour…
 // Saves only the settings that changed, on top of what's in the database now: a second
 // device that has been open since yesterday can't put its old pots back over the new ones.
+// It writes only if nobody else did in between (another phone, or a bank message landing
+// on the server at that moment), else it looks again.
 export async function patchExtras(userId, patch) {
-  const now = must(await supabase.from("user_settings").select("extras").eq("user_id", userId).single(), "Loading settings");
-  await setExtras(userId, { ...(now?.extras || {}), ...patch });
+  for (let i = 0; i < 4; i++) {
+    const now = must(await supabase.from("user_settings").select("extras, updated_at").eq("user_id", userId).single(), "Loading settings");
+    const res = await supabase.from("user_settings").update({ extras: { ...(now?.extras || {}), ...patch }, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("updated_at", now.updated_at).select("user_id");
+    if (res.error && /extras/.test(res.error.message || "")) throw new Error("Run supabase/2026-12-upgrade.sql in Supabase first, then try again.");
+    if (must(res, "Saving settings").length) return;
+  }
+  throw new Error("Saving settings failed: try once more");
 }
 
-// Personal key for the iPhone Shortcut that logs bank SMS. Only its hash-free value
-// is shown once; a new one replaces the old.
+// Your personal key: the end of the address your iPhone sends bank messages to, and what the
+// widget reads with. A new one replaces the old. It isn't kept with the rest of your data on
+// screen (or in an export): the pages that need it ask for it.
+export async function myKey(userId) {
+  const row = must(await supabase.from("user_settings").select("api_token").eq("user_id", userId).single(), "Loading your key");
+  return row?.api_token || null;
+}
 export async function createApiToken(userId) {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   const token = "ml_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -721,7 +750,7 @@ export async function fetchShared(userId) {
   const [acc, cats, txs] = await Promise.all([
     supabase.from("accounts").select("*").in("id", ids),
     supabase.from("categories").select("*").in("user_id", owners),
-    supabase.from("transactions").select("*").or(`account_id.in.(${list}),to_account_id.in.(${list})`).order("date", { ascending: false }).limit(1000),
+    every((o) => supabase.from("transactions").select("*", o).or(`account_id.in.(${list}),to_account_id.in.(${list})`).order("date", { ascending: false }).order("id")),
   ]);
   return {
     mine, withMe,

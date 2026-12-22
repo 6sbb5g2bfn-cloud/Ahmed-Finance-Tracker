@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ScanFace, Loader2 } from "lucide-react";
 import { LIGHT, FONT_DISPLAY, FONT_UI } from "../lib/constants";
 import { verifyFaceId } from "../lib/webauthn";
 import { L } from "../lib/i18n";
-import { Seal } from "./Wallet";
+import { closeOpening, INK_SHEET, sealTop, statusColor } from "../lib/opening";
 
 export default function LockScreen({ credentialId, onUnlock, t = LIGHT }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [top] = useState(sealTop);
+  useLayoutEffect(() => { if (t.lux) { statusColor(INK_SHEET); closeOpening(true); } }, [t.lux]);
 
   const handleUnlock = async () => {
     setBusy(true);
@@ -24,14 +26,16 @@ export default function LockScreen({ credentialId, onUnlock, t = LIGHT }) {
   };
   const label = busy ? L("Verifying\u2026", "بيتأكد\u2026") : L("Unlock with Face ID", "افتح بـ Face ID");
 
+  // the opening sheet itself, seal in the same place: locking and opening are one picture
   if (t.lux) return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center px-6" data-no-tr style={{ background: "#1C2C54", color: "#FAFBF8", fontFamily: FONT_UI }}>
-      <Seal kind="rosette" color="#8FA3CF" size={176} />
-      <h1 className="mt-8 text-[24px]">Mega Ledger</h1>
-      <button onClick={handleUnlock} disabled={busy} className="l-btn w-full flex items-center justify-center gap-2.5 active:opacity-70" style={{ maxWidth: 340, marginTop: 72, background: "#FAFBF8", color: "#1C2C54" }}>
-        {busy ? <Loader2 size={20} className="animate-spin" /> : <ScanFace size={22} />}<span>{label}</span>
-      </button>
-      <div className="mt-4 text-[14px]" role="status" style={{ minHeight: 20, color: "#F0C4CD" }}>{error}</div>
+    <div className="ink-sheet fixed inset-0 z-50" data-no-tr style={{ fontFamily: FONT_UI }}>
+      <h1><img className="ink-seal" src="/launch/seal.webp" alt="Mega Ledger" style={{ top }} /></h1>
+      <div className="absolute inset-x-0 mx-auto px-6" style={{ maxWidth: 400, bottom: "calc(env(safe-area-inset-bottom) + 36px)", animation: "ml-fadein .5s .1s both" }}>
+        <div className="mb-3 text-center text-[14px]" role="status" style={{ minHeight: 20, color: "#F0C4CD" }}>{error}</div>
+        <button onClick={handleUnlock} disabled={busy} className="l-btn w-full flex items-center justify-center gap-2.5 active:opacity-70" style={{ background: "#FAFBF8", color: "#1C2C54" }}>
+          {busy ? <Loader2 size={20} className="animate-spin" /> : <ScanFace size={22} />}<span>{label}</span>
+        </button>
+      </div>
     </div>
   );
 

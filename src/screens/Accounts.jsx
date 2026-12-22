@@ -92,7 +92,7 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
   );
 }
 
-export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore, fxRates }) {
+export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore, onMatch, fxRates }) {
   const t = useTheme();
   const active = state.accounts.filter((a) => a.status === "active");
   const archived = state.accounts.filter((a) => a.status === "archived");
@@ -126,8 +126,8 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
         foot: aside >= 1 ? L(`${money(total)} with the ${money(aside)} in your pots`, `${money(total)} مع الـ ${money(aside)} اللي في الصناديق`) : null }}>
         <div data-no-tr>
           {active.length === 0 && <EmptyState title={L("No accounts yet", "مفيش حسابات لسه")} subtitle={L("Add a bank, cash, or card account to start tracking.", "ضيف بنك أو كاش أو كارت علشان تبدأ.")} actionLabel={L("Add account", "ضيف حساب")} onAction={onAdd} />}
-          {groups.filter((g) => g.id !== "idle" && g.list.length).map((g) => (
-            <div key={g.id}><Sec>{names[g.id]}</Sec><Box>{g.list.map(row)}</Box>{g.list.length > 1 && <div className="px-4"><Total value={money(g.total)} cur={main} /></div>}</div>
+          {groups.filter((g) => g.id !== "idle" && g.list.length).map((g, i) => (
+            <div key={g.id}><Sec right={i === 0 && onMatch && <button onClick={onMatch} className="active:opacity-60" style={{ color: t.blue, padding: "6px 0" }}>{L("Match my balances", "طابق الأرصدة")}</button>}>{names[g.id]}</Sec><Box>{g.list.map(row)}</Box>{g.list.length > 1 && <div className="px-4"><Total value={money(g.total)} cur={main} /></div>}</div>
           ))}
           {idles.length > 0 && <>{fold(showIdle, setShowIdle, L(`Empty and unused, ${idles.length}`, `فاضية ومش مستخدمة، ${idles.length}`))}{showIdle && <Box>{idles.map(row)}</Box>}</>}
           {archived.length > 0 && onRestore && <>{fold(showArchived, setShowArchived, L(`Archived, ${archived.length}`, `في الأرشيف، ${archived.length}`))}
@@ -160,6 +160,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
         <EmptyState icon={<Wallet size={34} strokeWidth={1.3} />} title="No accounts yet" subtitle="Add a bank, cash, or card account to start tracking." actionLabel="Add account" onAction={onAdd} />
       ) : (
         <div className="px-4 mt-5">
+          {onMatch && <button data-no-tr onClick={onMatch} className="mb-4 text-[13px] font-semibold active:opacity-60" style={{ color: t.ink }}>{L("Match my balances", "طابق الأرصدة")}</button>}
           {groups.map((g) => g.list.length > 0 && (
             <div key={g.id} className="mb-5">
               <button onClick={() => g.id === "idle" && setShowIdle(!showIdle)} className="w-full flex items-baseline justify-between mb-2 text-start">
