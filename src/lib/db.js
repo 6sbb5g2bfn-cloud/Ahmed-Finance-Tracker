@@ -492,6 +492,16 @@ export async function createApiToken(userId) {
   return token;
 }
 
+// The drawing on a plan: its strokes, or none.
+export async function loadSketch(userId, planId) {
+  const row = must(await supabase.from("plan_sketches").select("strokes").eq("user_id", userId).eq("plan_id", planId).maybeSingle(), "Loading the drawing");
+  return row?.strokes || [];
+}
+export async function saveSketch(userId, planId, strokes) {
+  if (!strokes.length) return must(await supabase.from("plan_sketches").delete().eq("user_id", userId).eq("plan_id", planId), "Removing the drawing");
+  return must(await supabase.from("plan_sketches").upsert({ user_id: userId, plan_id: planId, strokes, updated_at: new Date().toISOString() }, { onConflict: "user_id,plan_id" }), "Saving the drawing");
+}
+
 export async function setZakat(userId, config) {
   const res = await supabase.from("user_settings").update({ zakat: config, updated_at: new Date().toISOString() }).eq("user_id", userId);
   if (res.error && /zakat/.test(res.error.message || "")) {
