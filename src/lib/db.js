@@ -24,6 +24,23 @@ function must(res, action) {
   return res.data;
 }
 
+/* The database hands out 1,000 rows at most each time it's asked. This keeps asking until it
+   has them all: a balance adds up every transaction, so none may be missing.
+   `ask(opt)` builds the query, sorted by something unique. */
+const PAGE = 1000;
+async function every(ask) {
+  const first = await ask({ count: "exact" }).range(0, PAGE - 1);
+  if (first.error) return first;
+  const out = first.data;
+  while (first.count > out.length) {
+    const next = await ask({}).range(out.length, out.length + PAGE - 1);
+    if (next.error) return next;
+    if (!next.data.length) break;
+    out.push(...next.data);
+  }
+  return { data: out, error: null };
+}
+
 /* =========================================================================
    LOAD — fetch everything for the signed-in user in parallel, seeding
    default categories + a settings row the very first time.
@@ -52,7 +69,7 @@ export async function fetchAllData(userId) {
   const [accounts, categories, transactions, recurring, installments, debts, budgets, goals, assets] = await Promise.all([
     supabase.from("accounts").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("categories").select("*").eq("user_id", userId).order("created_at"),
-    supabase.from("transactions").select("*").eq("user_id", userId).order("date", { ascending: false }),
+    every((o) => supabase.from("transactions").select("*", o).eq("user_id", userId).order("date", { ascending: false }).order("id")),
     supabase.from("recurring_payments").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("installments").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("debts").select("*").eq("user_id", userId).order("created_at"),
@@ -63,7 +80,7 @@ export async function fetchAllData(userId) {
   // Every query is filtered to your own rows: once someone shares an account
   // with you, the database also lets you read theirs — those load separately.
   // receipt_items only exists after the Dec 2026 migration — never let it block loading.
-  const receiptItems = await supabase.from("receipt_items").select("*").eq("user_id", userId).order("created_at");
+  const receiptItems = await every((o) => supabase.from("receipt_items").select("*", o).eq("user_id", userId).order("created_at").order("id"));
 
   return {
     meta: { currency: settings.currency, theme: settings.theme, remindersEnabled: !!settings.reminders_enabled, pushEnabled: !!settings.push_enabled, faceIdEnabled: !!settings.face_id_enabled, faceIdCredentialId: settings.face_id_credential_id || null, fxOverrides: settings.fx_overrides || {}, emergencyFund: settings.emergency_fund || null, zakat: settings.zakat || null, extras: settings.extras || {}, hasApiToken: !!settings.api_token },
@@ -728,7 +745,7 @@ export async function fetchShared(userId) {
   const [acc, cats, txs] = await Promise.all([
     supabase.from("accounts").select("*").in("id", ids),
     supabase.from("categories").select("*").in("user_id", owners),
-    supabase.from("transactions").select("*").or(`account_id.in.(${list}),to_account_id.in.(${list})`).order("date", { ascending: false }).limit(1000),
+    every((o) => supabase.from("transactions").select("*", o).or(`account_id.in.(${list}),to_account_id.in.(${list})`).order("date", { ascending: false }).order("id")),
   ]);
   return {
     mine, withMe,

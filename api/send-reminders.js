@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
+import { every } from "./_rows.js";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -252,7 +253,7 @@ export default async function handler(req, res) {
     if (cardIds.length) {
       const [cardAccRes, cardTxRes] = await Promise.all([
         supabase.from("accounts").select("id, user_id, name, initial_balance, currency").in("id", cardIds),
-        supabase.from("transactions").select("type, amount, to_amount, account_id, to_account_id, date").or(`account_id.in.(${cardIds.join(",")}),to_account_id.in.(${cardIds.join(",")})`),
+        every((o) => supabase.from("transactions").select("id, type, amount, to_amount, account_id, to_account_id, date", o).or(`account_id.in.(${cardIds.join(",")}),to_account_id.in.(${cardIds.join(",")})`).order("id")),
       ]);
       for (const acc of cardAccRes.data || []) {
         const d = cardDue(acc, cardTxRes.data || [], (cyclesByUser[acc.user_id] || {})[acc.id], today);

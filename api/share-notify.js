@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { every } from "./_rows.js";
 import webpush from "web-push";
 
 /* Called by the app right after someone records a payment on an account they
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
     const accId = shares[0].account_id;
     const [{ data: acc }, { data: txs }, { data: cats }] = await Promise.all([
       supabase.from("accounts").select("*").eq("id", accId).single(),
-      supabase.from("transactions").select("type, amount, to_amount, account_id, to_account_id").or(`account_id.eq.${accId},to_account_id.eq.${accId}`),
+      every((o) => supabase.from("transactions").select("id, type, amount, to_amount, account_id, to_account_id", o).or(`account_id.eq.${accId},to_account_id.eq.${accId}`).order("id")),
       supabase.from("categories").select("id, name, parent_id").eq("user_id", tx.user_id),
     ]);
     let bal = Number(acc?.initial_balance || 0);

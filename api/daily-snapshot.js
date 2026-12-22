@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
+import { every } from "./_rows.js";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -152,7 +153,7 @@ export default async function handler(req, res) {
       const monthStart = today.slice(0, 8) + "01";
       const [budRes, monthTxRes, logRes] = await Promise.all([
         supabase.from("budgets").select("id, user_id, category_id, amount").in("user_id", userIds),
-        supabase.from("transactions").select("user_id, account_id, amount, category_id").eq("type", "expense").gte("date", monthStart).lte("date", today).in("user_id", userIds),
+        every((o) => supabase.from("transactions").select("id, user_id, account_id, amount, category_id", o).eq("type", "expense").gte("date", monthStart).lte("date", today).in("user_id", userIds).order("id")),
         supabase.from("reminder_log").select("user_id, item_type, item_id, occurrence_date").in("user_id", userIds).in("item_type", ["budget80", "budget100"]).eq("occurrence_date", monthStart),
       ]);
       const sentKeys = new Set((logRes.data || []).map((r) => r.item_type + "|" + r.item_id));

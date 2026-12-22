@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { every } from "./_rows.js";
 
 const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -9,7 +10,7 @@ async function fetchUserExport(userId) {
     supabase.from("user_settings").select("*").eq("user_id", userId).maybeSingle(),
     supabase.from("accounts").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("categories").select("*").eq("user_id", userId).order("created_at"),
-    supabase.from("transactions").select("*").eq("user_id", userId).order("date", { ascending: false }),
+    every((o) => supabase.from("transactions").select("*", o).eq("user_id", userId).order("date", { ascending: false }).order("id")),
     supabase.from("recurring_payments").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("installments").select("*").eq("user_id", userId).order("created_at"),
     supabase.from("debts").select("*").eq("user_id", userId).order("created_at"),
