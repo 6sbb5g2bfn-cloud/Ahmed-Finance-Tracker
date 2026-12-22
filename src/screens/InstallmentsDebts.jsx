@@ -111,7 +111,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
   return (
     <div>
       <FieldLabel>{label || "Amount"} ({currency})</FieldLabel>
-      <TextInput type="number" inputMode="decimal" step="0.01" value={amount} onChange={setAmount} autoFocus />
+      <TextInput type="number" inputMode="decimal" step="0.01" value={amount} onChange={setAmount} autoFocus calc />
       <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>Paying a different amount, including partial? Just edit the number above.</div>
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
       {offsetOption && (

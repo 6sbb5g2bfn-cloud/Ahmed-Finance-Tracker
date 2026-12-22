@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Users, Repeat, Target, PieChart, CalendarRange, CalendarClock,
-  Hourglass, SlidersHorizontal, GalleryVerticalEnd, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, NotebookPen, FileText, Sparkles, Trophy, Settings as SettingsIcon, FileUp, BarChart3, Wallet, Tag, X,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
@@ -35,6 +35,7 @@ const groups = (salary) => [
     ["subscriptions", L("Subscriptions", "الاشتراكات"), Repeat, "#7C5CD6"],
   ]],
   [L("Plan", "التخطيط"), [
+    ["plans", L("My plans", "خططي"), NotebookPen, "#B7791F"],
     ["upcoming", L("Coming up", "الجاي"), CalendarClock, "#0E8F9A"],
     ...(salary ? [["payday", L("Payday plan", "خطة المرتب"), CalendarRange, "#0F8A63"]] : []),
     ["freedom", L("Freedom timeline", "الالتزامات لحد ما تخلص"), Hourglass, "#5B4BDB"],

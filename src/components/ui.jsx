@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { FONT_DISPLAY, FONT_UI, FONT_NUM, NUM_WEIGHT, ICONS } from "../lib/constants";
 import { fmtNum, clamp } from "../lib/utils";
 import { L } from "../lib/i18n";
+import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 
 /* Where the last tap happened: a sheet opened right after it grows out of
    that card or row instead of just appearing. Anything with data-grow counts. */
@@ -181,13 +182,24 @@ export function FieldLabel({ children }) {
   return <div className="text-[12px] font-medium mb-1.5" style={{ color: t.textSoft }}>{children}</div>;
 }
 
-export function TextInput({ value, onChange, placeholder, type = "text", inputMode, autoFocus, step, onBlur }) {
+// `calc` puts a calculator next to the field.
+export function TextInput({ value, onChange, placeholder, type = "text", inputMode, autoFocus, step, onBlur, calc }) {
   const t = useTheme();
-  return (
+  const [pad, setPad] = useState(false);
+  const look = { background: t.card, color: t.text, border: `1px solid ${t.line}`, fontFamily: FONT_UI };
+  if (!calc) return (
     <input autoFocus={autoFocus} type={type} step={step} inputMode={inputMode} value={value}
       onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder}
-      className="w-full px-3.5 py-3 rounded-2xl text-[15px] outline-none"
-      style={{ background: t.card, color: t.text, border: `1px solid ${t.line}`, fontFamily: FONT_UI }} />
+      className="w-full px-3.5 py-3 rounded-2xl text-[15px] outline-none" style={look} />
+  );
+  return (
+    <div>
+      <div className="flex items-center rounded-2xl ps-3.5 pe-2" style={look}>
+        <AmountInput autoFocus={autoFocus} value={value} onChange={onChange} onBlur={onBlur} placeholder={placeholder} className="flex-1 min-w-0 py-3 text-[15px] outline-none bg-transparent" style={{ color: t.text }} />
+        <CalcToggle open={pad} onClick={() => setPad(!pad)} />
+      </div>
+      {pad && <CalcPad value={value} onChange={onChange} onDone={() => setPad(false)} />}
+    </div>
   );
 }
 
