@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     const IMG = ["image/jpeg", "image/png", "image/webp"];
     const files = (Array.isArray(body.files) ? body.files : []).filter((f) => f && typeof f.data === "string" && f.data.length).slice(0, 6);
     if (!files.length) return res.status(400).json({ error: "No file sent" });
-    if (files.reduce((s, f) => s + f.data.length, 0) > 4_200_000) return res.status(413).json({ error: "File too large — send fewer pages" });
+    if (files.reduce((s, f) => s + f.data.length, 0) > 4_200_000) return res.status(413).json({ error: "File too large. Send fewer pages" });
     const blocks = files.map((f) => f.mediaType === "application/pdf"
       ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data } }
       : { type: "image", source: { type: "base64", media_type: IMG.includes(f.mediaType) ? f.mediaType : "image/jpeg", data: f.data } });

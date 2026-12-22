@@ -109,6 +109,26 @@ const RECURRING_THRESHOLD_DAYS = { once: 3, daily: 1, weekly: 1, monthly: 1, qua
 const INSTALLMENT_THRESHOLD_DAYS = 1;
 const DEBT_THRESHOLD_DAYS = 3;
 
+// ---- the email: ruled lines on paper, like the app ----
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const longDate = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const money = (it) => Number(it.amount).toLocaleString("en-US") + (it.cur ? " " + it.cur : "");
+function headline(items) {
+  const late = items.filter((it) => it.overdue).length, next = items.length - late;
+  const say = (n, word) => n + " " + word + " payment" + (n > 1 ? "s" : "");
+  return late ? say(late, "overdue") + (next ? " and " + next + " coming up" : "") : say(next, "upcoming");
+}
+function emailHtml(items) {
+  const rows = [...items].sort((a, b) => a.date.localeCompare(b.date)).map((it) =>
+    `<tr><td style="padding:14px 12px 14px 0;border-bottom:1px solid #DCE2D9;"><div style="font-size:16px;line-height:22px;color:#151A24;"><bdi>${esc(it.name)}</bdi></div>` +
+    `<div style="font-size:13px;line-height:18px;color:${it.overdue ? "#A1223C" : "#565F6B"};">${it.overdue ? "Was due " : "Due "}${longDate(it.date)}</div></td>` +
+    `<td style="padding:14px 0;border-bottom:1px solid #DCE2D9;text-align:right;white-space:nowrap;font-size:16px;color:#151A24;">${esc(money(it))}</td></tr>`).join("");
+  return `<div style="background:#FAFBF8;padding:32px 20px;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;"><div style="max-width:520px;margin:0 auto;">` +
+    `<div style="font-size:14px;color:#565F6B;">Mega Ledger</div><div style="font-size:26px;line-height:34px;color:#1C2C54;margin:6px 0 20px;">${headline(items)}</div>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-top:1px solid #BCC6BA;">${rows}</table>` +
+    `<div style="font-size:13px;line-height:19px;color:#565F6B;margin-top:20px;">Mark them as paid in the app and the reminders stop. To turn these emails off: Settings, Notifications.</div></div></div>`;
+}
+
 function logKey(userId, itemType, itemId, date, channel) {
   return userId + "|" + itemType + "|" + itemId + "|" + date + "|" + channel;
 }
@@ -176,6 +196,11 @@ export default async function handler(req, res) {
     }
     if (enabledUserIds.size === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, note: "no users opted in" });
 
+    // which currency each account is in, so an amount can say so (simply left out if this fails)
+    const accRes = await supabase.from("accounts").select("id, currency").in("user_id", [...enabledUserIds]);
+    const curOf = {};
+    for (const a of accRes.data || []) curOf[a.id] = a.currency || "";
+
     const perUser = {};
     const addItem = (userId, entry) => {
       if (!enabledUserIds.has(userId)) return;
@@ -190,7 +215,7 @@ export default async function handler(req, res) {
       if (daysAway <= threshold) {
         const alreadyPaid = postedAmountForDate(r.posted_dates, next).sum;
         const amountDue = Math.max(0, Math.round((Number(r.amount) - alreadyPaid) * 100) / 100);
-        addItem(r.user_id, { type: "recurring", id: r.id, date: next, name: r.name, amount: amountDue, overdue: daysAway < 0 });
+        addItem(r.user_id, { type: "recurring", id: r.id, date: next, name: r.name, amount: amountDue, cur: curOf[r.account_id], overdue: daysAway < 0 });
       }
     }
     for (const inst of installmentsRes.data || []) {
@@ -204,7 +229,7 @@ export default async function handler(req, res) {
       const nextAmount = Math.max(0, Math.round((Math.min(Number(inst.total_amount), monthlyPayment * (periodsCovered + 1)) - paidSum) * 100) / 100);
       const daysAway = daysBetween(today, next);
       if (daysAway <= INSTALLMENT_THRESHOLD_DAYS) {
-        addItem(inst.user_id, { type: "installment", id: inst.id, date: next, name: inst.name, amount: nextAmount, overdue: daysAway < 0 });
+        addItem(inst.user_id, { type: "installment", id: inst.id, date: next, name: inst.name, amount: nextAmount, cur: curOf[inst.account_id], overdue: daysAway < 0 });
       }
     }
     for (const debt of debtsRes.data || []) {
@@ -215,7 +240,7 @@ export default async function handler(req, res) {
       const daysAway = daysBetween(today, debt.due_date);
       if (daysAway <= DEBT_THRESHOLD_DAYS) {
         const label = (debt.direction === "owe" ? "Pay " : "Collect from ") + debt.person;
-        addItem(debt.user_id, { type: "debt", id: debt.id, date: debt.due_date, name: label, amount: remaining, overdue: daysAway < 0 });
+        addItem(debt.user_id, { type: "debt", id: debt.id, date: debt.due_date, name: label, amount: remaining, cur: debt.currency, overdue: daysAway < 0 });
       }
     }
 
@@ -233,7 +258,7 @@ export default async function handler(req, res) {
         const d = cardDue(acc, cardTxRes.data || [], (cyclesByUser[acc.user_id] || {})[acc.id], today);
         if (!d) continue;
         const daysAway = daysBetween(today, d.due);
-        if (daysAway <= 3) addItem(acc.user_id, { type: "card", id: acc.id, date: d.due, name: acc.name + " payment", amount: d.left, overdue: daysAway < 0 });
+        if (daysAway <= 3) addItem(acc.user_id, { type: "card", id: acc.id, date: d.due, name: acc.name + " payment", amount: d.left, cur: acc.currency, overdue: daysAway < 0 });
       }
     }
 
@@ -287,18 +312,12 @@ export default async function handler(req, res) {
         } else if (!email) {
           detail.emailResult = "skipped: no email on file";
         } else {
-          const rows = items
-            .map((it) => "<tr><td style=\"padding:6px 10px;" + (it.overdue ? "color:#B33A3A;font-weight:600;" : "") + "\">" + (it.overdue ? "OVERDUE - " : "") + it.name + "</td><td style=\"padding:6px 10px;\">" + it.date + "</td><td style=\"padding:6px 10px;text-align:right;\">" + Number(it.amount).toLocaleString() + "</td></tr>")
-            .join("");
-          const html = "<div style=\"font-family:sans-serif;\"><h2>Upcoming payments</h2><table style=\"border-collapse:collapse;width:100%;\">" + rows + "</table><p style=\"color:#666;font-size:12px;\">Sent by your Finance Tracker.</p></div>";
-          const overdueCount = items.filter((it) => it.overdue).length;
-          const subject = overdueCount > 0
-            ? overdueCount + " overdue payment" + (overdueCount > 1 ? "s" : "") + (items.length > overdueCount ? " + " + (items.length - overdueCount) + " upcoming" : "")
-            : items.length + " upcoming payment" + (items.length > 1 ? "s" : "");
+          const html = emailHtml(items);
+          const subject = headline(items);
           const resp = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json" },
-            body: JSON.stringify({ from: "Finance Tracker <onboarding@resend.dev>", to: email, subject, html }),
+            body: JSON.stringify({ from: "Mega Ledger <onboarding@resend.dev>", to: email, subject, html }),
           });
           if (resp.ok) {
             emailSent++;
@@ -321,11 +340,8 @@ export default async function handler(req, res) {
         } else if (userSubCount === 0) {
           detail.pushResult = "skipped: no active push subscription for this user";
         } else {
-          const overdueCount = items.filter((it) => it.overdue).length;
-          const title = overdueCount > 0
-            ? overdueCount + " overdue payment" + (overdueCount > 1 ? "s" : "")
-            : items.length + " upcoming payment" + (items.length > 1 ? "s" : "");
-          const body = items.map((it) => (it.overdue ? "OVERDUE: " : "") + it.name + " - " + Number(it.amount).toLocaleString()).join(", ");
+          const title = headline(items);
+          const body = items.map((it) => it.name + " " + money(it) + (it.overdue ? " (overdue)" : "")).join(", ");
           const ok = await pushToUser(supabase, userId, subscriptions, title, body);
           if (ok) {
             pushSent++;

@@ -39,7 +39,7 @@ export async function registerFaceId(userId, userLabel) {
   const credential = await navigator.credentials.create({
     publicKey: {
       challenge: randomChallenge(),
-      rp: { name: "Finance Tracker" },
+      rp: { name: "Mega Ledger" },
       user: {
         id: new TextEncoder().encode(userId),
         name: userLabel || "account",

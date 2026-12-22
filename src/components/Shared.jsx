@@ -7,6 +7,8 @@ import { categoryPath, rootOf } from "../lib/categories";
 import { Screen, Card } from "./ui";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { L, dateLocale } from "../lib/i18n";
+import { Bar, Two, money } from "./Wallet";
+import { Dot, IconBtn, Parts, Strip, Total } from "./Ledger";
 
 /* Accounts someone shares with you (home money, cash + card):
    what came in, what's left and where every pound went, by her categories. */
@@ -146,13 +148,13 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
         <label><span style={{ color: t.textSoft }}>{L("From your account", "من حسابك")}</span><select value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <label><span style={{ color: t.textSoft }}>{L("To account", "لحساب")}</span><select value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full px-2 py-2 rounded-xl outline-none text-[13px]" style={field}>{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       </div>
-      <div className="mt-2 flex items-center rounded-xl pe-2" style={field}>
-        <AmountInput value={amt} onChange={setAmt} placeholder={L(`Amount (${toCur})`, `المبلغ (${toCur})`)} className="flex-1 min-w-0 px-3 py-2.5 text-[16px] font-bold outline-none bg-transparent" />
+      <div className="l-field mt-2 flex items-center rounded-xl pe-2" style={field}>
+        <AmountInput value={amt} onChange={setAmt} placeholder={L(`Amount (${toCur})`, `المبلغ (${toCur})`)} className={`flex-1 min-w-0 py-2.5 text-[16px] font-bold outline-none bg-transparent ${t.lux ? "" : "px-3"}`} />
         <CalcToggle open={pad === "amt"} onClick={() => setPad(pad === "amt" ? null : "amt")} />
       </div>
       {pad === "amt" && <CalcPad value={amt} onChange={setAmt} onDone={() => setPad(null)} />}
       {toCur !== fromCur && <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>{L(`Taken from your account (${fromCur})`, `اتخصم من حسابك (${fromCur})`)}</span>
-        <span className="mt-1 flex items-center rounded-xl pe-2" style={field}><AmountInput value={fromAmt} onChange={setFromAmt} placeholder={guess ? fmtNum(guess) : "0"} className="flex-1 min-w-0 px-3 py-2 text-[14px] outline-none bg-transparent" />
+        <span className="l-field mt-1 flex items-center rounded-xl pe-2" style={field}><AmountInput value={fromAmt} onChange={setFromAmt} placeholder={guess ? fmtNum(guess) : "0"} className={`flex-1 min-w-0 py-2 text-[14px] outline-none bg-transparent ${t.lux ? "" : "px-3"}`} />
           <CalcToggle open={pad === "from"} onClick={() => setPad(pad === "from" ? null : "from")} /></span></label>}
       {toCur !== fromCur && pad === "from" && <CalcPad value={fromAmt} onChange={setFromAmt} onDone={() => setPad(null)} />}
       <label className="block mt-2 text-[12px]"><span style={{ color: t.textSoft }}>{L("Recorded on your side as", "يتسجّل عندك في")}</span>
@@ -186,7 +188,7 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
   if (!owners.length) {
     return (
       <Screen>
-        <div className="px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{L("Home money", "مصروف البيت")}</div>
+        <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{L("Home money", "مصروف البيت")}</div>
         <div className="px-4 mt-3"><Card className="p-4 text-[13px] leading-relaxed" style={{ color: t.textSoft }}>
           {L("Nothing is shared with you yet. On the other phone: Settings → Share an account → pick the home-money accounts and type your email. Every payment recorded there then shows here.", "مفيش حسابات متشاركة معاك لسه. من الموبايل التاني: الإعدادات ← \"شارك حساب\" ← تختار حسابات مصروف البيت وتكتب إيميلك. بعدها كل مصروف يتسجل هناك يظهر هنا.")}
         </Card></div>
@@ -194,10 +196,49 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
     );
   }
   const pct = m.pot > 0 ? Math.min(100, (m.spent / m.pot) * 100) : 0;
+  if (t.lux) {
+    const now = key === thisMonthKey(), left = now ? m.balance : m.pot - m.spent - m.out, who = owners.find((o) => o.id === owner)?.name, cur = m.cur || "";
+    const head = (s) => <h2 className="l-sec">{s}</h2>;
+    return (
+      <Screen band={{ look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), amount: left,
+        sub: L(`${cur} left, with \u2068${who}\u2069`, `${cur} فاضل مع \u2068${who}\u2069`),
+        right: <><IconBtn label={L("Refresh", "حدّث")} onClick={async () => { setBusy(true); await onRefresh(); setBusy(false); }}><RefreshCw size={20} className={busy ? "animate-spin" : ""} /></IconBtn>
+          <IconBtn label={L("Previous month", "الشهر اللي قبله")} onClick={() => setKey(shift(key, -1))}><ChevronLeft size={24} /></IconBtn><IconBtn label={L("Next month", "الشهر اللي بعده")} disabled={now} onClick={() => setKey(shift(key, 1))}><ChevronRight size={24} /></IconBtn></>,
+        foot: <><Bar look="rose" h={6} parts={[[pct, "#5C1F36"]]} /><Two look="rose" start={L(`${money(m.spent)} spent of ${money(m.pot)}`, `اتصرف ${money(m.spent)} من ${money(m.pot)}`)} end={label} /></> }}>
+        <div className="px-4" data-no-tr>
+          {owners.length > 1 && <div className="mt-5 flex gap-2">{owners.map((o) => <button key={o.id} onClick={() => setOwner(o.id)} aria-pressed={owner === o.id} className="l-chip rounded-full" style={{ background: owner === o.id ? t.ink : "transparent", color: owner === o.id ? "#fff" : t.text, border: `1px solid ${owner === o.id ? t.ink : t.lineStrong}` }}>{o.name}</button>)}</div>}
+          <div className="mt-6"><Strip items={[{ label: L("At the start", "أول الشهر"), value: fr(m.opening) }, { label: L("Came in", "دخل"), value: `+${fr(m.moneyIn)}`, color: t.green }, { label: L("Payments", "عدد المصاريف"), value: m.rows.length }]} /></div>
+          {onSend && myState && (sending ? <SendMoney myState={myState} fxRates={fxRates} accs={m.accs} onSend={onSend} onDone={() => setSending(false)} />
+            : <button onClick={() => setSending(true)} className="l-btn mt-6 w-full" style={{ background: t.ink, color: "#fff" }}>{L("Send home money", "ابعت مصروف البيت")}</button>)}
+          {m.groups.length > 0 && <>{head(L("What it went on", "اتصرف في إيه"))}
+            <Parts parts={m.groups.map((g) => ({ v: g.v, color: g.color }))} />
+            {m.groups.map((g, i) => (
+              <div key={g.id} style={{ borderBottom: i === m.groups.length - 1 ? "none" : `1px solid ${t.line}` }}>
+                <button onClick={() => setOpen(open === g.id ? null : g.id)} aria-expanded={open === g.id} className="w-full flex items-center gap-3 text-[15px] text-start active:opacity-60" style={{ minHeight: 46 }}>
+                  <span className="flex-1 min-w-0 flex items-center"><Dot color={g.color} /><span className="truncate">{g.name}</span></span>
+                  <span className="text-[13px]" style={{ color: t.textSoft }}>{Math.round((g.v / Math.max(1, m.spent)) * 100)}%</span><span className="font-semibold text-end" style={{ minWidth: 72 }}>{fr(g.v)}</span>
+                </button>
+                {open === g.id && g.subs.length > 0 && <div className="pb-3 text-[13.5px]" style={{ color: t.textSoft, paddingInlineStart: 17 }}>{g.subs.map(([n, v]) => <div key={n} className="flex justify-between py-1"><span>{n}</span><span>{fr(v)}</span></div>)}</div>}
+              </div>))}
+            <Total value={fr(m.spent)} cur={cur} /></>}
+          {head(L("All payments", "كل المصاريف"))}
+          <div style={{ borderTop: `1px solid ${t.lineStrong}` }}>
+            {m.rows.length ? (all ? m.rows : m.rows.slice(0, 25)).map((r) => (
+              <div key={r.t.id} className="flex items-center justify-between gap-4" style={{ minHeight: 54, padding: "10px 0", borderBottom: `1px solid ${t.line}` }}>
+                <div className="min-w-0"><div dir="auto" className="l-cut text-[15px] truncate">{r.path}</div><div dir="auto" className="l-cut text-[12.5px] truncate mt-0.5" style={{ color: t.textSoft }}>{[fmtDate(r.t.date), m.accs.length > 1 && r.acc, r.t.notes].filter(Boolean).join(L(", ", "، "))}</div></div>
+                <span className="text-[15px] font-semibold shrink-0">{fr(r.v)}</span>
+              </div>)) : <div className="py-4 text-[14px]" style={{ color: t.textSoft }}>{L("No payments recorded this month.", "مفيش مصاريف متسجلة في الشهر ده.")}</div>}
+          </div>
+          {!all && m.rows.length > 25 && <button onClick={() => setAll(true)} className="w-full text-[14px] font-semibold" style={{ minHeight: 50, color: t.ink }}>{L(`Show all ${m.rows.length}`, `اعرض الـ ${m.rows.length} كلهم`)}</button>}
+          {m.ins.length > 0 && <>{head(L("Came in", "دخل الحساب"))}<div style={{ borderTop: `1px solid ${t.lineStrong}` }}>{m.ins.map((x, i) => <div key={i} className="flex items-center justify-between text-[15px]" style={{ minHeight: 46, borderBottom: i === m.ins.length - 1 ? "none" : `1px solid ${t.line}` }}><span style={{ color: t.textSoft }}>{fmtDate(x.t.date)}</span><span className="font-semibold" style={{ color: t.green }}>+{fr(x.v)}</span></div>)}</div></>}
+        </div>
+      </Screen>
+    );
+  }
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{L("Home money", "مصروف البيت")}</div>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{L("Home money", "مصروف البيت")}</div>
         <button onClick={async () => { setBusy(true); await onRefresh(); setBusy(false); }} aria-label="Refresh" className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }}><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
       </div>
       {owners.length > 1 && (
@@ -271,7 +312,7 @@ export function ShareSettings({ state, shared, onShare, onUnshare }) {
   const mine = shared?.mine || [];
   return (
     <div>
-      <div className="text-[12px]" style={{ color: t.textSoft }}>The person you share with sees that account's balance and every payment on it, with your categories — nothing else, and they can't change anything.</div>
+      <div className="text-[12px]" style={{ color: t.textSoft }}>The person you share with sees that account's balance and every payment on it, with your categories. They see nothing else, and can't change anything.</div>
       {mine.map((s) => (
         <div key={s.id} className="mt-2 flex items-center justify-between rounded-xl px-3 py-2.5" style={{ background: t.bgAlt }}>
           <span className="text-[13px]"><b>{accounts.find((a) => a.id === s.account_id)?.name || "Account"}</b> → {s.viewer_email}</span>
@@ -288,7 +329,7 @@ export function ShareSettings({ state, shared, onShare, onUnshare }) {
           className="py-2.5 rounded-xl text-[14px] font-semibold" style={{ background: t.ink, color: "#fff", opacity: !acc || !email.includes("@") || busy ? 0.5 : 1 }}>Share this account</button>
       </div>
       {shared?.withMe?.length > 0 && (
-        <div className="mt-4 text-[12.5px]" style={{ color: t.textSoft }}>Shared with you: {[...new Set(shared.withMe.map((s) => s.owner_name || "someone"))].join(", ")} — {L("see Home money in the Menu.", "شوف مصروف البيت في القائمة.")}</div>
+        <div className="mt-4 text-[12.5px]" style={{ color: t.textSoft }}>Shared with you: {[...new Set(shared.withMe.map((s) => s.owner_name || "someone"))].join(", ")}. {L("See Home money in the Menu.", "شوف مصروف البيت في القائمة.")}</div>
       )}
     </div>
   );

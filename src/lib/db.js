@@ -108,7 +108,7 @@ export async function createCategory(userId, name, type, parentId = null) {
 export async function setCategoryParent(userId, id, parentId) {
   const res = await supabase.from("categories").update({ parent_id: parentId || null }).eq("id", id).eq("user_id", userId).select().single();
   if (res.error && /parent_id/.test(res.error.message || "")) {
-    throw new Error("Sub-categories aren't set up in the database yet — run the Dec 2026 SQL from the README in Supabase first.");
+    throw new Error("Sub-categories aren't set up in the database yet. Run the Dec 2026 SQL from the README in Supabase first.");
   }
   return mapCategory(must(res, "Moving category"));
 }
@@ -221,7 +221,7 @@ export async function markRecurringPaid(userId, recurring, occurrenceDate, amoun
     supabase.from("recurring_payments").update({ posted_dates: nextPosted }).eq("id", recurring.id).eq("user_id", userId).select().single(),
     supabase.from("transactions").insert({
       user_id: userId, type: "expense", amount, category_id: recurring.categoryId, account_id: accountId,
-      to_account_id: null, date, notes: `${recurring.name} (recurring)${takenOff ? ` — ${Math.round(takenOff * 100) / 100} taken off (owed)` : ""}`,
+      to_account_id: null, date, notes: `${recurring.name} (recurring)${takenOff ? `, ${Math.round(takenOff * 100) / 100} taken off (owed)` : ""}`,
     }).select().single(),
   ]);
   return { recurring: mapRecurring(must(updated, "Marking recurring as paid")), transaction: mapTransaction(must(tx, "Recording payment transaction")) };
@@ -433,7 +433,7 @@ export async function setPushEnabled(userId, enabled) {
   const res = await supabase.from("user_settings").update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", userId);
   must(res, "Updating push notification preference");
 }
-// Small per-user settings kept together: card billing cycles, tour/achievement state.
+// Small per-user settings kept together: card billing cycles, tour state.
 export async function setExtras(userId, extras) {
   const res = await supabase.from("user_settings").update({ extras, updated_at: new Date().toISOString() }).eq("user_id", userId);
   if (res.error && /extras/.test(res.error.message || "")) {
@@ -465,7 +465,7 @@ export async function createApiToken(userId) {
 export async function setZakat(userId, config) {
   const res = await supabase.from("user_settings").update({ zakat: config, updated_at: new Date().toISOString() }).eq("user_id", userId);
   if (res.error && /zakat/.test(res.error.message || "")) {
-    throw new Error("Zakat isn't set up in the database yet — run supabase/2026-12-zakat.sql in Supabase, then try again.");
+    throw new Error("Zakat isn't set up in the database yet. Run supabase/2026-12-zakat.sql in Supabase, then try again.");
   }
   must(res, "Saving zakat settings");
 }
@@ -473,7 +473,7 @@ export async function setZakat(userId, config) {
 export async function setEmergencyFund(userId, config) {
   const res = await supabase.from("user_settings").update({ emergency_fund: config, updated_at: new Date().toISOString() }).eq("user_id", userId);
   if (res.error && /emergency_fund/.test(res.error.message || "")) {
-    throw new Error("Emergency fund isn't set up in the database yet — run the one-line SQL from the README (emergency_fund column) in Supabase, then try again.");
+    throw new Error("Emergency fund isn't set up in the database yet. Run the one-line SQL from the README (emergency_fund column) in Supabase, then try again.");
   }
   must(res, "Saving emergency fund settings");
 }

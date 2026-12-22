@@ -1,0 +1,91 @@
+/* The ledger look (Settings → Theme → Ledger): paper and ink. Lines do the work
+   of boxes, colour belongs to the wallet's cards, and figures are set light.
+   Everything hangs off html.lux, so no other theme is touched. */
+
+html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft: #565F6B; --ml-line: #DCE2D9; --ml-line-strong: #BCC6BA; } /* the app sets the real ones, dark too */
+.lux body { background: var(--ml-paper, #FAFBF8); font-family: var(--ml-font); -webkit-font-smoothing: antialiased; }
+
+/* ---- type ---- */
+.lux :is(.font-extrabold, .font-bold, .font-semibold, b, strong), .lux [style*="font-weight: 700"], .lux [style*="font-weight: 800"] { font-weight: 500 !important; }
+.lux .font-medium { font-weight: 400; }
+.lux .uppercase { text-transform: none; }
+.lux :is(.tracking-wider, .tracking-wide) { letter-spacing: 0; }
+.lux .tabular-nums, .lux [style*="tabular-nums"] { font-variant-numeric: proportional-nums !important; }
+.lux .l-title { font-size: 28px !important; line-height: 36px !important; font-weight: 400 !important; letter-spacing: -.5px; }
+.lux[dir="rtl"] .l-title { letter-spacing: 0; }
+.lux .l-fig { font-size: 40px; line-height: 50px; font-weight: 300 !important; letter-spacing: -1.2px; font-family: var(--ml-font-num); }
+.lux .l-fig span { letter-spacing: 0; }
+.lux .l-soft { color: var(--ml-soft); }
+.lux .l-note { display: none; }
+.lux .lucide { stroke-width: 1.4px; }
+
+/* ---- page ---- */
+.lux .px-4 { padding-left: 20px; padding-right: 20px; }
+.lux .mx-4 { margin-left: 20px; margin-right: 20px; }
+.lux .l-head { padding-top: 7px; }
+.lux .l-head.flex { padding-top: 2px; min-height: 48px; align-items: center; }
+.lux .l-round { background: transparent !important; border-color: transparent !important; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.lux .l-round svg { width: 23px; height: 23px; }
+.lux .l-head .l-round:last-child, .lux .l-head > .l-icon:last-child, .lux .l-sheet-head .l-round { margin-inline-end: -12px; }
+
+/* ---- lists: ruled lines instead of boxes ---- */
+.lux .l-sec { margin-top: 34px; margin-bottom: 8px; }
+.lux .l-sec, .lux .l-sec h2 { font-size: 14px; font-weight: 400 !important; color: var(--ml-soft) !important; }
+.lux .l-card { background: transparent !important; border: 0 !important; border-top: 1px solid var(--ml-line-strong) !important; border-radius: 0 !important; box-shadow: none !important; }
+.lux .l-card:is(.p-4, .p-3\.5, .p-3, .p-2\.5, .px-3, .px-4), .lux .l-card > .px-4, .lux .l-row { padding-left: 0; padding-right: 0; }
+.lux .l-card.mt-3 { margin-top: 30px; }
+.lux .l-block { background: transparent !important; border: 0 !important; border-top: 1px solid var(--ml-line-strong) !important; border-radius: 0 !important; padding: 14px 0 0; margin-top: 30px; }
+.lux .l-list { gap: 0; }
+.lux .l-list > .l-card + .l-card { border-top-color: var(--ml-line) !important; }
+.lux .l-leader { border-bottom: 1.5px dotted var(--ml-line-strong); transform: translateY(-3px); min-width: 12px; }
+.lux .l-total { border-bottom: 4px double currentColor; padding-bottom: 2px; }
+.lux .l-badge { background: transparent !important; width: 24px !important; justify-content: flex-start; }
+.lux .l-bar { height: 3px !important; border-radius: 0; background: var(--ml-line) !important; }
+.lux .l-parts { height: 6px; border-radius: 0; }
+.lux .l-bar > div { border-radius: 0; }
+.lux .l-settings .l-row > :first-child > svg:first-child { display: none; }
+.lux .l-empty { align-items: flex-start; text-align: start; padding: 28px 20px; }
+.lux .l-empty-icon { display: none; }
+
+.lux .l-strip { border-top: 1px solid var(--ml-line-strong); border-bottom: 1px solid var(--ml-line); }
+.lux .l-strip > * { padding: 12px 10px 13px; border-inline-start: 1px solid var(--ml-line); }
+.lux .l-strip > :first-child { padding-inline-start: 0; border-inline-start: 0; }
+.lux .l-list > .l-card { padding-top: 13px; padding-bottom: 13px; }
+
+/* ---- controls ---- */
+.lux .l-tab { min-height: 44px; color: var(--ml-soft); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
+.lux .l-tab.on { color: var(--ml-text); font-weight: 500; }
+.lux .l-tab.on::after { content: ""; display: block; height: 1.5px; margin-top: 4px; background: currentColor; }
+.lux :is(.rounded-3xl, .rounded-\[22px\], .rounded-\[24px\], .rounded-\[26px\]):not(section) { border-radius: 18px; }
+.lux .rounded-2xl { border-radius: 12px; }
+.lux .rounded-xl { border-radius: 10px; }
+.lux button.rounded-full:not(.w-11):not(.l-keep) { border-radius: 10px; }
+.lux .l-btn { border-radius: 12px !important; min-height: 50px; font-size: 15px; }
+.lux .l-chip { padding: 10px 14px; font-size: 14px; }
+.lux .l-label { font-size: 13px; }
+.lux .l-seg { border: 1px solid var(--ml-line-strong); border-radius: 10px; overflow: hidden; }
+.lux .l-seg > * + * { border-inline-start: 1px solid var(--ml-line-strong); }
+.lux .l-options { gap: 0; border-top: 1px solid var(--ml-line-strong); }
+.lux .l-options > * + * { margin-top: 0; }
+.lux .l-option { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--ml-line) !important; border-radius: 0 !important; padding-inline: 0; min-height: 52px; }
+.lux .l-option[aria-pressed="true"] { font-weight: 500; }
+.lux .l-field, .lux :is(input, select, textarea):is(.rounded-xl, .rounded-2xl) { background-color: transparent !important; border: 0 !important; border-bottom: 1px solid var(--ml-line-strong) !important; border-radius: 0 !important; padding-left: 0; padding-right: 0; font-size: 16px; }
+.lux .l-field:focus-within, .lux .l-field:focus, .lux :is(input, select, textarea):is(.rounded-xl, .rounded-2xl):focus { border-bottom-color: var(--ml-text) !important; }
+.lux :is(input, textarea)::placeholder { color: var(--ml-soft); opacity: .65; }
+.lux .l-sheet { border-radius: 20px 20px 0 0; }
+.lux .l-sheet-head { border-bottom: 0 !important; padding-top: 18px; padding-bottom: 6px; }
+.lux .l-sheet-head > div { font-size: 20px; font-weight: 400 !important; }
+.lux :focus-visible { outline: 2px solid var(--ml-ink); outline-offset: 2px; }
+.lux :is(input, select, textarea):focus-visible { outline: none; }
+
+.lux input[type="range"] { -webkit-appearance: none; appearance: none; height: 36px; background: transparent; }
+.lux input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--ml-line-strong); }
+.lux input[type="range"]::-moz-range-track { height: 2px; background: var(--ml-line-strong); }
+.lux input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -12px; border-radius: 50%; background: var(--ml-ink); border: 5px solid var(--ml-paper); box-shadow: 0 0 0 1px var(--ml-ink); }
+.lux input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--ml-ink); border: 5px solid var(--ml-paper); box-shadow: 0 0 0 1px var(--ml-ink); }
+
+/* ---- the seal that engraves itself while loading ---- */
+.l-draw path { stroke-dasharray: 190; animation: l-draw 2s cubic-bezier(.45, 0, .3, 1) infinite alternate; }
+.l-draw circle { stroke-dasharray: 290; animation: l-draw 2s cubic-bezier(.45, 0, .3, 1) infinite alternate; }
+@keyframes l-draw { from { stroke-dashoffset: 290; } 70%, to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .l-draw path, .l-draw circle { animation: none; } }

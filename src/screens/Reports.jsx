@@ -15,7 +15,11 @@ import { monthCardConfig } from "../lib/home";
 import { MonthCardSheet } from "./Dashboard";
 import { salaryFlow, defaultFlowMonth, dailySpending } from "../lib/flow";
 import { SalaryFlowChart, SpendCalendar } from "../components/SalaryFlow";
-import { dateLocale } from "../lib/i18n";
+import { dateLocale, L } from "../lib/i18n";
+import { CATEGORY_HUES, FLOW_COLORS } from "../lib/constants";
+import { IconBtn, Parts, Strip, dot } from "../components/Ledger";
+import { money } from "../components/Wallet";
+import { ChevronLeft } from "lucide-react";
 
 export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP", onOpenReport }) {
   const [flowKey, setFlowKey] = useState(() => defaultFlowMonth(state, fxRates));
@@ -23,13 +27,19 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
   const [calKey, setCalKey] = useState(thisMonthKey());
   const calDays = useMemo(() => dailySpending(state, calKey, fxRates), [state, calKey, fxRates]);
   const shiftKey = (key, n) => addMonthsISO(`${key}-01`, n).slice(0, 7);
-  const MonthNav = ({ value, onChange }) => (
+  const MonthNav = ({ value, onChange }) => (t.lux ? (
+    <div className="flex items-center" style={{ margin: "-12px -12px -12px 0" }}>
+      <IconBtn label={L("Previous month", "الشهر اللي قبله")} onClick={() => onChange(shiftKey(value, -1))}><ChevronLeft size={20} /></IconBtn>
+      <span className="text-[14px] text-center" style={{ minWidth: 58 }}>{new Date(value + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "short", year: "numeric" })}</span>
+      <IconBtn label={L("Next month", "الشهر اللي بعده")} disabled={value >= thisMonthKey()} onClick={() => onChange(shiftKey(value, 1))}><ChevronRight size={20} /></IconBtn>
+    </div>
+  ) : (
     <div className="flex items-center gap-1">
       <button onClick={() => onChange(shiftKey(value, -1))} className="px-2 py-1 rounded-full text-[13px]" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month">‹</button>
       <span className="text-[12px] font-semibold w-[64px] text-center">{new Date(value + "-01T12:00:00").toLocaleDateString(dateLocale(), { month: "short", year: "2-digit" })}</span>
       <button disabled={value >= thisMonthKey()} onClick={() => onChange(shiftKey(value, 1))} className="px-2 py-1 rounded-full text-[13px]" style={{ border: `1px solid ${t.line}`, opacity: value >= thisMonthKey() ? 0.35 : 1 }} aria-label="Next month">›</button>
     </div>
-  );
+  ));
   const [ffOpen, setFfOpen] = useState(null); // "fixed" | "flex" breakdown shown
   const [mcOpen, setMcOpen] = useState(false);
   const t = useTheme();
@@ -79,12 +89,16 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
 
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between"><div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Reports</div>
+      <div className="l-head px-4 pt-6 flex items-center justify-between"><div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Reports</div>
         {onOpenReport && <button onClick={() => onOpenReport(addMonthsISO(`${thisMonthKey()}-01`, -1).slice(0, 7))} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}><FileText size={14} /> Monthly report</button>}
       </div>
 
       <SectionTitle>This month</SectionTitle>
-      <div className="px-4 grid grid-cols-2 gap-3">
+      {t.lux && <div className="px-4" data-no-tr>
+        <Strip items={[{ label: L("Income", "الدخل"), value: money(inc) }, { label: L("Expenses", "المصاريف"), value: money(exp) }, { label: L("Net", "الصافي"), value: money(net), color: net < 0 ? t.red : t.green }]} />
+        {prevInc > 0 && prevExp > 0 && <div className="mt-2.5 text-[13px]" style={{ color: t.textSoft }}>{L(`Last month: ${money(prevInc)} in, ${money(prevExp)} out`, `الشهر اللي فات: دخل ${money(prevInc)}، وخرج ${money(prevExp)}`)}</div>}
+      </div>}
+      {!t.lux && <><div className="px-4 grid grid-cols-2 gap-3">
         <Card className="p-4">
           <div className="text-[12px]" style={{ color: t.textSoft }}>Income</div>
           <Amount value={inc} tone="pos" size="lg" /><Delta now={inc} prev={prevInc} />
@@ -99,7 +113,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
           <div className="text-[13px] font-medium">Net cash flow</div>
           <Amount value={net} size="lg" tone={net >= 0 ? "pos" : "neg"} />
         </Card>
-      </div>
+      </div></>}
 
       {(() => {
         // Fixed = your commitments — the same list the home month card leaves out
@@ -117,7 +131,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
         const list = ffOpen === "fixed" ? rowsF : ffOpen === "flex" ? rowsX : null;
         const side = (k, label, pct, val, color, note) => (
           <button onClick={() => setFfOpen(ffOpen === k ? null : k)} className="text-start rounded-xl p-2 -m-2" style={{ background: ffOpen === k ? t.bgAlt : "transparent" }}>
-            <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: color }} />{label} · {pct}%</div>
+            <div className="flex items-center gap-1.5 text-[12px]" style={{ color: t.textSoft }}><span className="rounded-sm" style={{ width: 9, height: 9, background: color }} />{label}{t.lux ? " " : " · "}{pct}%</div>
             <div className="text-[15px] font-semibold mt-0.5 flex items-center gap-1">{fmtNum(val)}<ChevronDown size={14} style={{ transform: ffOpen === k ? "rotate(180deg)" : "none", transition: "transform .2s" }} /></div>
             <div className="text-[11px]" style={{ color: t.textFaint }}>{note}</div>
           </button>
@@ -125,13 +139,13 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
         return (
           <div className="px-4 mt-3">
             <Card className="p-4">
-              <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Fixed vs flexible</div><div className="text-[11px]" style={{ color: t.textSoft }}>this month · tap to see what's in each</div></div>
-              <div className="flex h-3 rounded-full overflow-hidden mt-3 gap-[2px]">
-                <div style={{ flex: fixed, background: t.ink }} /><div style={{ flex: flex, background: t.gold }} />
+              <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Fixed vs flexible</div><div className="l-note text-[11px]" style={{ color: t.textSoft }}>this month · tap to see what's in each</div></div>
+              <div className="l-parts flex h-3 rounded-full overflow-hidden mt-3 gap-[2px]">
+                <div style={{ flex: fixed, background: t.lux ? FLOW_COLORS.fixed : t.ink }} /><div style={{ flex: flex, background: t.lux ? FLOW_COLORS.flex : t.gold }} />
               </div>
               <div className="grid grid-cols-2 gap-3 mt-3">
-                {side("fixed", "Fixed", pf, fixed, t.ink, "commitments: bills, rent, installments, allowances")}
-                {side("flex", "Flexible", 100 - pf, flex, t.gold, "what you can cut back on · the home card's number")}
+                {side("fixed", "Fixed", pf, fixed, t.lux ? FLOW_COLORS.fixed : t.ink, "commitments: bills, rent, installments, allowances")}
+                {side("flex", "Flexible", 100 - pf, flex, t.lux ? FLOW_COLORS.flex : t.gold, t.lux ? "what you can cut back on" : "what you can cut back on · the home card's number")}
               </div>
               {list && (
                 <div className="mt-3 pt-2" style={{ borderTop: `1px solid ${t.line}` }}>
@@ -158,7 +172,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
           <div className="px-4 mt-3">
             <Card className="p-4">
               <button onClick={() => setFfOpen(ffOpen === "saved" ? null : "saved")} className="w-full text-start">
-                <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Savings & installments</div><div className="text-[11px]" style={{ color: t.textSoft }}>this month · not counted as spending</div></div>
+                <div className="flex items-center justify-between"><div className="text-[13px] font-medium">Savings & installments</div><div className="l-note text-[11px]" style={{ color: t.textSoft }}>this month · not counted as spending</div></div>
                 <div className="text-[20px] font-semibold mt-1 flex items-center gap-1" style={{ color: t.green }}>{fmtNum(total)}<ChevronDown size={15} style={{ transform: ffOpen === "saved" ? "rotate(180deg)" : "none", transition: "transform .2s" }} /></div>
                 <div className="text-[11px]" style={{ color: t.textFaint }}>jamʿiyas, apartment installments, investing</div>
               </button>
@@ -184,7 +198,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
         <Card className="p-3">
           <SalaryFlowChart flow={flow} />
           <div className="flex items-center justify-between px-1 pt-1 text-[11px]" style={{ color: t.textFaint }}>
-            <span>Tap a group to highlight it</span>
+            <span className="l-note">Tap a group to highlight it</span>
             {onReviewMonth && flowKey < thisMonthKey() && <button onClick={() => onReviewMonth(flowKey)} className="font-semibold" style={{ color: t.ink }}>Review this month →</button>}
           </div>
         </Card>
@@ -218,7 +232,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
                   {assetBreakdown.map((d, i) => (
                     <div key={i} className="flex items-center justify-between text-[12.5px]">
                       <span style={{ color: t.textSoft }}>{d.label}</span>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(d.value)} · {assetsVal > 0 ? Math.round((d.value / assetsVal) * 100) : 0}%</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(d.value)}{dot(t)}{assetsVal > 0 ? Math.round((d.value / assetsVal) * 100) : 0}%</span>
                     </div>
                   ))}
                 </div>
@@ -228,7 +242,7 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
         </>
       )}
 
-      <SectionTitle>Income vs expense — 6 months</SectionTitle>
+      <SectionTitle>Income and expenses, 6 months</SectionTitle>
       <div className="px-4">
         <Card className="p-4">
           <div style={{ width: "100%", height: 180 }}>
@@ -261,6 +275,9 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
             <div className="text-center py-6 text-[13px]" style={{ color: t.textFaint }}>
               {catRange === "all" ? "No expenses recorded yet." : "No expenses recorded this month yet."}
             </div>
+          ) : t.lux ? (
+            <div><div className="flex items-baseline justify-between mb-3"><span className="text-[14px]" style={{ color: t.textSoft }}>Total</span><Amount value={totalCat} size="lg" /></div>
+              <Parts parts={pieData.map((d) => ({ v: d.value, color: categoryHue(state.categories, d.cid) }))} /></div>
           ) : (
             <div className="flex items-center">
               <div style={{ width: 120, height: 120 }}>
@@ -324,18 +341,18 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
             <div className="flex items-center gap-3">
               <ScanLine size={20} color={t.textSoft} />
               <div className="text-[13px]" style={{ color: t.textSoft }}>
-                Scan a supermarket receipt or a Noon / Amazon order when you add an expense, and the items show up here — what you really spend on.
+                Scan a supermarket receipt or a Noon / Amazon order when you add an expense, and the items show up here, so you see what you really spend on.
               </div>
             </div>
           ) : (
             <>
-              <div className="text-[12px]" style={{ color: t.textSoft }}>{receiptStats.count} receipts · {receiptStats.itemCount} items · {fmtNum(receiptStats.total)} {state.meta.currency}</div>
+              <div className="text-[12px]" style={{ color: t.textSoft }}>{receiptStats.count} receipts{dot(t)}{receiptStats.itemCount} items{dot(t)}{fmtNum(receiptStats.total)} {state.meta.currency}</div>
               <div className="flex flex-col gap-2 mt-3">
                 {receiptStats.groups.map((g, i) => (
                   <div key={g.group} className="flex items-center gap-2">
                     <span className="text-[12px] truncate" style={{ width: 110 }}>{g.group}</span>
-                    <div className="flex-1 rounded-full" style={{ height: 8, background: t.bgAlt }}>
-                      <div className="rounded-full" style={{ height: 8, width: `${(g.total / receiptStats.groups[0].total) * 100}%`, background: palette[i % palette.length] }} />
+                    <div className="flex-1 rounded-full" style={{ height: t.lux ? 4 : 8, background: t.lux ? "transparent" : t.bgAlt }}>
+                      <div className={t.lux ? "" : "rounded-full"} style={{ height: t.lux ? 4 : 8, width: `${Math.max(0, (g.total / receiptStats.groups[0].total) * 100)}%`, background: t.lux ? CATEGORY_HUES[i % CATEGORY_HUES.length] : palette[i % palette.length] }} />
                     </div>
                     <span className="text-[12px] font-semibold text-right" style={{ width: 58, fontVariantNumeric: "tabular-nums" }}>{fmtNum(g.total)}</span>
                   </div>

@@ -6,10 +6,10 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: "Finance Tracker", body: event.data ? event.data.text() : "" };
+    data = { title: "Mega Ledger", body: event.data ? event.data.text() : "" };
   }
 
-  const title = data.title || "Finance Tracker";
+  const title = data.title || "Mega Ledger";
   const options = {
     body: data.body || "",
     icon: "/icon.svg",

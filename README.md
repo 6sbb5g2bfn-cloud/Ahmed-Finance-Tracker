@@ -1,9 +1,8 @@
-# Finance Tracker
+# Mega Ledger
 
-A personal finance app — accounts, transactions, recurring bills, installments,
-debts, budgets, savings goals, assets (gold/property/stocks), a dashboard, and
-reports. This is the standalone version of the Claude artifact: same design,
-same business logic, real persistent storage.
+A personal finance app: accounts, transactions, recurring bills, installments,
+debts, budgets, savings pots, assets (gold, property, stocks), zakat, plans and
+reports, in English and Arabic.
 
 ## Stack, and why
 

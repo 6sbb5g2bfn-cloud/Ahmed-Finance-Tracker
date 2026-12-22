@@ -73,11 +73,11 @@ export function ConvertBox({ c, label, hint, change }) {
     : off > 0 ? L(`${pct} under the market rate`, `أقل من سعر السوق بـ ${pct}`) : L(`${pct} over the market rate`, `أعلى من سعر السوق بـ ${pct}`);
   const line = { borderTop: `1px solid ${t.line}` };
   return (
-    <div data-no-tr className="mt-3 rounded-[18px] px-4 pt-3" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+    <div data-no-tr className={t.lux ? "mt-6" : "mt-3 rounded-[18px] px-4 pt-3"} style={t.lux ? { borderBottom: `1px solid ${t.line}` } : { background: t.card, border: `1px solid ${t.line}` }}>
       <label className="block text-[12.5px]" style={{ color: t.textSoft }} htmlFor="ml-arrived">{label}</label>
       <div className="flex items-center gap-2">
         <AmountInput id="ml-arrived" placeholder="0" value={c.arrivedText} onChange={c.setArrived}
-          className="flex-1 min-w-0 bg-transparent outline-none py-1" style={{ fontFamily: FONT_NUM, fontSize: 26, fontWeight: 600, color: t.text }} />
+          className="flex-1 min-w-0 bg-transparent outline-none py-1" style={{ fontFamily: FONT_NUM, fontSize: t.lux ? 32 : 26, fontWeight: t.lux ? 300 : 600, letterSpacing: t.lux ? -0.8 : 0, color: t.text }} />
         <span className="text-[13px]" style={{ color: t.textSoft }}>{c.to}</span>
         <CalcToggle open={pad} onClick={() => setPad(!pad)} />
       </div>

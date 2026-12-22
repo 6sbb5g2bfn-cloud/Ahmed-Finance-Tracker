@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     if (!token) return res.status(401).json({ error: "Not signed in" });
     const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY);
     const { data: userData, error: userErr } = await supabase.auth.getUser(token);
-    if (userErr || !userData?.user) return res.status(401).json({ error: "Your session expired — sign in again." });
+    if (userErr || !userData?.user) return res.status(401).json({ error: "Your session expired. Sign in again." });
 
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const question = String(body.question || "").trim().slice(0, 500);

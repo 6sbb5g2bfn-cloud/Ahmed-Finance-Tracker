@@ -1,6 +1,8 @@
 import { PotsSection } from "../components/Plan";
 import { computePots, livingParts, setAside, tr, POT_LOOKS } from "../lib/pots";
 import { money, Num } from "../components/Wallet";
+import { IconBtn, Total, dot } from "../components/Ledger";
+import { Box, Item, Sec } from "./Hub";
 import { L } from "../lib/i18n";
 import { useState } from "react";
 import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock, TrendingUp } from "lucide-react";
@@ -45,21 +47,21 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
       </div>
       {type !== "credit" && (
         <>
-        <button onClick={() => { setEarns(!earns); if (!earns) setInvest(false); }} className="mt-5 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+        <button onClick={() => { setEarns(!earns); if (!earns) setInvest(false); }} className="l-option mt-5 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
           <span>
             <span className="block text-[14px] font-medium">Earns a return (stays cash)</span>
             <span className="block text-[11px]" style={{ color: t.textSoft }}>For money that grows a little every day and keeps the gain, like Thndr Clouds. Update its value and the growth is added as a return.</span>
           </span>
-          <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: earns ? t.ink : t.line, transition: "background .2s" }}>
+          <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: earns ? t.ink : t.lux ? t.lineStrong : t.line, transition: "background .2s" }}>
             <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: earns ? 21 : 3, transition: "left .2s" }} />
           </span>
         </button>
-        <button onClick={() => { setInvest(!invest); if (!invest) setEarns(false); }} className="mt-2 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
+        <button onClick={() => { setInvest(!invest); if (!invest) setEarns(false); }} className="l-option mt-2 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
           <span>
             <span className="block text-[14px] font-medium">Investment account (counts as an asset)</span>
             <span className="block text-[11px]" style={{ color: t.textSoft }}>For stocks and investments whose value goes up and down. Leave it off for money you spend from (a cash fund like Thndr Clouds stays cash).</span>
           </span>
-          <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: invest ? t.ink : t.line, transition: "background .2s" }}>
+          <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: invest ? t.ink : t.lux ? t.lineStrong : t.line, transition: "background .2s" }}>
             <span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: invest ? 21 : 3, transition: "left .2s" }} />
           </span>
         </button>
@@ -108,11 +110,42 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
     { id: "inv", label: "Investments", note: "Counted in your assets, not cash. Transfers in and out move their value.", list: active.filter((a) => isInvestAccount(state, a.id)) },
     { id: "idle", label: "Empty & unused", list: active.filter((a) => !isInvestAccount(state, a.id) && idle(a)) },
   ].map((g) => ({ ...g, total: g.list.reduce((s2, a) => s2 + toMainV(a, accountValue(state, a.id)), 0) }));
+  if (t.lux) {
+    const main = state.meta.currency, names = { cash: L("Cash and banks", "الكاش والبنوك"), cards: L("Credit cards", "الكروت"), inv: L("Investments, counted in your assets", "الاستثمارات، محسوبة في الأصول") };
+    const row = (a, i, all) => {
+      const bal = accountValue(state, a.id), gain = isInvestAccount(state, a.id) ? accountGain(state, a.id) : 0;
+      const cy = a.type === "credit" ? cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]) : null;
+      return <Item key={a.id} last={i === all.length - 1} title={a.name} value={fmtNum(bal).replace("-", "−")} valueSub={a.currency && a.currency !== main ? a.currency : ""} tone={bal < 0 ? "neg" : undefined} onClick={() => (onOpen ? onOpen(a) : onEdit(a))}
+        sub={live[a.id] ? `${live[a.id].name} ${money(live[a.id].value)}` : cy && cy.leftToPay > 0 ? L(`${fmtNum(cy.leftToPay)} due ${fmtDate(cy.dueDate)}`, `${fmtNum(cy.leftToPay)} مستحقة ${fmtDate(cy.dueDate)}`) : Math.abs(gain) >= 0.5 ? L(`${gain > 0 ? "Up" : "Down"} ${fmtNum(Math.abs(gain))}`, `${gain > 0 ? "زاد" : "قلّ"} ${fmtNum(Math.abs(gain))}`) : ""} />;
+    };
+    const idles = groups.find((g) => g.id === "idle").list;
+    const fold = (open, set, label) => <button onClick={() => set(!open)} aria-expanded={open} className="w-full flex items-center justify-between px-4 mt-6 text-[14px]" style={{ minHeight: 48, color: t.textSoft }}><span>{label}</span><ChevronRight size={18} style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform .2s" }} /></button>;
+    return (
+      <Screen band={{ look: "sky", seal: "bank", name: L("Accounts", "الحسابات"), amount: total - aside, right: <IconBtn label={L("Add account", "ضيف حساب")} onClick={onAdd}><Plus size={24} /></IconBtn>,
+        sub: aside >= 1 ? L(`${main}, without what’s set aside`, `${main} من غير اللي متشال`) : L(`${main} in all`, `${main} في الإجمالي`),
+        foot: aside >= 1 ? L(`${money(total)} with the ${money(aside)} in your pots`, `${money(total)} مع الـ ${money(aside)} اللي في الصناديق`) : null }}>
+        <div data-no-tr>
+          {active.length === 0 && <EmptyState title={L("No accounts yet", "مفيش حسابات لسه")} subtitle={L("Add a bank, cash, or card account to start tracking.", "ضيف بنك أو كاش أو كارت علشان تبدأ.")} actionLabel={L("Add account", "ضيف حساب")} onAction={onAdd} />}
+          {groups.filter((g) => g.id !== "idle" && g.list.length).map((g) => (
+            <div key={g.id}><Sec>{names[g.id]}</Sec><Box>{g.list.map(row)}</Box>{g.list.length > 1 && <div className="px-4"><Total value={money(g.total)} cur={main} /></div>}</div>
+          ))}
+          {idles.length > 0 && <>{fold(showIdle, setShowIdle, L(`Empty and unused, ${idles.length}`, `فاضية ومش مستخدمة، ${idles.length}`))}{showIdle && <Box>{idles.map(row)}</Box>}</>}
+          {archived.length > 0 && onRestore && <>{fold(showArchived, setShowArchived, L(`Archived, ${archived.length}`, `في الأرشيف، ${archived.length}`))}
+            {showArchived && <Box>{archived.map((a, i) => (
+              <div key={a.id} className="flex items-center justify-between gap-3" style={{ minHeight: 56, borderBottom: i === archived.length - 1 ? "none" : `1px solid ${t.line}` }}>
+                <span className="text-[15px] truncate" style={{ color: t.textSoft }}><bdi>{a.name}</bdi></span>
+                <span className="flex items-center gap-3 shrink-0"><span className="text-[14px]" style={{ color: t.textSoft }}>{fmtNum(accountBalance(state, a.id))} {a.currency || main}</span>
+                  <button onClick={() => onRestore(a.id)} className="text-[14px] font-semibold" style={{ minHeight: 44, color: t.ink }}>{L("Restore", "رجّعه")}</button></span>
+              </div>))}</Box>}</>}
+        </div>
+      </Screen>
+    );
+  }
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Accounts</div>
-        <button onClick={onAdd} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Accounts</div>
+        <button onClick={onAdd} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
           <Plus size={17} color={t.text} />
         </button>
       </div>
@@ -134,7 +167,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
                 {g.id !== "idle" && <span className="text-[12px] tabular-nums" style={{ color: t.textSoft }}>{fmtNum(g.total)} {state.meta.currency}</span>}
               </button>
               {g.note && <div className="text-[11.5px] -mt-1 mb-2" style={{ color: t.textFaint }}>{g.note}</div>}
-              {(g.id !== "idle" || showIdle) && <div className="flex flex-col gap-3">
+              {(g.id !== "idle" || showIdle) && <div className="l-list flex flex-col gap-3">
               {g.list.map((a) => {
             const meta = ACCOUNT_TYPES.find((tp) => tp.id === a.type) || ACCOUNT_TYPES[0];
             const Icon = meta.icon;
@@ -208,17 +241,17 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
   );
   return (
     <div className="pb-2">
-      <div className="flex items-center justify-between">
+      {!t.lux && <div className="flex items-center justify-between">
         <div><div className="text-[12px]" style={{ color: t.textSoft }}>{inv ? "Value now" : "Balance now"}</div><Amount value={inv ? accountValue(state, account.id) : monthStatement(state, account.id, todayISO().slice(0, 7)).closing} size="xl" /> <span className="text-[12px]" style={{ color: t.textSoft }}>{cur}</span></div>
         <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-medium" style={{ border: `1px solid ${t.line}` }}><Pencil size={14} /> Edit</button>
-      </div>
+      </div>}
 
       {inv && (() => {
         const put = accountBalance(state, account.id), val = accountValue(state, account.id), g = val - put;
         const pct = put > 0 ? (g / put) * 100 : 0;
         const at = state.meta.extras?.investAccounts?.[account.id]?.date;
         return (
-          <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+          <div className="l-block mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
             <div className="flex items-center gap-1.5 text-[13px] font-semibold"><TrendingUp size={15} /> Investment</div>
             <Line k="You put in (net)" v={`${fmtNum(put)} ${cur}`} />
             <Line k={`Value${at ? ` (updated ${fmtDate(at)})` : ""}`} v={`${fmtNum(val)} ${cur}`} />
@@ -240,7 +273,7 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
         const v = parseFloat(String(newVal).replace(/,/g, ""));
         const diff = v - bal;
         return (
-          <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+          <div className="l-block mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
             <div className="flex items-center gap-1.5 text-[13px] font-semibold"><TrendingUp size={15} /> Return</div>
             <Line k="Balance now" v={`${fmtNum(bal)} ${cur}`} />
             <Line k="Returns this month" v={`+${fmtNum(r.month)}`} tone={t.green} />
@@ -252,7 +285,7 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
                   className="px-4 rounded-xl text-[14px] font-semibold shrink-0" style={{ background: t.ink, color: "#fff", opacity: diff > 0 ? 1 : 0.5 }}>Update</button>
               </div>
             )}
-            <div className="text-[11px] mt-1.5" style={{ color: v > 0 && diff <= 0 ? t.red : t.textFaint }}>{v > 0 && diff <= 0 ? "That's not more than the balance — if you took money out, record it as a transfer or expense." : v > 0 ? `Adds +${fmtNum(diff)} as a return on this account. It stays here, and doesn't count as income in your month.` : "Type the value shown in the fund's app; the growth is added here as a return."}</div>
+            <div className="text-[11px] mt-1.5" style={{ color: v > 0 && diff <= 0 ? t.red : t.textFaint }}>{v > 0 && diff <= 0 ? "That's not more than the balance. If you took money out, record it as a transfer or expense." : v > 0 ? `Adds +${fmtNum(diff)} as a return on this account. It stays here, and doesn't count as income in your month.` : "Type the value shown in the fund's app; the growth is added here as a return."}</div>
           </div>
         );
       })()}
@@ -261,7 +294,7 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
         const parts = onOpenPots ? computePots(state).list.flatMap((p) => p.items.filter((it) => it.part && it.acc.id === account.id).map((it) => ({ ...it, pot: p }))) : [];
         if (!parts.length) return account.type !== "credit" && onSavePots ? <PotsSection state={state} account={account} onSave={onSavePots} /> : null;
         return (
-          <div className="mt-4 rounded-2xl px-4 py-2" style={{ background: t.bgAlt }} data-no-tr>
+          <div className="l-block mt-4 rounded-2xl px-4 py-2" style={{ background: t.bgAlt }} data-no-tr>
             <div className="text-[13px] font-semibold py-1.5">{L("In your pots", "في صناديقك")}</div>
             {parts.map((x) => (
               <button key={x.key} onClick={() => onOpenPots(x.pot.id)} className="w-full flex items-center gap-2.5 text-start active:opacity-60" style={{ minHeight: 44, borderTop: `1px solid ${t.line}` }}>
@@ -275,7 +308,7 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
       })()}
 
       {account.type === "credit" && (
-        <div className="mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+        <div className="l-block mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
           <div className="flex items-center gap-1.5 text-[13px] font-semibold"><CalendarClock size={15} /> Billing cycle</div>
           {cy ? (
             <>
@@ -289,11 +322,11 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
       )}
 
       <div className="mt-5 flex items-center justify-between">
-        <button onClick={() => shift(-1)} className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month"><ChevronLeft size={16} /></button>
+        <button onClick={() => shift(-1)} className="l-round p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Previous month"><ChevronLeft size={t.lux ? 22 : 16} /></button>
         <div className="text-[14px] font-semibold">{label}</div>
-        <button onClick={() => shift(1)} className="p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Next month"><ChevronRight size={16} /></button>
+        <button onClick={() => shift(1)} className="l-round p-2 rounded-full" style={{ border: `1px solid ${t.line}` }} aria-label="Next month"><ChevronRight size={t.lux ? 22 : 16} /></button>
       </div>
-      <div className="mt-3 rounded-2xl p-4" style={{ border: `1px solid ${t.line}` }}>
+      <div className="l-block mt-3 rounded-2xl p-4" style={{ border: `1px solid ${t.line}` }}>
         <Line k="Opening balance" v={fmtNum(st.opening)} />
         <Line k="Money in" v={`+${fmtNum(st.moneyIn)}`} tone={t.green} />
         <Line k={account.type === "credit" ? "Card charges" : "Money out"} v={`−${fmtNum(st.moneyOut)}`} tone={t.red} />
@@ -310,9 +343,9 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
             <button key={r.id} onClick={() => onOpenTx && onOpenTx(r)} className="w-full flex items-center justify-between py-2.5 text-left" style={{ borderBottom: `1px solid ${t.line}` }}>
               <div className="min-w-0">
                 <div className="text-[13px] truncate">{r.type === "transfer" ? `${v < 0 ? "To" : "From"} ${other || "account"}` : categoryPath(state.categories, r.categoryId) || "Uncategorized"}</div>
-                <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{r.notes ? ` · ${r.notes}` : ""}</div>
+                <div className="text-[11px] truncate" style={{ color: t.textSoft }}>{fmtDate(r.date)}{r.notes ? `${dot(t)}${r.notes}` : ""}</div>
               </div>
-              <span className="text-[13px] font-semibold shrink-0 ml-3" style={{ color: v < 0 ? t.red : t.green, fontVariantNumeric: "tabular-nums" }}>{v < 0 ? "−" : "+"}{fmtNum(Math.abs(v))}</span>
+              <span className="text-[13px] font-semibold shrink-0 ml-3" style={{ color: v < 0 ? (t.lux ? t.text : t.red) : t.green, fontVariantNumeric: "tabular-nums" }}>{v < 0 ? "−" : "+"}{fmtNum(Math.abs(v))}</span>
             </button>
           );
         })}
@@ -328,6 +361,16 @@ export function AccountPage({ state, accountId, ...props }) {
   if (!account) return <Screen><div className="px-4 pt-6 text-[14px]" style={{ color: t.textSoft }}>This account isn't there any more.</div></Screen>;
   const meta = ACCOUNT_TYPES.find((tp) => tp.id === account.type) || ACCOUNT_TYPES[0];
   const kind = isInvestAccount(state, account.id) ? "Investment · counted in assets" : isYieldAccount(state, account.id) ? `${meta.label} · earns a return` : meta.label;
+  if (t.lux) {
+    const v = accountValue(state, account.id), cur = account.currency || state.meta.currency;
+    const what = isInvestAccount(state, account.id) ? L("counted in your assets", "محسوب في أصولك") : isYieldAccount(state, account.id) ? L("earns a return", "بيجيب عائد") : "";
+    return (
+      <Screen band={{ look: "sky", seal: "bank", name: account.name, text: Math.abs(v) >= 100000 ? money(v) : fmtNum(v).replace("-", "−"), right: <IconBtn label={L("Edit", "تعديل")} onClick={props.onEdit}><Pencil size={20} /></IconBtn>,
+        sub: [cur, account.status === "archived" ? L("archived", "في الأرشيف") : what].filter(Boolean).join(L(", ", "، ")) }}>
+        <div className="px-4 pt-1"><AccountDetail state={state} account={account} {...props} /></div>
+      </Screen>
+    );
+  }
   return (
     <Screen>
       <div className="px-4 pt-5">

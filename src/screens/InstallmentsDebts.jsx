@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
 import { Plus, CreditCard, Users, User, Trash2 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
+import { L } from "../lib/i18n";
+import { dot, plain } from "../components/Ledger";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { uid, todayISO, fmtDate, fmtNum } from "../lib/utils";
 import { debtRemaining as _debtRemaining } from "../lib/calculations";
@@ -78,7 +80,7 @@ export function DebtForm({ state, initial, onSave, onCancel, onDelete }) {
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
       <div className="mt-5 flex items-center justify-between">
         <FieldLabel>Has a due date</FieldLabel>
-        <button onClick={() => setHasDue(!hasDue)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: hasDue ? t.green : t.line }}>
+        <button onClick={() => setHasDue(!hasDue)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: hasDue ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
           <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: hasDue ? 22 : 2 }} />
         </button>
       </div>
@@ -115,7 +117,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
       <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>Paying a different amount, including partial? Just edit the number above.</div>
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
       {offsetOption && (
-        <button onClick={() => setOffset(!offset)} className="mt-5 w-full flex items-start gap-3 text-left p-3 rounded-2xl"
+        <button onClick={() => setOffset(!offset)} className="l-option mt-5 w-full flex items-start gap-3 text-left p-3 rounded-2xl"
           style={{ background: offset ? "color-mix(in srgb, var(--ml-ink, #5B4BDB) 12%, transparent)" : "transparent", border: `1px solid ${offset ? "var(--ml-ink, #5B4BDB)" : "rgba(128,128,128,0.25)"}` }}>
           <span className="mt-0.5 rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: offset ? "var(--ml-ink, #5B4BDB)" : "transparent", border: offset ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{offset ? "✓" : ""}</span>
           <span>
@@ -127,7 +129,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
       {!offset && <div className="mt-5"><FieldLabel>{accountLabel || "Account"}</FieldLabel>
         <SelectPills options={accountOptions} value={accountId} onChange={setAccountId} getLabel={(a) => a.name} />
         {forceCurrency && matchingAccounts.length === 0 && (
-          <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>No {forceCurrency} account yet — picking one below will record this in that account's own currency instead.</div>
+          <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>No {forceCurrency} account yet. Picking one below records this in that account's own currency.</div>
         )}
       </div>}
       <div className="mt-6"><PrimaryButton full disabled={!canSave} onClick={() => onSave(parseFloat(amount), date, offset ? null : accountId, { offset })}>Confirm</PrimaryButton></div>
@@ -137,6 +139,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
 
 /* Paying a recurring item (e.g. an allowance) and taking off what that person owes you. */
 export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, due, onSave }) {
+  const t = useTheme();
   const main = state.meta.currency;
   const accCur = state.accounts.find((a) => a.id === item.accountId)?.currency || main;
   const owed = state.debts.filter((d) => d.direction === "owed" && _debtRemaining(d) > 0);
@@ -162,16 +165,16 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
       {owed.length > 0 && (
         <div className="mb-5">
           <FieldLabel>Take off what they owe you</FieldLabel>
-          <div className="mt-1 space-y-2">
+          <div className="l-options mt-1 space-y-2">
             {owed.map((d) => {
               const on = picked[d.id] != null;
               return (
                 <div key={d.id}>
-                <button onClick={() => toggle(d)} className="w-full flex items-center gap-3 text-left p-3 rounded-2xl"
+                <button onClick={() => toggle(d)} className="l-option w-full flex items-center gap-3 text-left p-3 rounded-2xl"
                   style={{ background: on ? "color-mix(in srgb, var(--ml-ink, #5B4BDB) 12%, transparent)" : "transparent", border: `1px solid ${on ? "var(--ml-ink, #5B4BDB)" : "rgba(128,128,128,0.25)"}` }}>
                   <span className="rounded-md flex items-center justify-center shrink-0" style={{ width: 18, height: 18, background: on ? "var(--ml-ink, #5B4BDB)" : "transparent", border: on ? "none" : "1.5px solid #8A9289", color: "#fff", fontSize: 12 }}>{on ? "✓" : ""}</span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[14px] font-medium truncate">{d.person}{d.notes ? ` · ${d.notes}` : ""}</span>
+                    <span className="block text-[14px] font-medium truncate"><bdi>{d.person}</bdi>{d.notes ? <>{dot(t)}<bdi>{d.notes}</bdi></> : ""}</span>
                     <span className="block text-[11px]" style={{ color: "#8A9289" }}>owes {fmtNum(_debtRemaining(d))} {d.currency || main}{(d.currency || main) !== accCur ? ` ≈ ${fmtNum(inAcc(d))} ${accCur}` : ""}</span>
                   </span>
                 </button>
@@ -228,7 +231,7 @@ function DebtCard({ d, mainCurrency, onEdit, onPay }) {
           {d.direction === "owe" ? "Record payment" : "Record receipt"}
         </button>
       ) : (
-        <div className="mt-2.5 text-[12px] font-medium" style={{ color: t.green }}>Settled ✓</div>
+        <div className="mt-2.5 text-[12px] font-medium" style={{ color: t.green }}>{plain(t, "Settled ✓")}</div>
       )}
     </Card>
   );
@@ -242,9 +245,9 @@ export default function InstallmentsDebtsScreen({ state, onAddInstallment, onEdi
 
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Installments & debts</div>
-        <button onClick={() => tab === "installments" ? onAddInstallment() : onAddDebt()} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{t.lux ? L("Debts and installments", "الأقساط والديون") : "Installments & debts"}</div>
+        <button onClick={() => tab === "installments" ? onAddInstallment() : onAddDebt()} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
           <Plus size={17} color={t.text} />
         </button>
       </div>
@@ -256,7 +259,7 @@ export default function InstallmentsDebtsScreen({ state, onAddInstallment, onEdi
         state.installments.length === 0 ? (
           <EmptyState icon={<CreditCard size={34} strokeWidth={1.3} />} title="No installments yet" subtitle="Track a purchase you're paying off over time." actionLabel="Add installment" onAction={onAddInstallment} />
         ) : (
-          <div className="px-4 mt-4 flex flex-col gap-3">
+          <div className="l-list px-4 mt-4 flex flex-col gap-3">
             {state.installments.map((inst) => {
               const { remaining, periodsCovered, nextDate, nextAmount, complete } = installmentRemaining(inst);
               const pct = ((inst.totalAmount - remaining) / inst.totalAmount) * 100;
@@ -278,11 +281,11 @@ export default function InstallmentsDebtsScreen({ state, onAddInstallment, onEdi
                   <div className="mt-3"><ProgressBar pct={pct} color={t.green} /></div>
                   {!complete ? (
                     <div className="flex items-center justify-between mt-2.5">
-                      <span className="text-[12px]" style={{ color: t.textSoft }}>Next: {fmtDate(nextDate)} · {fmtNum(nextAmount)} due</span>
+                      <span className="text-[12px]" style={{ color: t.textSoft }}>Next: {fmtDate(nextDate)}{dot(t)}{fmtNum(nextAmount)} due</span>
                       <button onClick={() => onPayInstallment(inst)} className="px-3.5 py-1.5 rounded-full text-[12px] font-medium" style={{ background: t.greenSoft, color: t.green }}>Record payment</button>
                     </div>
                   ) : (
-                    <div className="mt-2.5 text-[12px] font-medium" style={{ color: t.green }}>Paid off ✓</div>
+                    <div className="mt-2.5 text-[12px] font-medium" style={{ color: t.green }}>{plain(t, "Paid off ✓")}</div>
                   )}
                 </Card>
               );
@@ -297,13 +300,13 @@ export default function InstallmentsDebtsScreen({ state, onAddInstallment, onEdi
             <>
               {owe.length > 0 && <>
                 <div className="text-[12px] font-medium mb-1.5" style={{ color: t.textSoft }}>Money I owe</div>
-                <div className="flex flex-col gap-3 mb-5">
+                <div className="l-list flex flex-col gap-3 mb-5">
                   {owe.map((d) => <DebtCard key={d.id} d={d} mainCurrency={state.meta.currency} onEdit={() => onEditDebt(d)} onPay={() => onPayDebt(d)} />)}
                 </div>
               </>}
               {owed.length > 0 && <>
                 <div className="text-[12px] font-medium mb-1.5" style={{ color: t.textSoft }}>Owed to me</div>
-                <div className="flex flex-col gap-3">
+                <div className="l-list flex flex-col gap-3">
                   {owed.map((d) => <DebtCard key={d.id} d={d} mainCurrency={state.meta.currency} onEdit={() => onEditDebt(d)} onPay={() => onPayDebt(d)} />)}
                 </div>
               </>}

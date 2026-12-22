@@ -4,16 +4,16 @@ import { useTheme } from "../context/ThemeContext";
 /* First-run guided tour: dims the screen, spotlights one part of the app at a
    time and explains it. Targets are elements with data-tour="…". */
 export const TOUR_STEPS = [
-  { title: "Welcome to Mega Ledger", text: "A quick tour of where everything lives — about a minute. You can skip it and replay it from Settings any time." },
-  { target: "hero", title: "Your money at a glance", text: "Net worth — cash plus assets, minus what you owe — with cash and assets split below it and what you can still spend this month." },
+  { title: "Welcome to Mega Ledger", text: "A quick tour of where everything lives. It takes about a minute. You can skip it and replay it from Settings any time." },
+  { target: "hero", title: "Your money at a glance", text: "Net worth is cash plus assets, minus what you owe. Cash and assets are split below it, with what you can still spend this month." },
   { target: "wallet", title: "Your cards", text: "Every card keeps its number in view. Tap one to bring it to the front, then tap it again to open its page." },
   { target: "hide", title: "Hide amounts", text: "Showing the app to someone? Tap the eye and every number turns into dots. Tap again to bring them back." },
-  { target: "add", title: "Add or scan", text: "Add an expense, income or transfer — or scan a receipt (photos or a PDF). The reader lists the items and files each one under the right category." },
+  { target: "add", title: "Add or scan", text: "Add an expense, income or transfer, or scan a receipt (photos or a PDF). The reader lists the items and files each one under the right category." },
   { target: "nav-transactions", title: "Activity", text: "Everything you've recorded. Search, filter and sort; a receipt split across categories shows one row per category." },
-  { target: "nav-wealth", title: "Wealth", text: "Everything you own and owe. Tap any number to go deeper — accounts, assets, investments, the emergency fund." },
+  { target: "nav-wealth", title: "Net worth", text: "Everything you own and owe. Tap any number to go deeper: accounts, assets, investments, the emergency fund." },
   { target: "nav-funds", title: "Pots", text: "What your money is for: each pot shows what it holds and how far it has to go. Move money between them, or update them from a screenshot." },
   { target: "nav-menu", title: "Menu", text: "Every screen in one place, with a search that also finds your accounts, assets and categories." },
-  { target: "settings", title: "Settings", text: "Categories, currency, notifications, Face ID — and logging bank SMS automatically from your iPhone." },
+  { target: "settings", title: "Settings", text: "Categories, currency, notifications, Face ID, and logging bank SMS automatically from your iPhone." },
   { title: "You're set", text: "Start by adding an account and your first transaction. Your recap arrives at the start of each month." },
 ];
 

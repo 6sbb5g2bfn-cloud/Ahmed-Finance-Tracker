@@ -1,12 +1,13 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
-import { LIGHT, DARK, FONT_UI } from "./lib/constants";
+import { LIGHT, DARK, FONT_UI, setHues } from "./lib/constants";
 import { debtRemaining, goalRequiredMonthly, installmentRemaining, RETURN_CATEGORY, accountBalance, accountValue, isInvestAccount } from "./lib/calculations";
 import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum, uid } from "./lib/utils";
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
 import { Sheet, Toast, HomeSkeleton, NavCtx } from "./components/ui";
+import { SealLoader } from "./components/Ledger";
 import BottomNav from "./components/BottomNav";
 import MenuScreen from "./screens/Menu";
 import { WealthScreen, InvestmentsScreen, MonthScreen, CategoryScreen, UpcomingScreen } from "./screens/Hub";
@@ -45,10 +46,7 @@ import { addToPart, patchItem, potsOn, safetyPot, savedPots, shareReturn, splitA
 import { salaryExpected } from "./lib/home";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
-import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark } from "./lib/appearance";
-import Celebrate from "./components/Celebrate";
-import AchievementsScreen from "./screens/Achievements";
-import { achievements } from "./lib/achievements";
+import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark, isLux } from "./lib/appearance";
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
 import { registerFaceId } from "./lib/webauthn";
@@ -62,7 +60,7 @@ const TITLES = {
   household: ["Home money", "مصروف البيت"], budgets: ["Budgets", "الميزانيات"], recurring: ["Recurring & bills", "المتكرر والفواتير"],
   subscriptions: ["Subscriptions", "الاشتراكات"], goals: ["Savings goals", "أهداف الادخار"], whatif: ["What if…", "ماذا لو…"], fx: ["Rate watch", "سعر الصرف"],
   plans: ["My plans", "خططي"], plan: ["Plan", "خطة"],
-  freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"], achievements: ["Achievements", "الإنجازات"],
+  freedom: ["Freedom timeline", "الالتزامات لحد ما تخلص"], reports: ["Reports", "التقارير"],
   import: ["Import a statement", "استيراد كشف حساب"], settings: ["Settings", "الإعدادات"],
 };
 const routeTitle = (r) => r.params?.name || (TITLES[r.id] ? L(...TITLES[r.id]) : r.id);
@@ -80,6 +78,8 @@ export default function App() {
   }, []);
 
   if (session === undefined) {
+    const mine = loadAppearance();
+    if (isLux(mine)) return <SealLoader t={themeTokens(LIGHT, mine, false)} />;
     return (
       <div className="flex items-center justify-center" style={{ minHeight: "100vh", background: LIGHT.bg, fontFamily: FONT_UI }}>
         <Loader2 size={22} className="animate-spin" color={LIGHT.textSoft} />
@@ -118,7 +118,6 @@ function FinanceApp({ userId, userEmail }) {
   useEffect(() => { window.scrollTo(0, 0); }, [nav]);
   const [wrapped, setWrapped] = useState(null); // monthly recap story being shown
   const [tourOpen, setTourOpen] = useState(false);
-  const [celebrate, setCelebrate] = useState(null);
 
   const [txSheet, setTxSheet] = useState(null);
   const [askOpen, setAskOpen] = useState(false); // false, or { q } — a question typed in the menu's search
@@ -163,7 +162,7 @@ function FinanceApp({ userId, userEmail }) {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToastMsg(null), 1800);
   }, []);
-  const errorToast = useCallback((e) => toast(e?.message || "Something went wrong — please try again"), [toast]);
+  const errorToast = useCallback((e) => toast(e?.message || "Something went wrong. Please try again"), [toast]);
 
   // Face ID lock: null = not yet determined (still shows the loading spinner,
   // never a flash of real content), true = locked, false = unlocked/not enabled.
@@ -272,8 +271,9 @@ function FinanceApp({ userId, userEmail }) {
     const saved = appState?.meta?.extras?.appearance;
     if (saved) { const a = loadAppearance(saved); setAppearance(a); saveAppearanceLocal(a); }
   }, [!!appState]); // eslint-disable-line
-  useEffect(() => { applyFonts(appearance); }, [appearance.font, appearance.numbers]);
+  useLayoutEffect(() => { applyFonts(appearance); }, [appearance.font, appearance.numbers, appearance.theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const darkMode = appState?.meta?.theme === "dark" || themeForcesDark(appearance);
+  setHues(isLux(appearance), darkMode);
   const [moneyHidden, setMoneyHiddenState] = useState(isMoneyHidden());
   const toggleMoneyHidden = () => { setMoneyHidden(!moneyHidden); setMoneyHiddenState(!moneyHidden); };
   const toggleRef = useRef(null);
@@ -299,7 +299,10 @@ function FinanceApp({ userId, userEmail }) {
     return () => window.removeEventListener("devicemotion", onMotion);
   }, [appearance.shake]);
   const theme = themeTokens(darkMode ? DARK : LIGHT, appearance, darkMode);
-  useEffect(() => { document.documentElement.style.setProperty("--ml-ink", theme.ink); }, [theme.ink]);
+  useLayoutEffect(() => {
+    const root = document.documentElement.style;
+    for (const [k, v] of [["ink", theme.ink], ["paper", theme.bg], ["text", theme.text], ["soft", theme.textSoft], ["line", theme.line], ["line-strong", theme.lineStrong]]) root.setProperty(`--ml-${k}`, v);
+  }, [theme.ink, theme.bg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const replaceIn = (key, row) => setAppState((prev) => {
     const list = prev[key];
@@ -441,7 +444,7 @@ function FinanceApp({ userId, userEmail }) {
       const saved = await db.createRecurring(userId, { name: s.name, commitmentType: "subscription", amount: s.amount, frequency: "monthly",
         startDate: s.next, endDate: null, categoryId: s.last.categoryId, accountId: s.last.accountId, active: true, postedDates: [] });
       replaceIn("recurringPayments", saved);
-      toast(`${s.name} added to Recurring — you'll get a reminder`);
+      toast(`${s.name} added to Recurring. You'll get a reminder`);
     } catch (e) { errorToast(e); }
   };
 
@@ -590,7 +593,7 @@ function FinanceApp({ userId, userEmail }) {
       }
       const grew = await growLinkedAsset(item.id, amount);
       setPayRecurringTarget(null);
-      toast(takenOff ? "Paid — and what you took off came off her debts" : grew ? `Paid — ${grew} went up by ${amount.toLocaleString()}` : "Marked as paid");
+      toast(takenOff ? "Paid, and what you took off came off her debts" : grew ? `Paid. ${grew} went up by ${amount.toLocaleString()}` : "Marked as paid");
     } catch (e) { errorToast(e); }
   };
 
@@ -620,7 +623,7 @@ function FinanceApp({ userId, userEmail }) {
       replaceIn("transactions", transaction);
       const grew = await growLinkedAsset(payInstTarget.id, amount);
       setPayInstTarget(null);
-      toast(grew ? `Payment recorded — ${grew} went up by ${amount.toLocaleString()}` : "Payment recorded");
+      toast(grew ? `Payment recorded. ${grew} went up by ${amount.toLocaleString()}` : "Payment recorded");
     } catch (e) { errorToast(e); }
   };
 
@@ -651,7 +654,7 @@ function FinanceApp({ userId, userEmail }) {
         const saved = await db.offsetDebt(userId, debt, amount, date);
         replaceIn("debts", saved);
         setPayDebtTarget(null);
-        toast("Settled — no money recorded");
+        toast("Settled, no money recorded");
       } catch (e) { errorToast(e); }
       return;
     }
@@ -694,7 +697,7 @@ function FinanceApp({ userId, userEmail }) {
     } catch (e) { errorToast(e); }
   };
 
-  /* ---- small settings: tour, card cycles, achievements ---- */
+  /* ---- small settings: tour, card cycles ---- */
   const extrasQueue = useRef(Promise.resolve()); // one save at a time, so two quick ones both stay
   const handleSaveExtras = async (patch, silent = false) => {
     setAppState((p) => ({ ...p, meta: { ...p.meta, extras: { ...(p.meta.extras || {}), ...patch } } }));
@@ -754,22 +757,6 @@ function FinanceApp({ userId, userEmail }) {
       return token;
     } catch (e) { errorToast(e); return null; }
   };
-
-  // a badge newly earned → celebrate once (the first time this runs, everything
-  // already earned is just recorded, no pop-ups)
-  const earnedKey = useMemo(() => (appState ? achievements(appState, fxRates).filter((a) => a.earned).map((a) => a.id).join(",") : ""), [appState, fxRates]);
-  useEffect(() => {
-    if (!appState || locked || tourOpen) return;
-    const earned = earnedKey ? earnedKey.split(",") : [];
-    const seen = appState.meta.extras?.badgesSeen;
-    if (!Array.isArray(seen)) { handleSaveExtras({ badgesSeen: earned }, true); return; }
-    const fresh = earned.filter((id) => !seen.includes(id));
-    if (fresh.length) {
-      setCelebrate(achievements(appState, fxRates).find((a) => a.id === fresh[0]));
-      sounds.badge();
-      handleSaveExtras({ badgesSeen: [...seen, ...fresh] }, true);
-    }
-  }, [earnedKey, locked, tourOpen]); // eslint-disable-line
 
   /* ---- monthly recap ---- */
   const openWrapped = (auto) => {
@@ -905,7 +892,7 @@ function FinanceApp({ userId, userEmail }) {
       await db.setFaceIdEnabled(userId, true, credentialId);
       toast("Face ID lock on");
     } catch (e) {
-      errorToast({ message: "Couldn't set up Face ID — " + (e.message || "try again") });
+      errorToast({ message: "Couldn't set up Face ID: " + (e.message || "try again") });
     }
   };
   // Must be called directly from a button's onClick (a real user gesture) - see push.js.
@@ -921,7 +908,7 @@ function FinanceApp({ userId, userEmail }) {
       await db.setPushEnabled(userId, true);
       toast("Push notifications on");
     } catch (e) {
-      errorToast({ message: "Couldn't enable push notifications — " + (e.message || "try again") });
+      errorToast({ message: "Couldn't enable push notifications: " + (e.message || "try again") });
     }
   };
 
@@ -973,7 +960,7 @@ function FinanceApp({ userId, userEmail }) {
   };
   const handleSignOut = () => supabase.auth.signOut();
 
-  if ((loading || !appState) && !loadError) return <HomeSkeleton t={darkMode ? DARK : LIGHT} />;
+  if ((loading || !appState) && !loadError) return theme.lux ? <SealLoader t={theme} /> : <HomeSkeleton t={darkMode ? DARK : LIGHT} />;
   if (loading || !appState) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 px-6 text-center" style={{ minHeight: "100vh", background: LIGHT.bg, fontFamily: FONT_UI }}>
@@ -992,7 +979,7 @@ function FinanceApp({ userId, userEmail }) {
     );
   }
   if (locked) {
-    return <LockScreen credentialId={appState.meta.faceIdCredentialId} onUnlock={() => setLocked(false)} />;
+    return <LockScreen t={theme} credentialId={appState.meta.faceIdCredentialId} onUnlock={() => setLocked(false)} />;
   }
 
   const cur = appState.meta.currency;
@@ -1003,7 +990,7 @@ function FinanceApp({ userId, userEmail }) {
     if (id === "report") return setReportKey(lastMonthKey());
     return navigate(id, params || {});
   };
-  const navValue = { trail: nav.map(routeTitle), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)) };
+  const navValue = { trail: nav.map((r) => (theme.lux && r.id === "wealth" ? L("Net worth", "صافي الثروة") : routeTitle(r))), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)) };
 
   return (
     <ThemeCtx.Provider value={theme}>
@@ -1015,7 +1002,7 @@ function FinanceApp({ userId, userEmail }) {
             onRepeat={handleRepeat} currency={cur}
             onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
             onOpenTx={openEditTx}
-            onSaveLayout={(l) => handleSaveExtras({ homeLayout2: l }, true)}
+            onSaveLayout={(l) => handleSaveExtras({ homeLayout3: l }, true)}
             onSaveExtras={(patch) => handleSaveExtras(patch, true)}
             onSaveName={(n) => handleSaveExtras({ displayName: n || null }, true)}
             onRefresh={async () => { try { setAppState(await db.fetchAllData(userId)); } catch (e) { errorToast(e); } }}
@@ -1041,7 +1028,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "category" && <CategoryScreen key={route.params?.id} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} />}
           {activeTab === "upcoming" && <UpcomingScreen state={appState} fxRates={fxRates} onNav={navigate} onPayday={salaryExpected(appState) ? () => setPaydayOpen(true) : null}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }} />}
-          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} />}
+          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} fxRates={fxRates} shared={shared?.withMe?.length ? shared : ownerHousehold(appState, shared)} />}
           {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)}
             onOpen={(a) => navigate("asset", { id: a.id, name: a.name })} onOpenAccount={(a) => navigate("account", { id: a.id, name: a.name })} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}
@@ -1061,7 +1048,6 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id}
             onSave={(p) => handleSaveExtras({ plans: [p, ...savedPlans(appState).filter((x) => x.id !== p.id)] })}
             onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
-          {activeTab === "achievements" && <AchievementsScreen state={appState} fxRates={fxRates} />}
           {activeTab === "import" && <StatementImport state={appState} onAddMany={handleAddMany} />}
           {activeTab === "subscriptions" && <SubscriptionsScreen state={appState} fxRates={fxRates} onTrack={handleTrackSubscription} onHide={(k) => handleSaveExtras({ subsHidden: [...(appState.meta.extras?.subsHidden || []), k] }, true)} />}
           {activeTab === "fx" && <FxWatch state={appState} onSaveAlert={(a) => { handleSaveExtras({ fxAlert: a }, true); toast(a ? "Alert saved" : "Alert off"); }} />}
@@ -1093,7 +1079,6 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
           {wrapped && <WrappedStory wrapped={wrapped} onClose={() => setWrapped(null)} />}
           {tourOpen && activeTab === "dashboard" && <Tour onDone={finishTour} />}
-          {celebrate && <Celebrate badge={celebrate} onClose={() => setCelebrate(null)} onView={() => { setCelebrate(null); setActiveTab("achievements"); }} />}
 
           <Sheet open={paydayOpen} onClose={() => setPaydayOpen(false)} title="Payday plan">
             {paydayOpen && <PaydayPlan state={appState} fxRates={fxRates}
@@ -1158,13 +1143,13 @@ function FinanceApp({ userId, userEmail }) {
               onSave={handleMarkRecurringPaid} />}
           </Sheet>
 
-          <Sheet open={!!payInstTarget} onClose={() => setPayInstTarget(null)} title={payInstTarget ? `Record payment — ${payInstTarget.name}` : ""}>
+          <Sheet open={!!payInstTarget} onClose={() => setPayInstTarget(null)} title={payInstTarget ? `Record payment: ${payInstTarget.name}` : ""}>
             {payInstTarget && <RecordPaymentForm state={appState} defaultAmount={installmentRemaining(payInstTarget).nextAmount} defaultAccountId={payInstTarget.accountId} label="Payment amount" onSave={handlePayInstallment} />}
           </Sheet>
 
           <Sheet open={!!payDebtTarget} onClose={() => setPayDebtTarget(null)} title={payDebtTarget ? `${payDebtTarget.direction === "owe" ? "Pay" : "Collect from"} ${payDebtTarget.person}` : ""}>
             {payDebtTarget && <RecordPaymentForm state={appState} defaultAmount={debtRemaining(payDebtTarget)} forceCurrency={payDebtTarget.currency || appState.meta.currency} label="Amount" onSave={handlePayDebt}
-              offsetOption={payDebtTarget.direction === "owe" ? "Offset — no money changed hands" : `Taken off what I give ${payDebtTarget.person} — no money came in`} />}
+              offsetOption={payDebtTarget.direction === "owe" ? "Offset, no money changed hands" : `Taken off what I give ${payDebtTarget.person}, no money came in`} />}
           </Sheet>
 
           <Sheet open={!!contributeTarget} onClose={() => setContributeTarget(null)} title={contributeTarget ? `Contribute to ${contributeTarget.name}` : ""}>

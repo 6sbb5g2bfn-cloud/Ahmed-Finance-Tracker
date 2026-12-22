@@ -53,7 +53,7 @@ export default async function handler(req, res) {
       method: "POST",
       headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: "Finance Tracker <onboarding@resend.dev>",
+        from: "Mega Ledger <onboarding@resend.dev>",
         to: toEmail,
         subject: `Daily backup - ${today}`,
         html: `<p>Your daily Mega Ledger backup is attached - one JSON file per account (${attachments.length} total).</p><p style="color:#666;font-size:12px;">Keep these somewhere safe. To restore, use Settings → Import in the app.</p>`,

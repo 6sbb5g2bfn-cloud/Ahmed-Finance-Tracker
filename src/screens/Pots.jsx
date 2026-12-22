@@ -42,6 +42,7 @@ const Text = ({ children, top = 14 }) => <div className="text-[13.5px]" style={{
 
 /* ---------- inside each kind of pot ---------- */
 function GoalBody({ pot, state, fxRates }) {
+  const t = useTheme();
   const cur = state.meta.currency, k = POT_LOOKS[pot.look], p = goalPlan(pot, state, fxRates);
   const each = both(p.monthly.map((m) => `${fmtNum(m.amount)} ${m.currency}`));
   const goal = money(pot.goal);
@@ -60,7 +61,7 @@ function GoalBody({ pot, state, fxRates }) {
           : L(`At ${each} a month it reaches ${goal} in ${monthYear(p.reach)}.${p.need ? ` To get there by ${monthYear(pot.by)} it needs ${money(p.need)} ${cur} a month.` : ""}`,
               `بـ ${each} في الشهر هيوصل ${goal} في ${monthYear(p.reach)}.${p.need ? ` علشان يلحق ${monthYear(pot.by)} محتاج ${money(p.need)} ${cur} في الشهر.` : ""}`)}
       </Text>
-      {places.length > 1 && <div className="text-[12px] leading-4 mt-2" style={{ color: k.sub }}>{places.map((it) => `${withCur(Math.round(it.value), it.currency, cur)} ${L("in", "في")} ${tr(it.name)}`).join(" · ")}</div>}
+      {places.length > 1 && <div className="text-[12px] leading-4 mt-2" style={{ color: k.sub }}>{places.map((it) => `${withCur(Math.round(it.value), it.currency, cur)} ${L("in", "في")} ${tr(it.name)}`).join(t.lux ? L(", ", "، ") : " · ")}</div>}
     </>
   );
 }
@@ -158,7 +159,7 @@ function MoveMoney({ pot, dir, pots, state, onSave, onForm }) {
     return onForm({ item: it, dir, amount: v, spent: other === "spent", pot });
   };
   const option = (id, name, value) => (
-    <button key={id} onClick={() => setPicked(id)} aria-pressed={other === id} className="w-full flex items-center justify-between gap-3 px-3.5 text-start active:opacity-70" style={{ minHeight: 46, borderRadius: 14, border: `1.5px solid ${other === id ? t.ink : t.line}`, background: t.card }}>
+    <button key={id} onClick={() => setPicked(id)} aria-pressed={other === id} className="l-option w-full flex items-center justify-between gap-3 px-3.5 text-start active:opacity-70" style={{ minHeight: 46, borderRadius: 14, border: `1.5px solid ${other === id ? t.ink : t.line}`, background: t.card }}>
       <span className="text-[14px] font-medium truncate"><bdi>{name}</bdi></span>
       <span className="flex items-center gap-2 shrink-0 text-[13px]" style={{ color: t.textSoft }}>{value != null && <Num>{money(value)}</Num>}{other === id && <Check size={16} color={t.ink} strokeWidth={2.6} />}</span>
     </button>
@@ -175,7 +176,7 @@ function MoveMoney({ pot, dir, pots, state, onSave, onForm }) {
       </div>
       {!loose && (
         <div className="mt-4"><FieldLabel>{into ? L("Where from", "منين") : L("Where to", "على فين")}</FieldLabel>
-          <div className="flex flex-col gap-2">
+          <div className="l-options flex flex-col gap-2">
             {mates.map((m) => option(m.key, tr(m.pot.name), m.value))}
             {option("account", L("Another account", "حساب تاني"))}
             {!into && option("spent", L("I spent it", "صرفتهم"))}
@@ -369,7 +370,7 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
   return (
     <Screen>
       <div className="px-4 pt-2 flex items-center justify-between gap-3" data-no-tr style={{ minHeight: 54 }}>
-        <h1 className="text-[24px] font-bold" style={{ fontFamily: FONT_DISPLAY, lineHeight: "30px", letterSpacing: isAr() ? 0 : -0.4 }}>{L("My pots", "صناديقي")}</h1>
+        <h1 className="l-title text-[24px] font-bold" style={{ fontFamily: FONT_DISPLAY, lineHeight: "30px", letterSpacing: isAr() ? 0 : -0.4 }}>{L("My pots", "صناديقي")}</h1>
         <div className="text-end min-w-0">
           <div className="text-[18px] font-bold leading-6"><Num>{money(total)} <span className="text-[12px] font-medium" style={{ color: t.textSoft }}>{cur}</span></Num></div>
           {split && <div className="text-[12px] leading-4 truncate" style={{ color: t.textSoft }}>{L(`${money(split.balance)} of it in ${split.acc.name}`, `منها ${money(split.balance)} في ${split.acc.name}`)}</div>}

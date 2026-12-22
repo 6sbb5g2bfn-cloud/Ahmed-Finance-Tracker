@@ -5,7 +5,15 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ASSET_TYPES } from "../lib/constants";
 import { todayISO, fmtNum, fmtDate, uid } from "../lib/utils";
 import { totalAssetsValue, totalAssetsCost, totalAssetsGain, assetGain, assetsByType, chartPalette, isInvestAccount, accountBalance, accountValue, investAccountsList } from "../lib/calculations";
+import { L } from "../lib/i18n";
 import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
+import { money, Num } from "../components/Wallet";
+import { Dot, IconBtn, Parts } from "../components/Ledger";
+import { Box, Item, Sec } from "./Hub";
+
+const TYPE_AR = { Gold: "دهب", Property: "عقارات", Stocks: "أسهم", Other: "أخرى" };
+const typeName = (id) => { const l = (ASSET_TYPES.find((x) => x.id === id) || ASSET_TYPES[0]).label; return TYPE_AR[l] ? L(l, TYPE_AR[l]) : l; };
+const karatOf = (a) => (a.karat ? String(a.karat).replace(/k$/i, "") : "");
 
 const KARATS = [
   { id: "24k", label: "24k" },
@@ -247,7 +255,7 @@ export function SellAssetForm({ state, asset, onSave, onCancel }) {
             <span style={{ fontFamily: FONT_DISPLAY, fontSize: 18 }}>{realizedGain >= 0 ? "+" : ""}{fmtNum(realizedGain)} {state.meta.currency}</span>
           </div>
           <div className="mt-1.5 text-[11px]" style={{ color: "rgba(246,243,236,0.7)" }}>
-            {isFullSale ? "This sells the entire holding — the asset will be removed." : `Keeps the remaining ${isGold ? fmtNum(asset.weightGrams * (1 - fraction)) + "g" : Math.round((1 - fraction) * 100) + "%"} on your Assets list.`}
+            {isFullSale ? "This sells the entire holding. The asset will be removed." : `Keeps the remaining ${isGold ? fmtNum(asset.weightGrams * (1 - fraction)) + "g" : Math.round((1 - fraction) * 100) + "%"} on your Assets list.`}
           </div>
         </div>
       )}
@@ -271,11 +279,48 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
   const breakdown = assetsByType(state, fxRates);
   const palette = chartPalette(t);
 
+  if (t.lux) {
+    const cur = state.meta.currency, inv = state.accounts.filter((a) => a.status === "active" && isInvestAccount(state, a.id));
+    const inks = { gold: "#C79A2B", property: "#4F86A3", stocks: "#8A6CB0", other: "#7C8590" }, rows = [...breakdown].sort((a, b) => b.value - a.value);
+    const ga = state.meta.extras?.goldAuto || {}, hasGold = assets.some((a) => a.type === "gold" && a.weightGrams > 0), on = !ga.off;
+    const empty = !assets.length && !inv.length;
+    return (
+      <Screen band={{ look: "gold", seal: "sun", name: L("Assets", "الأصول"), amount: value, right: <IconBtn label={L("Add asset", "ضيف أصل")} onClick={onAdd}><Plus size={24} /></IconBtn>, sub: L(`${cur} in all`, `${cur} في الإجمالي`),
+        foot: cost > 0 ? L(`${gain >= 0 ? "Up" : "Down"} ${money(Math.abs(gain))} on the ${money(cost)} you paid (${Math.abs(gainPct).toFixed(1)}%)`, `${gain >= 0 ? "زادت" : "قلّت"} ${money(Math.abs(gain))} على ${money(cost)} دفعتهم (${Math.abs(gainPct).toFixed(1)}%)`) : null }}>
+        <div data-no-tr>
+          {empty && <EmptyState title={L("No assets yet", "مفيش أصول لسه")} subtitle={L("Track gold, property, stocks and other holdings alongside your cash.", "تابع الدهب والعقارات والأسهم جنب الكاش.")} actionLabel={L("Add asset", "ضيف أصل")} onAction={onAdd} />}
+          {rows.length > 1 && <>
+            <Sec>{L("What it’s in", "موجودة في إيه")}</Sec>
+            <div className="px-4"><Parts parts={rows.map((d) => ({ v: d.value, color: inks[d.type] }))} />
+              {rows.map((d, i) => (
+                <div key={d.type} className="flex items-center gap-3 text-[15px]" style={{ minHeight: 44, borderBottom: i === rows.length - 1 ? "none" : `1px solid ${t.line}` }}>
+                  <span className="flex-1 flex items-center"><Dot color={inks[d.type]} />{typeName(d.type)}</span>
+                  <span className="text-[13px]" style={{ color: t.textSoft }}>{Math.round((d.value / Math.max(1, value)) * 100)}%</span><span className="font-semibold text-end" style={{ minWidth: 92 }}>{money(d.value)}</span>
+                </div>))}
+            </div></>}
+          {assets.length > 0 && <><Sec>{L("One by one", "واحد واحد")}</Sec>
+            <Box>{assets.map((a, i) => { const g = assetGain(a); return <Item key={a.id} last={i === assets.length - 1} title={a.name} value={money(a.currentValue)} onClick={() => (onOpen ? onOpen(a) : onEdit(a))}
+              sub={a.type === "gold" && a.weightGrams > 0 ? `${fmtNum(a.weightGrams)} ${L("g", "جرام")}${a.karat ? L(`, ${karatOf(a)}k`, `، عيار ${karatOf(a)}`) : ""}` : typeName(a.type)}
+              valueSub={g != null && Math.abs(g) >= 1 ? <span style={{ color: g >= 0 ? t.green : t.red }}><Num>{g >= 0 ? "+" : "−"}{money(Math.abs(g))}</Num></span> : ""} />; })}</Box></>}
+          {inv.length > 0 && <><Sec>{L("Stocks and funds", "أسهم وصناديق")}</Sec>
+            <Box>{inv.map((a, i) => { const put = accountBalance(state, a.id), val = accountValue(state, a.id), g = val - put; return <Item key={a.id} last={i === inv.length - 1} title={a.name} value={money(val)} onClick={() => onOpenAccount?.(a)}
+              sub={L(`You put in ${money(put)}${a.currency && a.currency !== cur ? ` ${a.currency}` : ""}`, `حطيت ${money(put)}${a.currency && a.currency !== cur ? ` ${a.currency}` : ""}`)} valueSub={Math.abs(g) >= 1 ? <span style={{ color: g >= 0 ? t.green : t.red }}><Num>{g >= 0 ? "+" : "−"}{money(Math.abs(g))}</Num></span> : ""} />; })}</Box></>}
+          {hasGold && onToggleGoldAuto && (
+            <button onClick={() => onToggleGoldAuto(!on)} aria-pressed={on} className="px-4 mt-8 w-full flex items-center justify-between gap-4 text-start">
+              <span><span className="block text-[15px]">{L("Update the gold value every morning", "حدّث قيمة الدهب كل يوم الصبح")}</span>
+                <span className="block text-[12.5px] mt-0.5" style={{ color: t.textSoft }}>{ga.p24 ? L(`24k is ${fmtNum(ga.p24)} a gram today, before the shop’s margin`, `عيار 24 النهارده ${fmtNum(ga.p24)} للجرام، من غير مصنعية`) : L("From today’s price per gram", "من سعر الجرام النهارده")}</span></span>
+              <span className="shrink-0 rounded-full relative" style={{ width: 44, height: 26, background: on ? t.ink : t.lineStrong, transition: "background .2s" }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 20, height: 20, left: on ? 21 : 3, transition: "left .2s" }} /></span>
+            </button>)}
+        </div>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <div className="px-4 pt-6 flex items-center justify-between">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Assets</div>
-        <button onClick={onAdd} className="p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
+      <div className="l-head px-4 pt-6 flex items-center justify-between">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Assets</div>
+        <button onClick={onAdd} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
           <Plus size={17} color={t.text} />
         </button>
       </div>
@@ -342,7 +387,7 @@ export default function AssetsScreen({ state, fxRates = {}, onAdd, onEdit, onSel
             </div>
           )}
 
-          <div className="px-4 mt-4 flex flex-col gap-3">
+          <div className="l-list px-4 mt-4 flex flex-col gap-3">
             {assets.map((a) => {
               const meta = ASSET_TYPES.find((tp) => tp.id === a.type) || ASSET_TYPES[0];
               const Icon = meta.icon;
@@ -411,29 +456,31 @@ export function AssetPage({ state, assetId, onEdit, onSell }) {
   const links = Object.entries(state.meta.extras?.assetLinks || {}).filter(([, aid]) => aid === a.id).map(([pid]) => state.recurringPayments.find((r) => r.id === pid)).filter(Boolean);
   const ga = state.meta.extras?.goldAuto;
   const Line = ({ k, v }) => <div className="flex justify-between gap-3 py-2.5 text-[13.5px]" style={{ borderBottom: `1px solid ${t.line}` }}><span style={{ color: t.textSoft }}>{k}</span><span className="font-semibold text-end">{v}</span></div>;
+  const pct = a.costBasis > 0 ? ((Math.abs(g) / a.costBasis) * 100).toFixed(1) : 0;
   return (
-    <Screen>
-      <div className="px-4 pt-5">
+    <Screen band={{ look: "gold", seal: "sun", name: a.name, amount: a.currentValue || 0, sub: L(`${state.meta.currency}, ${typeName(a.type).toLowerCase()}`, `${state.meta.currency}، ${typeName(a.type)}`),
+      foot: a.costBasis > 0 && Math.abs(g) >= 1 ? L(`${g >= 0 ? "Up" : "Down"} ${money(Math.abs(g))} on what you paid (${pct}%)`, `${g >= 0 ? "زاد" : "قلّ"} ${money(Math.abs(g))} على اللي دفعته (${pct}%)`) : null }}>
+      {!t.lux && <div className="px-4 pt-5">
         <div className="text-[22px] font-bold leading-tight" style={{ fontFamily: FONT_DISPLAY }}><bdi data-no-tr>{a.name}</bdi></div>
         <div className="text-[12.5px] mt-1" style={{ color: t.textSoft }}>{meta.label}</div>
-      </div>
+      </div>}
       <div className="px-4 mt-4">
-        <Card className="p-4">
+        {!t.lux && <Card className="p-4">
           <div className="text-[12.5px]" style={{ color: t.textSoft }}>Value now</div>
           <div className="mt-0.5"><Amount value={a.currentValue || 0} size="xl" /> <span className="text-[13px]" style={{ color: t.textSoft }}>{state.meta.currency}</span></div>
           {a.costBasis > 0 && <div className="text-[12.5px] mt-1" style={{ color: g >= 0 ? t.green : t.red }}>{g >= 0 ? "▲ +" : "▼ −"}{fmtNum(Math.abs(Math.round(g)))} ({((g / a.costBasis) * 100).toFixed(1)}%) vs what you paid</div>}
-        </Card>
+        </Card>}
         <Card className="px-4 py-1.5 mt-3">
           <Line k="Paid" v={a.costBasis > 0 ? fmtNum(Math.round(a.costBasis)) : "—"} />
           {a.purchaseDate && <Line k="Since" v={fmtDate(a.purchaseDate, { day: "numeric", month: "short", year: "numeric" })} />}
-          {a.weightGrams > 0 && <Line k="Weight" v={`${fmtNum(a.weightGrams)} g${a.karat ? ` · ${a.karat}K` : ""}`} />}
+          {a.weightGrams > 0 && <Line k="Weight" v={`${fmtNum(a.weightGrams)} g${a.karat ? `${t.lux ? ", " : " · "}${karatOf(a)}k` : ""}`} />}
           {a.type === "gold" && a.weightGrams > 0 && <Line k="Price" v={ga && !ga.off ? "Updates every morning" : "Updated by hand"} />}
           {links.length > 0 && <Line k="Grows with" v={<bdi>{links.map((r) => r.name).join(", ")}</bdi>} />}
           {a.notes && <Line k="Notes" v={<bdi>{a.notes}</bdi>} />}
         </Card>
-        <div className="flex gap-2 mt-3">
-          <button onClick={() => onEdit(a)} className="flex-1 py-3 rounded-2xl text-[14px] font-semibold" style={{ background: t.card, border: `1px solid ${t.line}`, color: t.ink }}>Edit</button>
-          <button onClick={() => onSell(a)} className="flex-1 py-3 rounded-2xl text-[14px] font-semibold" style={{ background: t.bgAlt, color: t.text }}>Sell</button>
+        <div className={t.lux ? "flex gap-2 mt-8" : "flex gap-2 mt-3"}>
+          <button onClick={() => onEdit(a)} className="l-btn flex-1 py-3 rounded-2xl text-[14px] font-semibold" style={{ background: t.lux ? t.ink : t.card, border: `1px solid ${t.lux ? t.ink : t.line}`, color: t.lux ? "#fff" : t.ink }}>Edit</button>
+          <button onClick={() => onSell(a)} className="l-btn flex-1 py-3 rounded-2xl text-[14px] font-semibold" style={{ background: t.lux ? "transparent" : t.bgAlt, border: t.lux ? `1px solid ${t.lineStrong}` : "none", color: t.text }}>Sell</button>
         </div>
       </div>
     </Screen>

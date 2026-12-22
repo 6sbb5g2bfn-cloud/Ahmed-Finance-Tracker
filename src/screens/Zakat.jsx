@@ -1,15 +1,20 @@
 import { useState, useMemo } from "react";
 import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, FREQUENCIES } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
 import { zakatConfig, zakatDate, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
+import { L } from "../lib/i18n";
+import { fmtDate } from "../lib/utils";
+import { Moons, hijri } from "../components/HomeWallet";
+import { Two, money } from "../components/Wallet";
+import { dot, plain } from "../components/Ledger";
 import { Screen, SectionTitle, Card, Amount, IconBadge, FieldLabel, TextInput, PrimaryButton, GhostButton, CountUp } from "../components/ui";
 
 function Toggle({ on, onChange }) {
   const t = useTheme();
   return (
-    <button onClick={() => onChange(!on)} className="relative rounded-full shrink-0" style={{ width: 42, height: 24, background: on ? t.green : t.lineStrong, transition: "background .2s" }}>
+    <button onClick={() => onChange(!on)} className="relative rounded-full shrink-0" style={{ width: 42, height: 24, background: on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.lineStrong, transition: "background .2s" }}>
       <span className="absolute rounded-full" style={{ top: 3, left: on ? 21 : 3, width: 18, height: 18, background: "#fff", transition: "left .2s" }} />
     </button>
   );
@@ -41,7 +46,7 @@ function LineRow({ label, sub, amount, toggle, last, children }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[14px] font-medium truncate">{label}</div>
-          {sub && <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{sub}</div>}
+          {sub && <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{plain(t, sub)}</div>}
         </div>
         <div className="flex items-center gap-3">
           <Amount value={Math.abs(amount)} size="sm" tone={amount < 0 ? "neg" : undefined} prefix={amount < 0 ? "-" : ""} />
@@ -77,7 +82,7 @@ function PaymentsBox({ paid, due, remaining, liveZakat, cur, onRecord, onRemove,
           </div>
           {Math.abs(liveZakat - due) >= 1 && (
             <button onClick={onRecalc} className="w-full px-4 pb-3 text-left text-[12px]" style={{ color: t.ink }}>
-              Today's figures give {fmtNum(liveZakat)} — use that as the amount due
+              Today's figures give {fmtNum(liveZakat)} . Use that as the amount due
             </button>
           )}
         </Card>
@@ -93,7 +98,7 @@ function PaymentsBox({ paid, due, remaining, liveZakat, cur, onRecord, onRemove,
               <span className="inline-flex items-center gap-1.5"><Check size={15} /> Record a payment</span>
             </PrimaryButton>
           </div>
-          <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Pay it all at once or in parts — each payment is saved as an expense under صدقة وزكاة.</div>
+          <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>Pay it all at once or in parts. Each payment is saved as an expense under صدقة وزكاة.</div>
         </>
       )}
     </div>
@@ -189,10 +194,16 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
     save({ recurringRoles: roles });
   };
 
+  const part = paid?.total > 0 && !paid.done, on = fmtDate(Z.iso, { day: "numeric", month: "long" });
   return (
-    <Screen>
-      <div className="px-4 pt-6">
-        <div className="text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Zakat</div>
+    <Screen band={{ look: "iris", seal: "moon", name: L("Zakat", "الزكاة"), amount: part ? remaining : paid?.done ? paid.total : res.zakat,
+      sub: paid?.done ? L(`${cur}, paid in full`, `${cur}، اتدفعت كلها`) : part ? L(`${cur} left, ${money(paid.total)} paid`, `${cur} باقي، اتدفع ${money(paid.total)}`)
+        : L(`${cur}, 2.5% of ${money(Math.max(0, res.base))}${res.stocks ? ` and ${fmtNum(res.stocks)} on stocks` : ""}`, `${cur}، 2.5% من ${money(Math.max(0, res.base))}${res.stocks ? ` و${fmtNum(res.stocks)} على الأسهم` : ""}`),
+      foot: paid?.done ? null : <>{days > 0 && days <= 60 && <Moons from={todayISO()} to={Z.iso} color="#26285C" />}
+        <Two look="iris" start={L(`Due ${on}, ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`, `ميعادها ${on}، ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`)} end={days > 1 ? L(`${days} days left`, `فاضل ${days} يوم`) : days === 1 ? L("1 day left", "فاضل يوم") : days === 0 ? L("Due today", "مستحقة النهارده") : L("Past due", "عدّى ميعادها")} /></> }}>
+      {!t.lux && <>
+      <div className="l-head px-4 pt-6">
+        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Zakat</div>
       </div>
 
       {/* hero */}
@@ -204,10 +215,11 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
             2.5% of {fmtNum(Math.max(0, res.base))}{res.stocks ? ` + ${fmtNum(res.stocks)} on stocks` : ""}
           </div>
           <div className="mt-3 text-[12px] font-medium">
-            {paid?.done ? `Paid in full · ${fmtNum(paid.total)}` : paid?.total > 0 ? `Paid ${fmtNum(paid.total)} · ${fmtNum(remaining)} left` : days > 0 ? `${days} days to go — figures update until then` : days === 0 ? "Due today" : "Due — not marked paid yet"}
+            {paid?.done ? `Paid in full · ${fmtNum(paid.total)}` : paid?.total > 0 ? `Paid ${fmtNum(paid.total)} · ${fmtNum(remaining)} left` : days > 0 ? `${days} days to go. Figures update until then` : days === 0 ? "Due today" : "Due, not marked paid yet"}
           </div>
         </div>
       </div>
+      </>}
 
       {/* gold price */}
       <SectionTitle>Gold price on the day</SectionTitle>
@@ -217,7 +229,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
           onCommit={(v) => save({ goldPrice24: v, goldPriceDate: v ? todayISO() : null })} />
         <div className="mt-1.5 text-[11px]" style={{ color: res.goldMissing ? t.red : t.textFaint }}>
           {res.goldMissing ? "Type the price to value your gold by weight." :
-            `21k ${fmtNum(p24 * 21 / 24)} · 18k ${fmtNum(p24 * 18 / 24)}${cfg.goldPriceDate ? ` · entered ${fmtDateLong(cfg.goldPriceDate)}` : ""}`}
+            p24 > 0 && plain(t, `21k ${fmtNum(p24 * 21 / 24)} · 18k ${fmtNum(p24 * 18 / 24)}${cfg.goldPriceDate ? ` · entered ${fmtDateLong(cfg.goldPriceDate)}` : ""}`)}
         </div>
       </Card></div>
 
@@ -240,7 +252,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
           <SectionTitle right={<span className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(sum("assets"))}</span>}>Assets for sale</SectionTitle>
           <div className="px-4"><Card>
             {by("assets").map((l, i, a) => (
-              <LineRow key={l.id} label={l.label} sub={l.included ? "For sale — counted at this value" : "Kept / for use — not counted"} amount={l.included ? l.amount : 0} last={i === a.length - 1}
+              <LineRow key={l.id} label={l.label} sub={l.included ? "For sale, counted at this value" : "For your own use, not counted"} amount={l.included ? l.amount : 0} last={i === a.length - 1}
                 toggle={<Toggle on={l.included} onChange={(on) => save({ assetModes: { ...cfg.assetModes, [l.id]: on ? "forSale" : "skip" } })} />}>
                 {l.included && (
                   <div className="mt-2">
@@ -275,13 +287,13 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[14px] font-medium truncate">{r.name}</div>
-                  <div className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(r.amount)} · {r.frequency}{r.endDate ? ` · until ${fmtDateLong(r.endDate)}` : ""}</div>
+                  <div className="text-[12px]" style={{ color: t.textSoft }}>{fmtNum(r.amount)}{dot(t)}{FREQUENCIES.find((x) => x.id === r.frequency)?.label.toLowerCase()}{r.endDate ? `${dot(t)}until ${fmtDateLong(r.endDate)}` : ""}</div>
                 </div>
                 {line && <Amount value={Math.abs(line.amount)} size="sm" tone={line.amount < 0 ? "neg" : undefined} prefix={line.amount < 0 ? "-" : ""} />}
               </div>
               <div className="mt-2"><Pills value={role.role || ""} onChange={(v) => setRole(r.id, { role: v || null })}
                 options={[{ id: "", label: "Not counted" }, { id: "jamiya", label: "Jamʿiya" }, { id: "loan", label: "Loan" }]} /></div>
-              {line && <div className="mt-1.5 text-[11px]" style={{ color: line.sub?.startsWith("Set") || line.sub?.includes("set its") ? t.red : t.textSoft }}>{line.sub}</div>}
+              {line && <div className="mt-1.5 text-[11px]" style={{ color: line.sub?.startsWith("Set") || line.sub?.includes("set its") ? t.red : t.textSoft }}>{plain(t, line.sub)}</div>}
               {role.role === "jamiya" && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <div>
@@ -300,7 +312,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
                       <option value="">Nothing in particular</option>
                       {recurring.filter((x) => x.id !== r.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
-                    {cover && <div className="mt-1.5 text-[11px]" style={{ color: t.textSoft }}>{cover.label}: −{fmtNum(Math.abs(cover.amount))} · {cover.sub}</div>}
+                    {cover && <div className="mt-1.5 text-[11px]" style={{ color: t.textSoft }}>{cover.label}: −{fmtNum(Math.abs(cover.amount))}{dot(t)}{plain(t, cover.sub)}</div>}
                   </div>
                 </div>
               )}
@@ -326,7 +338,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
       <div className="px-4"><Card className="p-4">
         <FieldLabel>Zakat on your stocks ({cur})</FieldLabel>
         <NumField key={`s${cfg.stocksZakat}`} value={cfg.stocksZakat || ""} placeholder="e.g. 749.41" onCommit={(v) => save({ stocksZakat: v || 0 })} />
-        <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>The total from Borsa Halal for your shares on the day — added to your zakat as is.</div>
+        <div className="mt-1.5 text-[11px]" style={{ color: t.textFaint }}>The total from Borsa Halal for your shares on the day. It's added to your zakat as is.</div>
       </Card></div>
 
       {/* extras */}
