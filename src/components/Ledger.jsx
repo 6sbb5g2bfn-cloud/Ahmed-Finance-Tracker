@@ -64,7 +64,7 @@ export function SealLoader({ t }) {
   return (
     <div className="flex flex-col items-center justify-center" style={{ minHeight: "100vh", background: t.bg, color: t.text, fontFamily: FONT_UI }} role="status" aria-label={L("Loading", "بيحمّل")}>
       <svg className="l-draw" width="116" height="116" viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth=".9" aria-hidden="true">
-        <path d={sealPath("rosette")} /><circle cx="48" cy="48" r="41" /><circle cx="48" cy="48" r="45.5" />
+        <path d={sealPath("mark")} /><circle cx="48" cy="48" r="41" /><circle cx="48" cy="48" r="45.5" />
       </svg>
       <div className="mt-6 text-[17px]" data-no-tr>Mega Ledger</div>
     </div>

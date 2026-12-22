@@ -30,6 +30,9 @@ const SEALS = {
   waves: () => times(12, (i) => `M-4 ${f1(8 + i * 7.3)}${`q6 ${f1(-(3 + i * 0.32))} 12 0t12 0`.repeat(5)}`),
   arches: () => times(6, (i) => { const r = f1(5 + i * 6.2); return `M${f1(48 - r)} 92V56a${r} ${r} 0 0 1 ${f1(2 * r)} 0V92`; }) + "M4 78H96",
   rosette: () => times(10, (i) => { const a = (i * 18 * Math.PI) / 180, x = 39 * Math.cos(a), y = 39 * Math.sin(a); return `M${f1(48 - x)} ${f1(48 - y)}a39 13 ${i * 18} 1 0 ${f1(2 * x)} ${f1(2 * y)}a39 13 ${i * 18} 1 0 ${f1(-2 * x)} ${f1(-2 * y)}`; }),
+  // the app's own: the gold seal on the icon, as a line drawing
+  mark: () => times(10, (i) => { const a = (i * 18 * Math.PI) / 180, x = 39 * Math.cos(a), y = 39 * Math.sin(a); return `M${f1(48 - x)} ${f1(48 - y)}a39 25 ${i * 18} 1 0 ${f1(2 * x)} ${f1(2 * y)}a39 25 ${i * 18} 1 0 ${f1(-2 * x)} ${f1(-2 * y)}`; })
+    + "M32.7 34.1L38.8 34.1L48 52.3L57.2 34.1L63.3 34.1L63.3 61.9L58.4 61.9L58.4 41.5L49.7 59.1L46.3 59.1L37.6 41.5L37.6 61.9L32.7 61.9Z",
   rise: () => times(11, (i) => `M2 ${f1(84 - i * 0.6)}C38 ${f1(83 - i * 1.2)} 62 ${f1(80 - i * 4.4)} 94 ${f1(84 - i * 8.4)}`),
   bank: () => [31, 23, 15].map((w) => `M${48 - w} 38L48 ${f1(38 - w * 0.52)}L${48 + w} 38Z`).join("") + "M15 42H81M17 45.5H79"
     + [22, 35, 48, 61, 74].flatMap((x) => [-3, 0, 3].map((o) => `M${x + o} 45.5V68`)).join("") + "M17 68H79M14 72H82M10 76H86",

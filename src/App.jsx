@@ -49,6 +49,7 @@ import Tour from "./components/Tour";
 import { loadAppearance, saveAppearanceLocal, applyFonts, themeTokens, themeForcesDark, isLux } from "./lib/appearance";
 import { buildWrapped, lastMonthKey } from "./lib/wrapped";
 import LockScreen from "./components/LockScreen";
+import { closeOpening } from "./lib/opening";
 import { registerFaceId } from "./lib/webauthn";
 import { enablePush, disablePush } from "./lib/push";
 
@@ -76,6 +77,8 @@ export default function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, sess) => setSession(sess));
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => { if (session === null) closeOpening(); }, [session]);
 
   if (session === undefined) {
     const mine = loadAppearance();
@@ -216,6 +219,7 @@ function FinanceApp({ userId, userEmail }) {
   useEffect(() => {
     if (appState && locked === null) setLocked(!!appState.meta.faceIdEnabled);
   }, [appState, locked]);
+  useEffect(() => { if (locked !== null || loadError) closeOpening(); }, [locked, loadError]); // the first page is there: lift the opening sheet
 
   // Fetch a live rate for every distinct foreign-currency account, once, whenever
   // the set of currencies in use changes - not on every appState update, so this

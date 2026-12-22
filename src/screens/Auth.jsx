@@ -1,14 +1,15 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { LIGHT, FONT_UI } from "../lib/constants";
 import { applyFonts, isLux, loadAppearance, themeTokens } from "../lib/appearance";
 import { L, setLang } from "../lib/i18n";
 import { PrimaryButton, FieldLabel, TextInput } from "../components/ui";
-import { Seal } from "../components/Wallet";
+import { closeOpening, INK_SHEET, sealTop, statusColor } from "../lib/opening";
 import { ThemeCtx } from "../context/ThemeContext";
 
-/* The door to the app wears the ledger look for everyone: nobody's own theme is known yet. */
+/* The door to the app: the opening sheet with its gold seal, and the form on paper. It wears
+   the ledger look for everyone, as nobody's own theme is known yet. */
 const t = themeTokens(LIGHT, { theme: "ledger" }, false);
 
 export default function Auth() {
@@ -26,6 +27,16 @@ export default function Auth() {
     root.classList.add("lux");
     return () => { root.classList.toggle("lux", isLux(mine)); };
   }, [mine]);
+  // the seal glides up from where the opening page had it, and the paper comes up under it
+  const seal = useRef(null), paper = useRef(null);
+  useLayoutEffect(() => {
+    const was = document.getElementById("opening") && sealTop();
+    statusColor(INK_SHEET); closeOpening(true);
+    if (!was || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || !seal.current?.animate) return;
+    const y = typeof was === "number" ? was : window.innerHeight * 0.475, box = seal.current.getBoundingClientRect(), ease = "cubic-bezier(.2,.8,.2,1)";
+    seal.current.animate([{ transform: `translateY(${y - 105 - box.top}px)` }, { transform: "none" }], { duration: 700, easing: ease });
+    paper.current.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 700, easing: ease });
+  }, []);
 
   const joining = mode === "signup";
   const canSubmit = email.trim().length > 3 && password.length >= 6 && !busy;
@@ -49,12 +60,10 @@ export default function Auth() {
 
   return (
     <ThemeCtx.Provider value={t}>
-      <main className="min-h-screen flex flex-col justify-center px-6 py-10" data-no-tr style={{ background: t.bg, color: t.text, fontFamily: FONT_UI }}>
-        <form onSubmit={submit} className="w-full mx-auto" style={{ maxWidth: 380 }}>
-          <Seal kind="rosette" color="#5E7FB8" size={104} />
-          <h1 className="l-title mt-6">Mega Ledger</h1>
-
-          <div className="mt-10"><FieldLabel>{L("Email", "الإيميل")}</FieldLabel>
+      <main className="ink-sheet min-h-screen flex flex-col overflow-hidden" data-no-tr style={{ fontFamily: FONT_UI, paddingTop: "env(safe-area-inset-top)" }}>
+        <h1 className="flex-1 flex items-center justify-center" style={{ minHeight: 300 }}><img ref={seal} src="/launch/seal.webp" alt="Mega Ledger" width="230" height="300" style={{ width: 230, height: 300, marginTop: 14 }} /></h1>
+        <form ref={paper} onSubmit={submit} className="w-full mx-auto px-6 pt-9" style={{ maxWidth: 480, background: t.bg, color: t.text, borderRadius: "24px 24px 0 0", paddingBottom: "calc(env(safe-area-inset-bottom) + 28px)" }}>
+          <div><FieldLabel>{L("Email", "الإيميل")}</FieldLabel>
             <TextInput value={email} onChange={setEmail} placeholder="you@example.com" type="email" autoFocus /></div>
           <div className="mt-6"><FieldLabel>{L("Password", "كلمة السر")}</FieldLabel>
             <TextInput value={password} onChange={setPassword} placeholder={L("At least 6 characters", "6 حروف على الأقل")} type="password" /></div>
