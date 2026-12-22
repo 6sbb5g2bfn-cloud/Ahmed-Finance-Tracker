@@ -16,6 +16,7 @@ const fullDay = (iso) => fmtDate(iso, { weekday: "long", day: "numeric", month: 
 
 const B = ({ n, cur }) => <Num><b style={{ fontWeight: useTheme().lux ? 500 : 700 }}>{fmtNum(Math.abs(n) >= 100 ? Math.round(n) : n)}{cur ? `\u00A0${cur}` : ""}</b></Num>;
 const N = ({ children }) => <bdi>{children}</bdi>;
+const tags = (list) => list.map((name, i) => <N key={i}>{name}</N>);
 function P({ children, top = 20 }) {
   const t = useTheme();
   return <p className={t.lux ? "text-[18px]" : "text-[17px]"} style={{ marginTop: top, lineHeight: t.lux ? "31px" : "29px", fontWeight: t.lux ? 300 : 400, textWrap: "pretty" }}>{children}</p>;
@@ -89,7 +90,7 @@ export default function LetterScreen({ state, fxRates, date, onSeen, onOpenTx, o
   const cur = (c) => (c && c !== main ? c : "");
   const due = !now ? [] : comingUp(state, fxRates, 7, today).filter((x) => !x.income && x.kind !== "salary" && x.date >= today);
   const when = (iso) => { const n = daysBetween(today, iso); return n === 0 ? L("today", "النهارده") : n === 1 ? L("tomorrow", "بكرة") : n < 7 ? L(`on ${weekday(iso)}`, `يوم ${weekday(iso)}`) : L(`on ${fullDay(iso)}`, `يوم ${fullDay(iso)}`); };
-  const names = (list) => join(list.length > 3 ? [...list.slice(0, 2).map((x) => <N>{x.name}</N>), L(`${list.length - 2} more`, `${list.length - 2} تانيين`)] : list.map((x) => <N>{x.name}</N>));
+  const names = (list) => join(list.length > 3 ? [...tags(list.slice(0, 2).map((x) => x.name)), L(`${list.length - 2} more`, `${list.length - 2} تانيين`)] : tags(list.map((x) => x.name)));
   const total = (list) => { const one = list.every((x) => x.cur === list[0].cur); return <B n={one ? list.reduce((s, x) => s + x.amount, 0) : about(list.reduce((s, x) => s + x.main, 0))} cur={one ? cur(list[0].cur) : ""} />; };
   const first = due.filter((x) => x.date === due[0].date), then = due.filter((x) => x.date !== due[0].date), end = then[then.length - 1]?.date;
   const next = !due.length ? null : <>
@@ -97,16 +98,17 @@ export default function LetterScreen({ state, fxRates, date, onSeen, onOpenTx, o
       : L(<>Next are {names(first)}, {total(first)} in all {when(first[0].date)}.</>, <>الجاي {names(first)}، {total(first)} في المجموع {when(first[0].date)}.</>)}
     {then.length > 0 && L(<> Then {total(then)} {then[0].date === end ? when(end) : `by ${weekday(end)}`} for {names(then)}.</>, <> وبعد كده {total(then)} {then[0].date === end ? when(end) : `لحد ${weekday(end)}`}: {names(then)}.</>)}
   </>;
-  const need = {};
-  for (const x of due) if (x.ref?.accountId) need[x.ref.accountId] = (need[x.ref.accountId] || 0) + x.amount;
-  const pays = Object.entries(need).map(([id, n]) => { const acc = state.accounts.find((c) => c.id === id); return acc && { acc, n, has: accountBalance(state, id), card: acc.type === "credit" }; }).filter(Boolean);
+  const pays = [...new Set(due.map((x) => x.ref?.accountId))].map((id) => state.accounts.find((c) => c.id === id)).filter(Boolean).map((acc) => {
+    const c = acc.currency || main, n = due.filter((x) => x.ref?.accountId === acc.id).reduce((s, x) => s + (x.cur === c ? x.amount : x.main / (c === main ? 1 : fxRates[c] || 1)), 0);
+    return { acc, n, has: accountBalance(state, acc.id), card: acc.type === "credit" };
+  });
   const short = pays.filter((x) => !x.card && x.has < x.n), many = short.length > 1;
   const holds = (x) => {
     const n = <Num>{money(x.has)}{cur(x.acc.currency) && `\u00A0${x.acc.currency}`}</Num>;
     return Math.round(x.has) === 0 ? L(<><N>{x.acc.name}</N> is empty</>, <><N>{x.acc.name}</N> فاضي</>) : L(<><N>{x.acc.name}</N> holds {n}</>, <><N>{x.acc.name}</N> فيه {n}</>);
   };
   const ready = !due.length || !pays.length ? null
-    : short.length > 2 ? L(<> {short.length} accounts need a transfer first: {join(short.map((x) => <N>{x.acc.name}</N>))}.</>, <> {short.length} حسابات محتاجة تحويل الأول: {join(short.map((x) => <N>{x.acc.name}</N>))}.</>)
+    : short.length > 2 ? L(<> {short.length} accounts need a transfer first: {join(tags(short.map((x) => x.acc.name)))}.</>, <> {short.length} حسابات محتاجة تحويل الأول: {join(tags(short.map((x) => x.acc.name)))}.</>)
       : short.length ? <> {join(short.map(holds))}{many ? L(", so both need a transfer first.", "، فالاتنين محتاجين تحويل الأول.") : L(", so it needs a transfer first.", "، فمحتاج تحويل الأول.")}</>
         : pays.length && due.every((x) => x.ref?.accountId) ? (due.length === 1 ? L(" The money for it is already there.", " وفلوسه موجودة.") : L(" The money for them is already there.", " وفلوسهم موجودة.")) : null;
 
