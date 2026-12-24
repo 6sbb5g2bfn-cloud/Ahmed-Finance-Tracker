@@ -38,33 +38,19 @@ export function IconBadge({ children, bg, size = 34 }) {
    (Home › Wealth › Accounts). Every page shows it on top, with a back button. */
 export const NavCtx = createContext(null);
 
-// The pages next to this one, in the place the menu keeps them. They take the trail's line.
-function Tabs({ nav, ink, soft }) {
-  const box = useRef(null), [more, setMore] = useState([false, false]); // tabs hidden before, and after
-  const see = () => { const el = box.current; if (!el) return; const x = Math.abs(el.scrollLeft), max = el.scrollWidth - el.clientWidth; setMore((m) => (m[0] === x > 3 && m[1] === x < max - 3 ? m : [x > 3, x < max - 3])); };
-  const fade = `linear-gradient(to ${L("right", "left")}, ${more[0] ? "transparent, #000 26px" : "#000, #000"}, ${more[1] ? "#000 calc(100% - 34px), transparent" : "#000, #000"})`;
-  useEffect(() => { const el = box.current, on = el?.querySelector("[aria-current]"); if (on) el.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - el.getBoundingClientRect().left - el.offsetWidth / 2; see(); }, [nav.at]);
-  return (
-    <div ref={box} onScroll={see} className="flex-1 min-w-0 flex overflow-x-auto" style={{ gap: 20, scrollbarWidth: "none", maskImage: fade, WebkitMaskImage: fade }}>
-      {nav.tabs.map(([id, name]) => { const on = id === nav.at; return (
-        <button key={id} onClick={() => !on && nav.onTab(id)} aria-current={on ? "page" : undefined} className="relative shrink-0 text-[14.5px] active:opacity-60" style={{ minHeight: 44, color: on ? ink : soft, fontWeight: on ? 600 : 400 }}>{name}{on && <span className="absolute inset-x-0" style={{ bottom: 8, height: 1.5, borderRadius: 1, background: ink }} />}</button>); })}
-    </div>
-  );
-}
-
 export function NavTrail({ look, right }) {
   const t = useTheme();
   const nav = useContext(NavCtx);
   const deep = !!nav && nav.trail.length > 1;
   if (t.lux) {
     // The page's own name is printed right under this, so the trail stops at the page before it.
-    if (!deep && !right && !nav?.tabs) return <div style={{ height: 14 }} />;
+    if (!deep && !right) return <div style={{ height: 14 }} />;
     const ink = look ? POT_LOOKS[look].ink : t.text, soft = look ? POT_LOOKS[look].sub : t.textSoft;
     return (
       <div className="px-5 flex items-center justify-between gap-3" data-no-tr style={{ minHeight: 52, color: ink }}>
-        <div className={`flex items-center min-w-0 ${nav?.tabs ? "flex-1" : ""}`}>
+        <div className="flex items-center min-w-0">
           {deep && <button onClick={nav.onBack} aria-label={L("Back", "رجوع")} className="shrink-0 flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44, marginInlineStart: -15 }}><ChevronLeft size={24} /></button>}
-          {nav?.tabs ? <Tabs nav={nav} ink={ink} soft={soft} /> : deep && nav.trail.slice(0, -1).map((c, i) => (
+          {deep && nav.trail.slice(0, -1).map((c, i) => (
             <button key={i} onClick={() => nav.onJump(i)} className="text-[14px] truncate active:opacity-60" style={{ color: soft, maxWidth: nav.trail.length > 3 ? 110 : 210, minHeight: 44 }}>{i > 0 && <span className="mx-1.5">{L("›", "‹")}</span>}<bdi>{c}</bdi></button>
           ))}
         </div>
@@ -72,13 +58,7 @@ export function NavTrail({ look, right }) {
       </div>
     );
   }
-  if (!deep && !nav?.tabs) return null;
-  if (nav.tabs) return (
-    <div className="px-4 pt-3 flex items-center gap-3" data-no-tr>
-      {deep && <button onClick={nav.onBack} aria-label="Back" className="shrink-0 rounded-full flex items-center justify-center active:opacity-60" style={{ width: 36, height: 36, background: t.card, border: `1px solid ${t.line}` }}><ChevronLeft size={18} color={t.text} /></button>}
-      <Tabs nav={nav} ink={t.text} soft={t.textSoft} />
-    </div>
-  );
+  if (!deep) return null;
   return (
     <div className="px-4 pt-3 flex items-center gap-2.5" data-no-tr>
       <button onClick={nav.onBack} aria-label="Back" className="shrink-0 rounded-full flex items-center justify-center active:opacity-60"

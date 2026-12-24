@@ -20,7 +20,7 @@ const dayMonth = (iso) => fmtDate(iso, { day: "numeric", month: "long" });
 const AR_HIJRI = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
 export const hijri = (h) => `${h.d} ${L((HIJRI_MONTHS[h.m - 1] || "").replace("'", "’"), AR_HIJRI[h.m - 1])}`;
 
-function Cells({ look, items }) {
+export function Cells({ look, items }) {
   return (
     <div className="grid grid-cols-3" style={{ gap: "6px 10px" }}>
       {items.map((x) => (

@@ -1,3 +1,5 @@
+import { GroupPage, Inside, PlaceView } from "../places/ideas";
+import { names } from "../places/data";
 import { useMemo, useState } from "react";
 import { RefreshCw, ChevronLeft, ChevronRight, Users, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
@@ -55,7 +57,7 @@ export function houseMonth(shared, ownerId, key) {
       g.v += e.spent;
       const sub = t.categoryId && t.categoryId !== root ? cats.find((c) => c.id === t.categoryId)?.name : null;
       if (sub) g.subs[sub] = (g.subs[sub] || 0) + e.spent;
-      rows.push({ t, v: e.spent, path: categoryPath(cats, t.categoryId) || "Uncategorized", acc: accs.find((a) => a.id === t.accountId)?.name });
+      rows.push({ t, root, v: e.spent, path: categoryPath(cats, t.categoryId) || "Uncategorized", acc: accs.find((a) => a.id === t.accountId)?.name });
     }
   }
   const list = Object.values(groups).sort((a, b) => b.v - a.v).map((g, i) => ({ ...g, color: CATEGORY_HUES[i % CATEGORY_HUES.length], subs: Object.entries(g.subs).sort((a, b) => b[1] - a[1]) }));
@@ -203,7 +205,7 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
   );
 }
 
-export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend, onFix, onOpenOwn, startSending = false }) {
+export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend, onFix, onOpenOwn, startSending = false, group, onGroup }) {
   const t = useTheme();
   const owners = sharedOwners(shared);
   const [owner, setOwner] = useState(owners[0]?.id || null);
@@ -213,6 +215,7 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
   const [all, setAll] = useState(false);
   const [sending, setSending] = useState(startSending);
   const [shown, setShown] = useState(null); // the payment that's open
+  const [inGroup, setInGroup] = useState(null); // the category that's open
   const tap = (r) => (shared.self ? onOpenOwn?.(r.t) : setShown(r));
   const m = useMemo(() => (owner ? houseMonth(shared, owner, key) : null), [shared, owner, key]);
   const label = new Date(`${key}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
@@ -231,6 +234,22 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
   if (t.lux) {
     const now = key === thisMonthKey(), left = now ? m.balance : m.pot - m.spent - m.out, who = owners.find((o) => o.id === owner)?.name, cur = m.cur || "";
     const head = (s) => <h2 className="l-sec">{s}</h2>;
+    if (window.__idea) {
+      const day = (d) => fmtDate(d, { day: "numeric", month: "short" }), line = (r) => ({ id: r.t.id, title: r.t.notes || r.path, sub: `${day(r.t.date)}${r.t.notes ? `${L(", ", "، ")}\u2068${r.path}\u2069` : ""}`, value: fr(r.v), main: r.v, on: () => tap(r) });
+      const groups = [
+        m.groups.length && { id: "went", name: L("What it went on", "اتصرف في إيه"), ask: L("Where did most of it go?", "أكتر حاجة راحت فين؟"), answer: m.groups[0].name, askSub: `${fr(m.groups[0].v)}${m.groups[1] ? L(`, then \u2068${m.groups[1].name}\u2069`, `، وبعدها \u2068${m.groups[1].name}\u2069`) : ""}`, look: "peach", seal: "days", sealArg: { n: 12, done: Math.round(pct / 8.4) }, total: m.spent,
+          sub: names(m.groups.map((g) => ({ title: g.name }))),
+          rows: m.groups.map((g) => ({ id: g.id, title: g.name, value: fr(g.v), main: g.v, color: g.color, share: g.v / Math.max(1, m.spent), on: () => setInGroup(g) })) },
+        m.rows.length && { id: "pays", name: L("Payments", "المصاريف"), ask: L("What was the last payment?", "آخر حاجة اتدفعت إيه؟"), answer: m.rows[0].t.notes || m.rows[0].path, askSub: `${fr(m.rows[0].v)}${L(", ", "، ")}${day(m.rows[0].t.date)}`, look: "mauve", seal: "waves", total: null, rows: m.rows.map(line), sub: L(`${m.rows.length}, the last on ${day(m.rows[0].t.date)}`, `${m.rows.length}، آخرهم ${day(m.rows[0].t.date)}`) },
+        { id: "in", name: L("Came in", "دخل"), ask: L("How much went to it?", "اتبعت كام؟"), look: "sage", seal: "rise", total: m.moneyIn || null, answer: L("Nothing yet", "لسه"), plus: true, tone: m.moneyIn ? "pos" : "", sub: L(`${fr(m.opening)} from before`, `${fr(m.opening)} من قبل كدا`), rows: [...m.ins.map((x, i) => ({ id: `i${i}`, title: day(x.t.date), value: `+${fr(x.v)}`, main: x.v, tone: "pos" })), { id: "open", title: L("Left from last month", "فاضل من الشهر اللي فات"), value: fr(m.opening), main: m.opening }] },
+      ].filter(Boolean), g = group && groups.find((x) => x.id === group);
+      const p = { id: "home", look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), ask: L("How much is left at home?", "فاضل كام في البيت؟"), amount: left, sub: L(`${cur} left, with \u2068${who}\u2069`, `${cur} فاضل مع \u2068${who}\u2069`), groups,
+        foot: <><Bar look="rose" h={6} parts={[[pct, "#5C1F36"]]} /><Two look="rose" start={L(`${money(m.spent)} spent of ${money(m.pot)}`, `اتصرف ${money(m.spent)} من ${money(m.pot)}`)} end={label} /></>, more: [{ id: "re", label: busy ? L("Refreshing…", "بيتحدّث…") : L("Refresh", "حدّث"), on: async () => { setBusy(true); await onRefresh(); setBusy(false); } }] };
+      const send = onSend && myState && <div className="px-4" data-no-tr style={{ marginBottom: 18 }}>{sending ? <SendMoney myState={myState} fxRates={fxRates} accs={m.accs} onSend={onSend} onDone={() => setSending(false)} /> : <button onClick={() => setSending(true)} className="l-btn w-full" style={{ background: t.ink, color: "#fff" }}>{L("Send home money", "ابعت مصروف البيت")}</button>}</div>;
+      return <>{g ? <GroupPage g={g} /> : <PlaceView p={p} k={key} setK={setKey} action={send} onOpen={onGroup} />}
+        <Sheet open={!!inGroup} onClose={() => setInGroup(null)} title={inGroup?.name || ""}>{inGroup && <Inside g={{ look: "peach", rows: m.rows.filter((r) => r.root === inGroup.id).map((r) => ({ ...line(r), on: () => { setInGroup(null); tap(r); } })) }} />}</Sheet>
+        <Sheet open={!!shown} onClose={() => setShown(null)} title={L("Payment", "مصروف")}>{shown && <SharedPayment shared={shared} r={shown} owner={who} cur={cur} onFix={onFix} onClose={() => setShown(null)} />}</Sheet></>;
+    }
     return (
       <Screen band={{ look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), amount: left,
         sub: L(`${cur} left, with \u2068${who}\u2069`, `${cur} فاضل مع \u2068${who}\u2069`),

@@ -1,26 +1,19 @@
 import { L } from "./i18n";
-import { potsOn } from "./pots";
-import { isEmergencyConfigured } from "./emergency";
 
-/* The menu's few places. Pages about the same thing live in one of them and sit side by side as
-   tabs on top; Activity and Pots have the bar at the bottom. `look` and `seal` are how the card is
-   printed. A page you have nothing in yet isn't a tab: the menu's search still finds it. */
-export function placesOf(state) {
-  const has = (list) => (list || []).length > 0;
-  return [
-    { id: "money", name: L("My money", "فلوسي"), look: "teal", seal: "moire", about: L("Accounts, investing, assets, rates", "الحسابات، الاستثمار، الأصول، سعر الصرف"), tabs: [
-      ["wealth", L("Net worth", "صافي الثروة")], ["accounts", L("Accounts", "الحسابات")], ["investments", L("Investing", "الاستثمار")], ["assets", L("Assets", "الأصول")],
-      ...(potsOn(state) ? [] : [["funds", L("Pots", "الصناديق")]]), ...(isEmergencyConfigured(state) ? [["emergency", L("Emergency", "الطوارئ")]] : []), ["fx", L("Rates", "سعر الصرف")]] },
-    { id: "spent", name: L("This month", "الشهر ده"), look: "peach", seal: "days", about: L("Where it went, charts, Friday letter", "راحت فين، الرسوم، جواب الجمعة"), tabs: [
-      ["month", L("Spending", "المصروف")], ...(has(state.budgets) ? [["budgets", L("Budgets", "الميزانيات")]] : []), ["reports", L("Charts", "الرسوم")], ["letter", L("Friday letter", "جواب الجمعة")]] },
-    { id: "bills", name: L("Bills", "الفواتير"), look: "blue", seal: "bank", about: L("What’s coming, debts, subscriptions", "اللي جاي، الديون، الاشتراكات"), tabs: [
-      ["upcoming", L("Coming up", "الجاي")], ["recurring", L("All bills", "كل الفواتير")], ["debts", L("Debts", "الديون")], ["subscriptions", L("Subscriptions", "الاشتراكات")]] },
-    { id: "home", name: L("Home money", "مصروف البيت"), look: "rose", seal: "house", about: L("What’s left, and sending more", "فاضل كام، وتبعت منين"), tabs: [["household", L("Home money", "مصروف البيت")]] },
-    { id: "plan", name: L("Plans", "الخطط"), look: "iris", seal: "rise", about: L("Your notes, pay-off dates, what if", "ملاحظاتك، نهاية الالتزامات، ماذا لو"), tabs: [
-      ["plans", L("My plans", "خططي")], ...(has(state.savingsGoals) ? [["goals", L("Goals", "الأهداف")]] : []), ["freedom", L("Pay-off dates", "نهاية الالتزامات")], ["whatif", L("What if", "ماذا لو")]] },
-    { id: "zakat", name: L("Zakat", "الزكاة"), look: "sand", seal: "moon", about: L("When it’s due, and how much", "ميعادها، وعليك كام"), tabs: [["zakat", L("Zakat", "الزكاة")]] },
-    { id: "settings", name: L("Settings", "الإعدادات"), look: "sky", seal: "mark", about: L("Look, notifications, tools", "الشكل، الإشعارات، الأدوات"), tabs: [["settings", L("Settings", "الإعدادات")]] },
-  ];
-}
-// The tabs of the place a page belongs to (none when it's there alone).
-export const tabsFor = (state, id) => { const p = placesOf(state).find((x) => x.tabs.some(([t]) => t === id)); return p && p.tabs.length > 1 ? p.tabs : null; };
+/* The menu's few places. Each opens one page that holds everything about its subject, once.
+   `look` and `seal` are how its card is printed; `open` is the page. Activity and Pots have the bar
+   at the bottom. Pages that belong to a place but aren't its first one open from inside it, and the
+   menu's search finds them all by name. */
+export const placesOf = () => [
+  { id: "money", name: L("My money", "فلوسي"), look: "teal", seal: "moire", about: L("What you have, and where it is", "معاك كام، وهي فين"), open: ["place", { id: "money" }] },
+  { id: "spent", name: L("This month", "الشهر ده"), look: "peach", seal: "days", about: L("What you spent, and on what", "صرفت كام، وعلى إيه"), open: ["place", { id: "spent" }] },
+  { id: "bills", name: L("Bills", "الفواتير"), look: "blue", seal: "bank", about: L("What’s due, and when it ends", "عليك إيه، وبيخلص إمتى"), open: ["place", { id: "bills" }] },
+  { id: "home", name: L("Home money", "مصروف البيت"), look: "rose", seal: "house", about: L("What’s left, and sending more", "فاضل كام، وتبعت منين"), open: ["household", {}] },
+  { id: "plan", name: L("Plans", "الخطط"), look: "sand", seal: "rise", about: L("What you’re thinking about", "اللي بتفكر فيه"), open: ["plans", {}] },
+  { id: "zakat", name: L("Zakat", "الزكاة"), look: "iris", seal: "moon", about: L("When it’s due, and how much", "ميعادها، وعليك كام"), open: ["zakat", {}] },
+  { id: "settings", name: L("Settings", "الإعدادات"), look: "sky", seal: "mark", about: L("Look, notifications, tools", "الشكل، الإشعارات، الأدوات"), open: ["settings", {}] },
+];
+// Pages that now live inside a place: opening one from anywhere opens the place, at that part of it.
+const INSIDE = { wealth: ["money"], accounts: ["money", "spend"], investments: ["money", "inv"], month: ["spent"], upcoming: ["bills"], recurring: ["bills"], freedom: ["bills", "ends"] };
+export const placeFor = (id, params = {}) => { const p = INSIDE[id]; return p ? ["place", { id: p[0], ...(p[1] ? { start: p[1] } : {}), ...(params.key ? { month: params.key } : {}), name: placesOf().find((x) => x.id === p[0]).name }] : [id, params]; };
+export const placeOf = (id) => INSIDE[id]?.[0] || placesOf().find((x) => x.open[0] === id)?.id;

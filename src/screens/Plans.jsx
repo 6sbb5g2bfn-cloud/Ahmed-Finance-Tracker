@@ -3,13 +3,13 @@ import { ChevronRight, NotebookPen, PenLine, Plus, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtDate, uid } from "../lib/utils";
-import { L, isAr } from "../lib/i18n";
+import { L, WORDS, count, isAr } from "../lib/i18n";
 import { savedPlans, blankPlan, newLine, isBlank, planTotals, dueLines } from "../lib/plans";
 import { POT_LOOKS } from "../lib/pots";
 import { Screen, EmptyState, ConfirmDialog } from "../components/ui";
 import { AmountInput } from "../components/Calc";
 import { cardBg, money, Num } from "../components/Wallet";
-import { Head } from "./Hub";
+import { More } from "../places/ideas";
 import SketchBoard, { SketchView } from "../components/Sketch";
 
 /* خططي — a place to think out loud: write freely, add what may come in and go
@@ -20,22 +20,24 @@ const lookOf = (id) => LOOKS[[...id].reduce((s, c) => (s * 31 + c.charCodeAt(0))
 const leftLabel = (T) => (T.in > 0 ? (T.left >= 0 ? L("Left", "الباقي") : L("Short by", "ناقص")) : L("Going out", "خارج"));
 const leftValue = (T) => (T.in > 0 ? Math.abs(T.left) : T.out);
 
-export default function PlansScreen({ state, fxRates, onOpen }) {
+export default function PlansScreen({ state, fxRates, onOpen, onWhatIf }) {
   const t = useTheme();
   const plans = savedPlans(state), main = state.meta.currency;
   const add = () => onOpen(uid(), ""), draw = () => onOpen(uid(), "", true);
   const drawBtn = <button onClick={draw} className="flex-1 flex items-center justify-center gap-2 rounded-[18px] text-[15px] font-semibold active:opacity-70" style={{ minHeight: 52, color: t.text, border: `1px solid ${t.lineStrong}` }}><PenLine size={18} /> {L("Draw", "ارسم")}</button>;
   return (
-    <Screen>
-      {t.lux ? <Head note title={L("My plans", "خططي")} /> : <div className="px-4 pt-3 pb-1" data-no-tr>
+    <Screen band={{ look: "sand", seal: "rise", name: L("Plans", "الخطط"), text: plans.length ? count(plans.length, "plan", WORDS.plan) : L("A blank page", "ورقة فاضية"), sub: L("Room to think it through", "مساحة تفكّر فيها براحتك") }}>
+      {t.lux ? <div style={{ height: 8 }} /> : <div className="px-4 pt-3 pb-1" data-no-tr>
         <h1 className="text-[24px] font-bold" style={{ fontFamily: FONT_DISPLAY, lineHeight: "30px" }}>{L("My plans", "خططي")}</h1>
         <div className="text-[13px] mt-1" style={{ color: t.textSoft, lineHeight: "19px" }}>{L("A place to think. Nothing here is recorded or changes your numbers.", "مساحة للتفكير. مفيش حاجة هنا بتتسجل أو بتغيّر أرقامك.")}</div>
       </div>}
       {!plans.length ? <>
-        <EmptyState icon={<NotebookPen size={34} strokeWidth={1.3} />} title={L("What are you thinking about?", "بتفكر في إيه؟")}
+        {t.lux ? <div className="px-5" data-no-tr style={{ marginTop: 18 }}><div style={{ fontSize: 16, fontWeight: 500, lineHeight: "24px" }}>{L("What are you thinking about?", "بتفكر في إيه؟")}</div>
+          <div style={{ fontSize: 14, lineHeight: "22px", color: t.textSoft, marginTop: 5 }}>{L("The next salary and where it could go, a trip, a big buy. Write it down and it adds up for you.", "المرتب الجاي وممكن يروح فين، سفرية، حاجة كبيرة عايز تشتريها. اكتبها وهي تتجمع لوحدها.")}</div></div>
+        : <EmptyState icon={<NotebookPen size={34} strokeWidth={1.3} />} title={L("What are you thinking about?", "بتفكر في إيه؟")}
           subtitle={L("The next salary and where it could go, a trip, a big buy. Write it down and it adds up for you.", "المرتب الجاي وممكن يروح فين، سفرية، حاجة كبيرة عايز تشتريها. اكتبها وهي تتجمع لوحدها.")}
-          actionLabel={L("New plan", "خطة جديدة")} onAction={add} />
-        <div className="px-4 flex" data-no-tr>{drawBtn}</div>
+          actionLabel={L("New plan", "خطة جديدة")} onAction={add} />}
+        <div className="px-4 flex gap-2.5 mt-5" data-no-tr>{t.lux && <button onClick={add} className="flex-1 flex items-center justify-center gap-2 rounded-[18px] text-[15px] font-semibold active:opacity-80" style={{ minHeight: 52, background: t.ink, color: "#fff" }}><Plus size={18} /> {L("New plan", "خطة جديدة")}</button>}{drawBtn}</div>
       </> : (
         <div className="px-4 mt-4 flex flex-col gap-3" data-no-tr>
           {plans.map((p) => {
@@ -56,6 +58,7 @@ export default function PlansScreen({ state, fxRates, onOpen }) {
           <div className="flex gap-2.5"><button onClick={add} className="flex-1 flex items-center justify-center gap-2 rounded-[18px] text-[15px] font-semibold active:opacity-80" style={{ minHeight: 52, background: t.ink, color: "#fff" }}><Plus size={18} /> {L("New plan", "خطة جديدة")}</button>{drawBtn}</div>
         </div>
       )}
+      {t.lux && <More p={{ more: [{ id: "whatif", label: L("What if I spent less?", "ماذا لو صرفت أقل؟"), on: onWhatIf }] }} />}
     </Screen>
   );
 }

@@ -48,7 +48,8 @@ import BankScreen from "./screens/Bank";
 import { fromBank, learnCard } from "./lib/bank";
 import { feeEntry, feeOf, instaFee, withFees } from "./lib/fees";
 import { adjustCategory } from "./lib/match";
-import { tabsFor } from "./lib/places";
+import { placeFor } from "./lib/places";
+import PlaceScreen, { IdeaBar } from "./places/ideas";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
 import { potPatch, deposits, logged, movedFor, returnRows } from "./lib/potmoves";
@@ -121,7 +122,8 @@ function FinanceApp({ userId, userEmail }) {
   const [nav, setNav] = useState([{ id: "dashboard" }]);
   const route = nav[nav.length - 1];
   const activeTab = route.id;
-  const navigate = useCallback((id, params = {}) => setNav((n) => {
+  const navigate = useCallback((to, more = {}) => setNav((n) => {
+    const [id, params] = placeFor(to, more);
     const top = n[n.length - 1];
     if (top.id === id && JSON.stringify(top.params || {}) === JSON.stringify(params)) return n;
     return [...n, { id, params }];
@@ -1148,8 +1150,20 @@ function FinanceApp({ userId, userEmail }) {
     if (id === "report") return setReportKey(lastMonthKey());
     return navigate(id, params || {});
   };
-  const navValue = { trail: nav.map((r) => (theme.lux && r.id === "wealth" ? L("Net worth", "صافي الثروة") : routeTitle(r))), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)),
-    tabs: tabsFor(appState, route.id), at: route.id, onTab: (id) => setNav((n) => [...n.slice(0, -1), { id, params: {} }]) };
+  // Everything a place's lines can lead to: a page, or a sheet (the ones with a +).
+  const goPlace = (id, x = {}) => {
+    if (id === "+account") return setAccSheet({ mode: "add", data: null });
+    if (id === "+asset") return setAssetSheet({ mode: "add", data: null });
+    if (id === "+bill") return setRecSheet({ mode: x.edit ? "edit" : "add", data: x.edit || null });
+    if (id === "+debt") return setDebtSheet({ mode: "add", data: null });
+    if (id === "+tx") return openEditTx(x.tx);
+    if (id === "+pay") return setPayRecurringTarget({ item: x.item, occurrenceDate: x.date });
+    if (id === "+payinst") return setPayInstTarget(x.item);
+    if (id === "+paydebt") return setPayDebtTarget(x.item);
+    if (id === "wrapped" || id === "report") return openFromMenu(id);
+    return navigate(id, x);
+  };
+  const navValue = { trail: nav.map((r) => (theme.lux && r.id === "wealth" ? L("Net worth", "صافي الثروة") : routeTitle(r))), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)) };
 
   return (
     <ThemeCtx.Provider value={theme}>
@@ -1181,6 +1195,8 @@ function FinanceApp({ userId, userEmail }) {
               onMatch={(acc, gap) => handleMatch(gap.diff ? [{ acc, gap }] : [], [acc.id], true)} onAdd={addDifference} onOpenPots={(id) => navigate("funds", { open: id })}
               onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }}
               onEdit={() => { const a = appState.accounts.find((x) => x.id === route.params?.id); if (a) setAccSheet({ mode: "edit", data: a }); }} onOpenTx={openEditTx} />}
+          {activeTab === "place" && <PlaceScreen key={`${route.params.id}:${route.params.group || ""}`} start={route.params.start} id={route.params.id} group={route.params.group} month={route.params.month} state={appState} fxRates={fxRates} go={goPlace} />}
+          {!!window.__trial && !["dashboard", "transactions", "funds", "menu"].includes(activeTab) && ["place", "zakat", "settings", "household"].includes(activeTab) && <IdeaBar />}
           {activeTab === "asset" && <AssetPage state={appState} assetId={route.params?.id} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
           {activeTab === "wealth" && <WealthScreen state={appState} fxRates={fxRates} onNav={navigate} />}
           {activeTab === "investments" && <InvestmentsScreen state={appState} fxRates={fxRates} onNav={navigate} />}
@@ -1189,7 +1205,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "monthlist" && <MonthListScreen key={route.params?.kind} state={appState} fxRates={fxRates} params={route.params || {}} onOpenTx={openEditTx} />}
           {activeTab === "upcoming" && <UpcomingScreen state={appState} fxRates={fxRates} onNav={navigate} onPayday={salaryExpected(appState) ? () => setPaydayOpen(true) : null}
             onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }} />}
-          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} />}
+          {activeTab === "menu" && <MenuScreen key={route.params?.focus ? "f" : "n"} fxRates={fxRates} shared={shared?.withMe?.length ? shared : ownerHousehold(appState, shared)} state={appState} focus={!!route.params?.focus} onOpen={openFromMenu} />}
           {activeTab === "assets" && <AssetsScreen state={appState} fxRates={fxRates} onToggleGoldAuto={(on) => { goldTried.current = !on; handleSaveExtras({ goldAuto: { ...(appState.meta.extras?.goldAuto || {}), off: !on, date: on ? null : appState.meta.extras?.goldAuto?.date } }, true); }} onAdd={() => setAssetSheet({ mode: "add", data: null })} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)}
             onOpen={(a) => navigate("asset", { id: a.id, name: a.name })} onOpenAccount={(a) => navigate("account", { id: a.id, name: a.name })} />}
           {activeTab === "budgets" && <BudgetsScreen state={appState} fxRates={fxRates} onAdd={() => setBudgetSheet({ mode: "add", data: null })} onEdit={(b) => setBudgetSheet({ mode: "edit", data: b })} />}
@@ -1205,7 +1221,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "funds" && <PotsScreen key={route.params?.open || "all"} openId={route.params?.open} state={appState} fxRates={fxRates} onForm={openPotForm} onBetween={openPotTransfer} onOpenTx={openEditTx} onEntry={handlePotEntry} onOpen={(id) => navigate("funds", { open: id, name: tr(savedPots(appState).find((x) => x.id === id)?.name) })}
             onSave={(f, msg, log) => { handleSaveExtras({ funds: f, ...(log ? { potLog: log } : {}) }); toast(msg); }} onSaveBills={(b) => handleSaveExtras({ potBills: b }, true)}
             onThndr={pickThndr} onTypeThndr={() => setThndr({ file: null })} />}
-          {activeTab === "plans" && <PlansScreen state={appState} fxRates={fxRates} onOpen={(id, name, draw) => navigate("plan", { id, ...(name ? { name } : {}), ...(draw ? { draw: true } : {}) })} />}
+          {activeTab === "plans" && <PlansScreen onWhatIf={() => navigate("whatif")} state={appState} fxRates={fxRates} onOpen={(id, name, draw) => navigate("plan", { id, ...(name ? { name } : {}), ...(draw ? { draw: true } : {}) })} />}
           {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id} draw={!!route.params?.draw}
             loadSketch={() => db.loadSketch(userId, route.params?.id)}
             saveSketch={async (strokes) => { try { await db.saveSketch(userId, route.params?.id, strokes); return true; } catch (e) { errorToast(e); return false; } }}
@@ -1223,10 +1239,10 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "whatif" && <WhatIf state={appState} fxRates={fxRates} />}
           {activeTab === "freedom" && <FreedomScreen state={appState} fxRates={fxRates} />}
           {activeTab === "household" && (shared?.withMe?.length || !ownerHousehold(appState, shared)
-            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} onFix={handleFixShared} startSending={!!route.params?.send} />
-            : <HouseholdScreen key="own" shared={ownerHousehold(appState, shared)} onRefresh={loadShared} onOpenOwn={openEditTx} />)}
-          {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} />}
-          {activeTab === "settings" && <SettingsScreen state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
+            ? <HouseholdScreen key={shared ? "s" : "n"} shared={shared || { withMe: [], accounts: [], categories: [], transactions: [] }} onRefresh={loadShared} myState={appState} fxRates={fxRates} onSend={handleSendHome} onFix={handleFixShared} startSending={!!route.params?.send} group={route.params?.group} onGroup={(g) => navigate("household", { group: g.id, name: g.name })} />
+            : <HouseholdScreen key="own" shared={ownerHousehold(appState, shared)} onRefresh={loadShared} onOpenOwn={openEditTx} group={route.params?.group} onGroup={(g) => navigate("household", { group: g.id, name: g.name })} />)}
+          {activeTab === "zakat" && <ZakatScreen state={appState} fxRates={fxRates} onSaveConfig={handleSaveZakat} onPay={openZakatPayment} group={route.params?.group} onGroup={(g) => navigate("zakat", { group: g.id, name: g.name })} />}
+          {activeTab === "settings" && <SettingsScreen group={route.params?.group} onGroup={(g) => navigate("settings", { group: g.id, name: g.name })} state={appState} darkMode={darkMode} setDarkMode={handleSetDarkMode} onSetCurrency={handleSetCurrency}
             onAddCategory={handleAddCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} onSetCategoryParent={handleSetCategoryParent} onSetCategoryExcluded={handleSetCategoryExcluded}
             onExport={handleExport} onImport={handleImport}
             onResetDemo={handleResetDemo} onClearAll={handleClearAll}

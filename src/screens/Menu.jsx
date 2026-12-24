@@ -1,17 +1,23 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Search, Gem, Landmark, TrendingUp, ShieldCheck, Receipt, Moon, Home, Repeat, RefreshCw, Target, PieChart, CalendarRange, CalendarClock, Flag, HandCoins, Building2, ArrowLeftRight,
-  Hourglass, SlidersHorizontal, GalleryVerticalEnd, GalleryHorizontalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Tag, X, Mail, MessageSquareText, ChevronRight,
+  Hourglass, SlidersHorizontal, GalleryVerticalEnd, GalleryHorizontalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Tag, X, Mail, MessageSquareText,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY } from "../lib/constants";
-import { fmtNum, todayISO } from "../lib/utils";
-import { placesOf } from "../lib/places";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
+import { daysBetween, fmtNum, todayISO } from "../lib/utils";
+import { placeOf, placesOf } from "../lib/places";
 import { POT_LOOKS } from "../lib/pots";
-import { Seal, cardBg } from "../components/Wallet";
+import { Bar, Foot, Num, Seal, Two, WalletStack, cardBg, money } from "../components/Wallet";
+import { Cells, Moons, NextUp } from "../components/HomeWallet";
+import { houseMonth, sharedOwners } from "../components/Shared";
+import { savedPlans } from "../lib/plans";
+import { computeZakat, paidInfo, zakatConfig, zakatDate } from "../lib/zakat";
+import { billsPlace, moneyPlace, spentPlace } from "../places/data";
+import { PickBar, forgetOpen } from "../places/ideas";
 import { accountValue } from "../lib/calculations";
 import { salaryExpected } from "../lib/home";
-import { L } from "../lib/i18n";
+import { L, WORDS, count, dateLocale } from "../lib/i18n";
 import { Screen } from "../components/ui";
 import { Item, Box, commas } from "./Hub";
 
@@ -62,39 +68,60 @@ const groups = (salary) => [
   ]],
 ];
 
-function Places({ state, onOpen }) {
-  const t = useTheme(), list = placesOf(state), [look, setLook] = useState(window.__menuLook || 1);
-  const day = Number(todayISO().slice(8, 10)), arg = (p) => (p.seal === "days" ? { n: 31, done: day } : undefined), open = (p) => onOpen(p.tabs[0][0]);
-  const pick = window.__trial && <div className="flex gap-2 px-4 mt-4">{[[1, L("Cards", "كروت")], [2, L("List", "قايمة")], [3, L("Index", "فهرس")]].map(([n, name]) => <button key={n} onClick={() => { window.__menuLook = n; setLook(n); }} aria-pressed={look === n} className="flex-1 rounded-full text-[13.5px] font-medium" style={{ minHeight: 40, background: look === n ? t.ink : "transparent", color: look === n ? "#fff" : t.text, border: `1px solid ${look === n ? t.ink : t.lineStrong}` }}>{n} {name}</button>)}</div>;
-  if (look === 2) return <>{pick}<div data-no-tr className="mt-4"><Box>{list.map((p, i) => (
-    <button key={p.id} data-id={p.tabs[0][0]} onClick={() => open(p)} className="w-full flex items-center gap-4 text-start active:opacity-60" style={{ minHeight: 78, borderBottom: i === list.length - 1 ? "none" : `1px solid ${t.line}` }}>
-      <span className="shrink-0 rounded-full" style={{ background: cardBg(p.look) }}><Seal kind={p.seal} arg={arg(p)} color={POT_LOOKS[p.look].line} size={50} /></span>
-      <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold" style={{ lineHeight: "22px" }}>{p.name}</span><span className="block text-[13px]" style={{ lineHeight: "18px", color: t.textSoft }}>{p.about}</span></span>
-      <ChevronRight size={18} color={t.textSoft} className="shrink-0" />
-    </button>))}</Box></div></>;
-  if (look === 3) return <>{pick}<div data-no-tr className="px-4 mt-4">{list.map((p, i) => (
-    <section key={p.id} style={{ padding: "13px 0 9px", borderTop: i ? `1px solid ${t.lineStrong}` : "none" }}>
-      <button data-id={p.tabs[0][0]} onClick={() => open(p)} className="w-full flex items-center justify-between text-start active:opacity-60" style={{ minHeight: 32 }}><span className="flex items-center gap-3"><span className="rounded-full shrink-0" style={{ width: 11, height: 11, background: POT_LOOKS[p.look].line }} /><span className="text-[17px] font-semibold">{p.name}</span></span><ChevronRight size={17} color={t.textSoft} /></button>
-      {p.tabs.length > 1 && <div className="flex flex-wrap" style={{ columnGap: 20, paddingInlineStart: 23 }}>{p.tabs.map(([id, name]) => <button key={id} onClick={() => onOpen(id)} className="text-[14.5px] active:opacity-60" style={{ minHeight: 38, color: t.textSoft }}>{name}</button>)}</div>}
-    </section>))}</div></>;
-  return <>{pick}<div data-no-tr className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{list.map((p) => { const k = POT_LOOKS[p.look], wide = p.id === "settings"; return (
-    <button key={p.id} data-id={p.tabs[0][0]} onClick={() => open(p)} className={`relative text-start flex active:opacity-80 ${wide ? "col-span-2 items-center gap-4" : "flex-col justify-between"}`} style={{ minHeight: wide ? 76 : 158, padding: wide ? "12px 16px" : 15, borderRadius: 20, background: cardBg(p.look), color: k.ink, boxShadow: "inset 0 1px 0 rgba(255,255,255,.75)" }}>
-      <span className="block"><Seal kind={p.seal} arg={arg(p)} color={k.line} size={wide ? 48 : 60} /></span>
-      <span className="block min-w-0"><span className="block text-[16.5px] font-semibold" style={{ lineHeight: "22px" }}>{p.name}</span><span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: k.sub }}>{p.about}</span></span>
-    </button>); })}</div></>;
+/* What each place says about itself today, for the cards that carry a figure. */
+function figuresOf(state, fx, shared) {
+  const no = () => {}, m = moneyPlace(state, fx, no), s = spentPlace(state, fx, no), b = billsPlace(state, fx, no), out = {}, plans = savedPlans(state).length, left = (n) => (n === 0 ? L("today", "النهارده") : n === 1 ? L("tomorrow", "بكرة") : L(`in ${n} days`, `بعد ${count(n, "", WORDS.day)}`));
+  out.money = [money(m.amount), L("In all", "في الإجمالي")];
+  out.spent = [money(s.amount), s.limit > 0 ? (s.over > 0 ? L(`${money(s.over)} over the limit`, `زيادة ${money(s.over)} عن الليميت`) : L(`${money(-s.over)} left`, `فاضل ${money(-s.over)}`)) : L("Spent", "مصروف")];
+  out.bills = [money(b.amount), b.when ? L(`${b.month}, first ${b.when}`, `${b.month}، أولهم ${b.when}`) : L("Nothing due", "مفيش حاجة مستحقة")];
+  const who = sharedOwners(shared || { accounts: [], withMe: [] })[0]; if (who) out.home = [money(houseMonth(shared, who.id, todayISO().slice(0, 7)).balance), L(`Left, with \u2068${who.name}\u2069`, `فاضل مع \u2068${who.name}\u2069`)];
+  const cfg = zakatConfig(state), Z = zakatDate(cfg); if (Z) { const paid = paidInfo(cfg, Z.hijriYear), n = daysBetween(todayISO(), Z.iso); out.zakat = [money(paid?.done ? 0 : Math.max(0, (paid?.total > 0 ? paid.due - paid.total : computeZakat(state, fx, cfg, Z.iso).zakat))), paid?.done ? L("Paid in full", "اتدفعت كلها") : n >= 0 ? L(`Due ${left(n)}`, `ميعادها ${left(n)}`) : L("Past due", "عدّى ميعادها")]; }
+  out.plan = plans ? [String(plans), plans === 1 ? L("One you’re on", "خطة بتفكر فيها") : L("You’re thinking about", "خطط بتفكر فيها")] : [L("Blank page", "ورقة فاضية"), L("Think it through", "فكّر فيها براحتك"), true];
+  return out;
+}
+/* TRIAL: the home page's own cards as the places, so no menu is needed. */
+function HomeAsMenu({ state, fxRates, shared, onOpen }) {
+  const t = useTheme(), no = () => {}, f = figuresOf(state, fxRates, shared), m = moneyPlace(state, fxRates, no), s = spentPlace(state, fxRates, no), b = billsPlace(state, fxRates, no), P = placesOf().filter((p) => p.id !== "settings"), today = todayISO();
+  const cfg = zakatConfig(state), Z = zakatDate(cfg), days = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
+  const body = {
+    money: <Cells look="teal" items={m.groups.slice(0, 6).map((g) => ({ name: g.name, v: g.total }))} />,
+    spent: <>{s.limit > 0 && <Bar look="peach" parts={s.over > 0 ? [[(s.limit / s.spent) * 100, POT_LOOKS.peach.ink], [(s.over / s.spent) * 100, "#B5402F"]] : [[(s.spent / s.limit) * 100, POT_LOOKS.peach.ink]]} />}{s.ends && <Two look="peach" start={s.ends[0]} end={s.ends[1]} />}</>,
+    bills: <Cells look="blue" items={(b.groups[0]?.rows || []).slice(0, 6).map((r) => ({ name: r.title, v: r.main }))} />, home: <Foot top={0}>{f.home?.[1]}</Foot>, plan: <Foot top={0}>{f.plan[1]}</Foot>,
+    zakat: Z && <Moons from={today} to={Z.iso} color="#26285C" />,
+  };
+  const cards = ["money", "spent", "bills", "home", "zakat", "plan"].map((id) => P.find((p) => p.id === id)).filter((p) => f[p.id] && !f[p.id][2]).map((p) => ({ id: p.id, nav: p.id, look: p.look, seal: p.seal, sealArg: p.seal === "days" ? { n: days, done: Number(today.slice(8, 10)) } : undefined, name: p.name, amount: Number(String(f[p.id]?.[0] || 0).replace(/[^0-9.]/g, "")) * (/^[−-]/.test(f[p.id]?.[0] || "") ? -1 : 1), stat: p.id === "money" ? "" : f[p.id]?.[1], sub: p.id === "money" ? m.sub : p.id === "spent" ? s.sub : p.id === "bills" ? b.sub : f[p.id]?.[1] || "", body: body[p.id] }));
+  const icon = (I, label, on) => <button onClick={on} aria-label={label} className="flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44 }}><I size={22} strokeWidth={1.7} /></button>;
+  return <div data-no-tr>
+    <div className="px-5 pt-1 flex items-center justify-between gap-2" style={{ minHeight: 60 }}><h1 className="truncate" style={{ fontSize: 21, lineHeight: "28px" }}>{new Date().toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" })}</h1><span className="flex shrink-0" style={{ marginInlineEnd: -12 }}>{icon(Search, L("Search", "دوّر"), no)}{icon(SettingsIcon, L("Settings", "الإعدادات"), () => onOpen("settings"))}</span></div>
+    <div className="px-3.5 mt-2.5"><WalletStack cards={cards} onOpen={(id) => { const p = P.find((x) => x.id === id); onOpen(p.open[0], { ...p.open[1], name: p.name }); }} /></div>
+    <div className="px-4 mt-6"><NextUp state={state} fxRates={fxRates} rows={3} onOpen={no} onPayday={no} onAll={() => onOpen("upcoming")} /></div>
+    <div style={{ color: t.textSoft, fontSize: 13, lineHeight: "20px", textAlign: "center", padding: "18px 30px 60px" }}>{L("In this idea the last button at the bottom isn’t a menu any more.", "في الفكرة دي آخر زرار تحت مابيبقاش قائمة.")}</div>
+  </div>;
+}
+function Places({ state, fxRates, shared, onOpen, look }) {
+  const day = Number(todayISO().slice(8, 10)), fig = useMemo(() => (look === 2 ? figuresOf(state, fxRates, shared) : {}), [state, fxRates, shared, look]);
+  return <><div data-no-tr className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{placesOf().map((p) => { const k = POT_LOOKS[p.look], wide = p.id === "settings", f = fig[p.id], seal = <Seal kind={p.seal} arg={p.seal === "days" ? { n: 31, done: day } : undefined} color={k.line} size={wide ? 48 : f ? 50 : 60} />; return (
+    <button key={p.id} data-id={p.id} onClick={() => onOpen(p.open[0], { ...p.open[1], name: p.name })} className={`relative text-start flex active:opacity-80 ${wide ? "col-span-2 items-center gap-4" : "flex-col justify-between"}`} style={{ minHeight: wide ? 76 : 152, padding: wide ? "12px 16px" : 15, borderRadius: 20, background: cardBg(p.look), color: k.ink, boxShadow: "inset 0 1px 0 rgba(255,255,255,.75)" }}>
+      {f ? <><span className="flex items-start justify-between w-full" style={{ gap: 8 }}><span className="text-[16px] font-semibold min-w-0" style={{ lineHeight: "22px" }}>{p.name}</span><span className="shrink-0" style={{ margin: "-4px -4px 0 0" }}>{seal}</span></span>
+        <span className="block w-full min-w-0"><span className="block truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: f[2] ? 19 : 25, lineHeight: "32px", letterSpacing: f[2] ? 0 : -0.6 }}>{f[2] ? f[0] : <Num>{f[0]}</Num>}</span><span className="block truncate text-[12.5px]" style={{ lineHeight: "17px", color: k.sub }}>{f[1]}</span></span></>
+      : <><span className="block">{seal}</span>
+        <span className="block min-w-0"><span className="block text-[16.5px] font-semibold" style={{ lineHeight: "22px" }}>{p.name}</span><span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: k.sub }}>{p.about}</span></span></>}
+    </button>); })}</div>
+  </>;
 }
 
-export default function MenuScreen({ state, onOpen, focus }) {
+export default function MenuScreen({ state, fxRates, shared, onOpen, focus }) {
   const t = useTheme();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(""), [look, setLook] = useState(window.__menuLook || 1);
   const ref = useRef(null);
   useEffect(() => { if (focus) setTimeout(() => ref.current?.focus(), 250); }, [focus]);
-  const G = groups(salaryExpected(state)), P = placesOf(state);
+  useEffect(forgetOpen, []);
+  const G = groups(salaryExpected(state)), P = placesOf();
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return null;
     const out = [];
-    for (const [g, items] of G) for (const [id, name, I, c, full] of items) if (`${name} ${full || ""}`.toLowerCase().includes(s)) out.push({ key: "s" + id, title: full || name, sub: P.find((x) => x.tabs.some(([k]) => k === id))?.name || g, icon: <I size={17} color={c} />, bg: c + "1C", go: () => onOpen(id) });
+    for (const [g, items] of G) for (const [id, name, I, c, full] of items) if (`${name} ${full || ""}`.toLowerCase().includes(s)) out.push({ key: "s" + id, title: full || name, sub: P.find((x) => x.id === placeOf(id))?.name || g, icon: <I size={17} color={c} />, bg: c + "1C", go: () => onOpen(id) });
     for (const a of state.accounts.filter((x) => x.status === "active")) if (a.name.toLowerCase().includes(s))
       out.push({ key: "a" + a.id, title: a.name, sub: L("Account", "حساب") + " · " + fmtNum(Math.round(accountValue(state, a.id))) + (a.currency && a.currency !== state.meta.currency ? " " + a.currency : ""), icon: <Landmark size={17} color="#2E6FD8" />, bg: "#2E6FD81C", go: () => onOpen("account", { id: a.id, name: a.name }) });
     for (const a of state.assets || []) if (a.name.toLowerCase().includes(s))
@@ -108,8 +135,10 @@ export default function MenuScreen({ state, onOpen, focus }) {
     return /[?؟]|\s\S+\s/.test(s) ? [ask, ...out.slice(0, 30)] : [...out.slice(0, 30), ask];
   }, [q, state]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pick = !!window.__trial && <PickBar list={[[1, "كروت", "أ"], [2, "بأرقام", "ب"], [3, "من غير قائمة", "ج"]]} at={look} onPick={(n) => { window.__menuLook = n; setLook(n); window.scrollTo(0, 0); }} all />;
+  if (t.lux && look === 3) return <Screen><HomeAsMenu state={state} fxRates={fxRates} shared={shared} onOpen={onOpen} />{pick}</Screen>;
   if (t.lux) return (
-    <Screen>
+    <Screen>{pick}
       <div className="l-head px-4" data-no-tr><h1 className="l-title">{L("Menu", "القائمة")}</h1></div>
       <div className="l-field mx-4 mt-3 flex items-center gap-3" style={{ height: 50 }}>
         <Search size={21} color={t.textSoft} />
@@ -124,7 +153,7 @@ export default function MenuScreen({ state, onOpen, focus }) {
             </button>
           ))}
         </div>
-      ) : <Places state={state} onOpen={onOpen} />}
+      ) : <Places state={state} fxRates={fxRates} shared={shared} onOpen={onOpen} look={look} />}
     </Screen>
   );
   return (
@@ -142,7 +171,7 @@ export default function MenuScreen({ state, onOpen, focus }) {
           {hits.length ? hits.map((h, i) => <Item key={h.key} last={i === hits.length - 1} icon={h.icon} bg={h.bg} title={h.title} sub={h.sub} onClick={h.go} />)
             : <div className="p-5 text-[13px] text-center" style={{ color: t.textSoft }}>{L("Nothing found", "مفيش نتايج")}</div>}
         </Box>
-      ) : <Places state={state} onOpen={onOpen} />}
+      ) : <Places state={state} fxRates={fxRates} shared={shared} onOpen={onOpen} look={look} />}
     </Screen>
   );
 }
