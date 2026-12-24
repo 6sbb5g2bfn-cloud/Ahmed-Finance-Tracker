@@ -1,5 +1,6 @@
 import { accountValue, upcomingPayments } from "./calculations.js";
 import { flexSpent, monthCard, monthCardConfig } from "./home.js";
+import { deposits } from "./potmoves.js";
 import { addMonthsISO, daysBetween, fmtNum, parseISO, thisMonthKey, todayISO } from "./utils.js";
 
 /* What's worth telling you about, worked out from your own numbers. The server sends these
@@ -10,6 +11,7 @@ import { addMonthsISO, daysBetween, fmtNum, parseISO, thisMonthKey, todayISO } f
 export const KINDS = [
   { id: "due", on: true, name: ["A payment is due", "دفعة جه ميعادها"], when: ["The day before, then every morning it’s late", "قبلها بيوم، وكل يوم الصبح لو اتأخرت"] },
   { id: "short", name: ["An account won’t cover a payment", "الحساب مش هيكفّي دفعة"], when: ["Up to 3 days before, with how much to move", "قبلها بـ3 أيام، ومعاها تحوّل كام"] },
+  { id: "deposit", on: true, name: ["A deposit comes back", "وديعة هترجع"], when: ["Three days before", "قبلها بـ3 أيام"] },
   { id: "week", name: ["The week’s payments", "دفعات الأسبوع"], when: ["Saturday morning", "السبت الصبح"] },
   { id: "limit", name: ["Close to the month’s limit", "قرّبت من ليميت الشهر"], when: ["In the evening, at 50%, 80% and 100%", "بالليل، عند 50% و80% و100%"] },
   { id: "day", on: true, name: ["Today’s spending", "مصروف النهارده"], when: ["In the evening, if you spent anything", "بالليل، لو صرفت حاجة"] },
@@ -63,6 +65,19 @@ export function shortAlert(state, ar, told = () => false) {
   return { ...out, title: ar ? `ميعاد ${r.name} ${dayName(r.date, ar)}` : `${r.name} is due ${dayName(r.date)}`,
     body: ar ? `${r.account} ${r.first ? `فيه ${sum(r.left, r.cur)}` : `هيبقى فيه ${sum(r.left, r.cur)} بعد الدفعات اللي قبلها`}، والمطلوب ${sum(r.amount, r.cur)}. حوّل ${sum(r.short, r.cur)} ${soon ? "النهارده" : "قبلها"}.`
       : `${r.account} ${r.first ? `has ${sum(r.left, r.cur)} and` : `will have ${sum(r.left, r.cur)} after the payments before it, and`} needs ${sum(r.amount, r.cur)}. Move ${sum(r.short, r.cur)} ${soon ? "today" : "before then"}.` };
+}
+
+// Money put away until a date, three days before it comes back. Each is told once (`log`).
+export function depositAlert(state, ar, told = () => false) {
+  const today = todayISO(), days = deposits(state), sum = withCur(state);
+  const rows = state.transactions.filter((x) => /^\d{4}-/.test(days[x.id] || "") && days[x.id] >= today && daysBetween(today, days[x.id]) <= 3).map((x) => {
+    const acc = state.accounts.find((a) => a.id === x.toAccountId);
+    return { id: x.id, date: days[x.id], amount: x.toAmount ?? x.amount, cur: acc?.currency || state.meta.currency, account: acc?.name || "" };
+  }).filter((r) => !told(r)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!rows.length) return null;
+  const say = (r) => (ar ? `${sum(r.amount, r.cur)} من ${r.account} ${dayName(r.date, ar)}` : `${sum(r.amount, r.cur)} from ${r.account} ${onDay(r.date)}`), out = { url: "/?open=funds", tag: "deposit", log: rows };
+  if (rows.length === 1) return { ...out, title: ar ? `وديعتك هترجع ${dayName(rows[0].date, ar)}` : `Your deposit comes back ${onDay(rows[0].date)}`, body: ar ? `${sum(rows[0].amount, rows[0].cur)} في ${rows[0].account}. جددها أو حوّلها.` : `${sum(rows[0].amount, rows[0].cur)} in ${rows[0].account}. Renew it or move it.` };
+  return { ...out, title: ar ? `${rows.length === 2 ? "وديعتين" : `${rows.length} ودايع`} هيرجعوا قريب` : `${rows.length} deposits come back soon`, body: `${rows.slice(0, 4).map(say).join(ar ? "، " : ", ")}.` };
 }
 
 // 50%, 80% and 100% of the month's limit: only the highest one passed, and never one below it later.

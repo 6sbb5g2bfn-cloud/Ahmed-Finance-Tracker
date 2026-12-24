@@ -15,6 +15,8 @@ import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
 import { IconBtn, dot, plain } from "../components/Ledger";
 import { alreadyFromBank, plainNote } from "../lib/bank";
 import { feeCategory, feeOf, lastFee } from "../lib/fees";
+import { tr } from "../lib/pots";
+import { deposits, isDepositAccount, monthsOn, movedFor, ownerOf, partsIn, usualPot, usualTerm } from "../lib/potmoves";
 import { dateLocale, L } from "../lib/i18n";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
@@ -66,7 +68,7 @@ function OwedAsk({ people, max, currency, onAdd, onClose }) {
 }
 
 /* What the bank took to move the money. It goes on top of the amount. */
-function TransferFee({ value, onChange, amount, arrives, from, to, last, category }) {
+export function TransferFee({ value, onChange, amount, arrives, from, to, last, category }) {
   const t = useTheme();
   const [open, setOpen] = useState(!!value), [pad, setPad] = useState(false);
   const cur = from.currency, fee = parseFloat(value) || 0;
@@ -93,6 +95,41 @@ function TransferFee({ value, onChange, amount, arrives, from, to, last, categor
           {arrives > 0 && to && L(<>, and <bdi>{to.name}</bdi> gets <bdi>{fmtNum(arrives)} {to.currency}</bdi></>, <>، وهيوصل <bdi>{to.name}</bdi> <bdi>{fmtNum(arrives)} {to.currency}</bdi></>)}.</div>
         <div>{L(<>Only the fee counts as spending{category && <>, under <bdi>{category}</bdi></>}.</>, <>الرسوم بس هي اللي تتحسب مصروف{category && <>، في <bdi>{category}</bdi></>}.</>)}</div>
       </div>}
+    </div>
+  );
+}
+
+const Chip = ({ on, onClick, children }) => { const t = useTheme(); return (
+  <button type="button" onClick={onClick} aria-pressed={on} className="px-4 rounded-full text-[14px] active:opacity-70" style={{ minHeight: 40, background: on ? t.ink : "transparent", color: on ? (t.dark ? t.bg : "#fff") : t.text, border: `1px solid ${on ? t.ink : t.lineStrong}` }}>{children}</button>); };
+
+/* An account your pots share: which of them is this for? Asked here, so the pot follows by itself. */
+function PotPick({ label, parts, value, onChange, delta, silent }) {
+  const t = useTheme(), at = parts.find((p) => p.id === value), after = at ? at.value + delta : 0;
+  return (
+    <div data-no-tr className="mt-5">
+      <FieldLabel>{label}</FieldLabel>
+      <div className="flex flex-wrap gap-2 mt-1">{parts.map((p) => <Chip key={p.id} on={p.id === value} onClick={() => onChange(p.id)}><bdi>{p.name}</bdi></Chip>)}</div>
+      <div className="mt-2 text-[13px]" style={{ lineHeight: "19px", color: at && after < -0.5 ? t.red : t.textSoft }}>
+        {!at ? silent : after < -0.5 ? L(<>There’s only <bdi>{fmtNum(Math.round(at.value))}</bdi> in <bdi>{at.name}</bdi>.</>, <><bdi>{at.name}</bdi> فيه <bdi>{fmtNum(Math.round(at.value))}</bdi> بس.</>)
+          : delta ? L(<><bdi>{at.name}</bdi> goes from <bdi>{fmtNum(Math.round(at.value))}</bdi> to <bdi>{fmtNum(Math.round(after))}</bdi>.</>, <><bdi>{at.name}</bdi> هيبقى <bdi>{fmtNum(Math.round(after))}</bdi> بدل <bdi>{fmtNum(Math.round(at.value))}</bdi>.</>) : L(<><bdi>{at.name}</bdi> has <bdi>{fmtNum(Math.round(at.value))}</bdi> now.</>, <><bdi>{at.name}</bdi> فيه دلوقتي <bdi>{fmtNum(Math.round(at.value))}</bdi>.</>)}
+      </div>
+    </div>
+  );
+}
+
+/* A deposit: when the money comes back. You're told three days before. */
+export function ComesBack({ value, onChange, date }) {
+  const t = useTheme(), terms = [1, 3, 6, 12], own = !!value && !terms.some((n) => monthsOn(date, n) === value);
+  const [other, setOther] = useState(own);
+  return (
+    <div data-no-tr className="mt-5">
+      <FieldLabel>{L("When does it come back?", "هيرجع إمتى؟")}</FieldLabel>
+      <div className="flex flex-wrap gap-2 mt-1">
+        {terms.map((n) => <Chip key={n} on={!other && value === monthsOn(date, n)} onClick={() => { setOther(false); onChange(value === monthsOn(date, n) ? "" : monthsOn(date, n)); }}>{L(n === 1 ? "1 month" : n === 12 ? "1 year" : `${n} months`, n === 1 ? "شهر" : n === 12 ? "سنة" : `${n} شهور`)}</Chip>)}
+        <Chip on={other} onClick={() => setOther(!other)}>{L("Other date", "تاريخ تاني")}</Chip>
+      </div>
+      {other && <div className="mt-3"><TextInput type="date" value={value} onChange={onChange} /></div>}
+      <div className="mt-2 text-[13px]" style={{ color: t.textSoft, lineHeight: "19px" }}>{value ? L(<>Back on <bdi>{fmtDate(value, { day: "numeric", month: "long", year: "numeric" })}</bdi>. You’ll be told three days before.</>, <>هيرجع <bdi>{fmtDate(value, { day: "numeric", month: "long", year: "numeric" })}</bdi>. وهيوصلك إشعار قبلها بـ3 أيام.</>) : L("No date set.", "من غير تاريخ.")}</div>
     </div>
   );
 }
@@ -138,6 +175,23 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
     from: type === "transfer" ? accountCurrency : txCurrency, to: type === "transfer" ? toAccountCurrency : accountCurrency,
     saved: isNew ? null : initial?.toAmount ?? (initial?.originalAmount != null ? initial.amount : null), gaps: state.meta.extras?.fxGap });
   const [pad, setPad] = useState(false);
+
+  // The pots behind the accounts: asked about only where several pots share one. What was said before
+  // comes first, then the usual one; an old entry nobody asked about stays as it was until you pick.
+  const told = movedFor(state, initial?.id), [pots, setPots] = useState(initial?.pots || {});
+  const outParts = useMemo(() => (type === "income" ? [] : partsIn(state, accountId)), [state, type, accountId]);
+  const inAcc = type === "income" ? accountId : type === "transfer" ? toAccountId : null, inParts = useMemo(() => partsIn(state, inAcc), [state, inAcc]);
+  const potOf = (side, parts) => {
+    if (!parts.length) return null;
+    const said = pots[side] ?? told?.[side]?.[0];
+    if (parts.some((p) => p.id === said)) return said;
+    return isNew || !initial?.id ? usualPot(state, parts, side, { type, accountId, toAccountId }) : null;
+  };
+  const outPot = potOf("out", outParts), inPot = potOf("in", inParts);
+  const inOwner = !inParts.length && inAcc && type === "transfer" ? ownerOf(state, inAcc) : null;
+  const deposit = type === "transfer" && isDepositAccount(state, toAccount);
+  const [back, setBack] = useState(initial?.id ? deposits(state)[initial.id] || "" : initial?.back ?? null); // null: the usual term
+  const term = deposit && back == null ? usualTerm(state, toAccountId) : null, backOn = back ?? (term ? monthsOn(date, term) : "");
 
   // When switching to a different account, the "account's currency" default
   // no longer applies automatically once the user has deliberately picked one -
@@ -194,6 +248,8 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       exchangeRate: needsRate ? Number(conv.rate.toPrecision(10)) : null,
       toAmount: isCrossCurrencyTransfer ? conv.got : null,
       fee: type === "transfer" ? cents(parseFloat(fee) || 0) : 0,
+      pots: outPot || inPot ? { out: outPot, in: inPot } : null,
+      back: deposit ? backOn || null : undefined,
       learn: needsRate && isNew && conv.market && date >= addDaysISO(todayISO(), -2) ? { pair: conv.pair, gap: 1 - conv.rate / conv.market } : null,
       receiptPath: type === "expense" ? receiptPath : null,
       receiptItems: type === "expense" ? items : [],
@@ -458,6 +514,12 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       {type === "transfer" && account && <TransferFee value={fee} onChange={setFee} amount={parseFloat(amount) || 0} arrives={isCrossCurrencyTransfer ? conv.got : parseFloat(amount) || 0}
         from={{ name: account.name, currency: accountCurrency }} to={toAccount && { name: toAccount.name, currency: toAccountCurrency }} last={lastFee(state, accountId, toAccountId)}
         category={state.categories.find((c) => c.id === (itsFee ? itsFee.categoryId : feeCategory(state)))?.name} />}
+      {outParts.length > 0 && <PotPick label={L("From which pot?", "من أنهي صندوق؟")} parts={outParts} value={outPot} onChange={(id) => setPots({ ...pots, out: id })}
+        delta={isNew || !initial?.id ? -((isForeignEntry ? conv.got : parseFloat(amount)) || 0) - (type === "transfer" ? parseFloat(fee) || 0 : 0) : 0} silent={L("Not said, so it came out of the pot that holds the rest.", "ماتحددش، فاتخصم من الصندوق اللي فيه الباقي.")} />}
+      {inParts.length > 0 && <PotPick label={L("For which pot?", "لأنهي صندوق؟")} parts={inParts} value={inPot} onChange={(id) => setPots({ ...pots, in: id })}
+        delta={isNew || !initial?.id ? (needsRate ? conv.got : parseFloat(amount)) || 0 : 0} silent={L("Not said, so it went to the pot that holds the rest.", "ماتحددش، فاتحسب في الصندوق اللي فيه الباقي.")} />}
+      {inOwner && <div data-no-tr className="mt-4 text-[13.5px]" style={{ color: t.textSoft }}>{L(<>This account is part of your <b style={{ color: t.text }}><bdi>{tr(inOwner.name)}</bdi></b> pot.</>, <>الحساب ده جزء من صندوق <b style={{ color: t.text }}><bdi>{tr(inOwner.name)}</bdi></b>.</>)}</div>}
+      {deposit && <ComesBack value={backOn} onChange={setBack} date={date} />}
 
       <div className="mt-5">
         <FieldLabel>Date</FieldLabel>
