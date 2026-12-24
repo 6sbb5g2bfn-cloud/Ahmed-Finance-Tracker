@@ -1,3 +1,5 @@
+import { Place, Row } from "../places/Statement";
+import { nm } from "../places/data";
 import { useMemo, useState } from "react";
 import { RefreshCw, ChevronLeft, ChevronRight, Users, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
@@ -9,7 +11,6 @@ import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { PayFee } from "./Fee";
 import { L, dateLocale } from "../lib/i18n";
 import { Bar, Two, money } from "./Wallet";
-import { Dot, IconBtn, Parts, Strip, Total } from "./Ledger";
 
 /* Accounts someone shares with you (home money, cash + card):
    what came in, what's left and where every pound went, by her categories. */
@@ -55,7 +56,7 @@ export function houseMonth(shared, ownerId, key) {
       g.v += e.spent;
       const sub = t.categoryId && t.categoryId !== root ? cats.find((c) => c.id === t.categoryId)?.name : null;
       if (sub) g.subs[sub] = (g.subs[sub] || 0) + e.spent;
-      rows.push({ t, v: e.spent, path: categoryPath(cats, t.categoryId) || "Uncategorized", acc: accs.find((a) => a.id === t.accountId)?.name });
+      rows.push({ t, root, v: e.spent, path: categoryPath(cats, t.categoryId) || "Uncategorized", acc: accs.find((a) => a.id === t.accountId)?.name });
     }
   }
   const list = Object.values(groups).sort((a, b) => b.v - a.v).map((g, i) => ({ ...g, color: CATEGORY_HUES[i % CATEGORY_HUES.length], subs: Object.entries(g.subs).sort((a, b) => b[1] - a[1]) }));
@@ -203,7 +204,7 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
   );
 }
 
-export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend, onFix, onOpenOwn, startSending = false }) {
+export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSend, onFix, onOpenOwn, onShare, startSending = false }) {
   const t = useTheme();
   const owners = sharedOwners(shared);
   const [owner, setOwner] = useState(owners[0]?.id || null);
@@ -213,66 +214,34 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
   const [all, setAll] = useState(false);
   const [sending, setSending] = useState(startSending);
   const [shown, setShown] = useState(null); // the payment that's open
+  const [inGroup, setInGroup] = useState(null); // the category that's open
   const tap = (r) => (shared.self ? onOpenOwn?.(r.t) : setShown(r));
   const m = useMemo(() => (owner ? houseMonth(shared, owner, key) : null), [shared, owner, key]);
   const label = new Date(`${key}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
 
   if (!owners.length) {
-    return (
-      <Screen>
-        <div className="l-head l-title px-4 pt-6 text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>{L("Home money", "مصروف البيت")}</div>
-        <div className="px-4 mt-3"><Card className="p-4 text-[13px] leading-relaxed" style={{ color: t.textSoft }}>
-          {L("Nothing is shared with you yet. On the other phone: Settings → Share an account → pick the home-money accounts and type your email. Every payment recorded there then shows here.", "مفيش حسابات متشاركة معاك لسه. من الموبايل التاني: الإعدادات ← \"شارك حساب\" ← تختار حسابات مصروف البيت وتكتب إيميلك. بعدها كل مصروف يتسجل هناك يظهر هنا.")}
-        </Card></div>
-      </Screen>
-    );
+    const text = L("Give home money an account of its own and share it, so you both see what’s left and where it goes. If the other one keeps that account, they share it from their phone, with your email.", "اعمل لمصروف البيت حساب لوحده وشاركه، فتشوفوا انتو الاتنين فاضل كام وبيروح فين. ولو الحساب ده مع الطرف التاني، يشاركه من موبايله بإيميلك.");
+    return <Place p={{ id: "home", look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), text: L("Not shared yet", "لسه متشاركش"), sub: L("For the two of you", "ليكم انتو الاتنين"), groups: [], empty: { title: L("One account for the house", "حساب واحد للبيت"), text, act: L("Share an account", "شارك حساب"), on: onShare } }} />;
   }
   const pct = m.pot > 0 ? Math.min(100, (m.spent / m.pot) * 100) : 0;
   if (t.lux) {
     const now = key === thisMonthKey(), left = now ? m.balance : m.pot - m.spent - m.out, who = owners.find((o) => o.id === owner)?.name, cur = m.cur || "";
-    const head = (s) => <h2 className="l-sec">{s}</h2>;
-    return (
-      <Screen band={{ look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), amount: left,
-        sub: L(`${cur} left, with \u2068${who}\u2069`, `${cur} فاضل مع \u2068${who}\u2069`),
-        right: <><IconBtn label={L("Refresh", "حدّث")} onClick={async () => { setBusy(true); await onRefresh(); setBusy(false); }}><RefreshCw size={20} className={busy ? "animate-spin" : ""} /></IconBtn>
-          <IconBtn label={L("Previous month", "الشهر اللي قبله")} onClick={() => setKey(shift(key, -1))}><ChevronLeft size={24} /></IconBtn><IconBtn label={L("Next month", "الشهر اللي بعده")} disabled={now} onClick={() => setKey(shift(key, 1))}><ChevronRight size={24} /></IconBtn></>,
-        foot: <><Bar look="rose" h={6} parts={[[pct, "#5C1F36"]]} /><Two look="rose" start={L(`${money(m.spent)} spent of ${money(m.pot)}`, `اتصرف ${money(m.spent)} من ${money(m.pot)}`)} end={label} /></> }}>
-        <div className="px-4" data-no-tr>
-          {owners.length > 1 && <div className="mt-5 flex gap-2">{owners.map((o) => <button key={o.id} onClick={() => setOwner(o.id)} aria-pressed={owner === o.id} className="l-chip rounded-full" style={{ background: owner === o.id ? t.ink : "transparent", color: owner === o.id ? "#fff" : t.text, border: `1px solid ${owner === o.id ? t.ink : t.lineStrong}` }}>{o.name}</button>)}</div>}
-          <div className="mt-6"><Strip items={[{ label: L("At the start", "أول الشهر"), value: fr(m.opening) }, { label: L("Came in", "دخل"), value: `+${fr(m.moneyIn)}`, color: t.green }, { label: L("Payments", "عدد المصاريف"), value: m.rows.length }]} /></div>
-          {onSend && myState && (sending ? <SendMoney myState={myState} fxRates={fxRates} accs={m.accs} onSend={onSend} onDone={() => setSending(false)} />
-            : <button onClick={() => setSending(true)} className="l-btn mt-6 w-full" style={{ background: t.ink, color: "#fff" }}>{L("Send home money", "ابعت مصروف البيت")}</button>)}
-          {m.groups.length > 0 && <>{head(L("What it went on", "اتصرف في إيه"))}<div className="l-panel">
-            <Parts parts={m.groups.map((g) => ({ v: g.v, color: g.color }))} />
-            {m.groups.map((g, i) => (
-              <div key={g.id} style={{ borderBottom: i === m.groups.length - 1 ? "none" : `1px solid ${t.line}` }}>
-                <button onClick={() => setOpen(open === g.id ? null : g.id)} aria-expanded={open === g.id} className="w-full flex items-center gap-3 text-[15px] text-start active:opacity-60" style={{ minHeight: 46 }}>
-                  <span className="flex-1 min-w-0 flex items-center"><Dot color={g.color} /><span className="truncate">{g.name}</span></span>
-                  <span className="text-[13px]" style={{ color: t.textSoft }}>{Math.round((g.v / Math.max(1, m.spent)) * 100)}%</span><span className="font-semibold text-end" style={{ minWidth: 72 }}>{fr(g.v)}</span>
-                </button>
-                {open === g.id && g.subs.length > 0 && <div className="pb-3 text-[13.5px]" style={{ color: t.textSoft, paddingInlineStart: 17 }}>{g.subs.map(([n, v]) => <div key={n} className="flex justify-between py-1"><span>{n}</span><span>{fr(v)}</span></div>)}</div>}
-              </div>))}
-            <Total value={fr(m.spent)} cur={cur} /></div></>}
-          {head(L("All payments", "كل المصاريف"))}
-          <div className="l-rows">
-            {m.rows.length ? (all ? m.rows : m.rows.slice(0, 25)).map((r, i, a) => (
-              <button key={r.t.id} data-grow="" onClick={() => tap(r)} className="w-full flex items-center justify-between gap-4 text-start active:opacity-60" style={{ minHeight: 54, padding: "11px 0", borderBottom: i === a.length - 1 ? "none" : `1px solid ${t.line}` }}>
-                <span className="block flex-1 min-w-0">
-                  <span dir="auto" className="l-cut block text-[15px] font-semibold" style={r.t.notes ? { overflowWrap: "anywhere" } : undefined}>{r.t.notes || r.path}</span>
-                  {r.t.notes && <span dir="auto" className="l-cut block text-[13px] truncate mt-0.5" style={{ color: t.textSoft }}>{r.path}</span>}
-                  <span className="block text-[12.5px] mt-0.5" style={{ color: t.textFaint }}>{fmtDate(r.t.date)}{m.accs.length > 1 && r.acc ? <>{L(", ", "، ")}<bdi>{r.acc}</bdi></> : ""}</span>
-                </span>
-                <span className="text-[15px] font-semibold shrink-0">{fr(r.v)}</span>
-              </button>)) : <div className="py-4 text-[14px]" style={{ color: t.textSoft }}>{L("No payments recorded this month.", "مفيش مصاريف متسجلة في الشهر ده.")}</div>}
-          </div>
-          {!all && m.rows.length > 25 && <button onClick={() => setAll(true)} className="w-full text-[14px] font-semibold" style={{ minHeight: 50, color: t.ink }}>{L(`Show all ${m.rows.length}`, `اعرض الـ ${m.rows.length} كلهم`)}</button>}
-          {m.ins.length > 0 && <>{head(L("Came in", "دخل الحساب"))}<div className="l-rows">{m.ins.map((x, i) => <div key={i} className="flex items-center justify-between text-[15px]" style={{ minHeight: 46, borderBottom: i === m.ins.length - 1 ? "none" : `1px solid ${t.line}` }}><span style={{ color: t.textSoft }}>{fmtDate(x.t.date)}</span><span className="font-semibold" style={{ color: t.green }}>+{fr(x.v)}</span></div>)}</div></>}
-        </div>
-        <Sheet open={!!shown} onClose={() => setShown(null)} title={L("Payment", "مصروف")}>
-          {shown && <SharedPayment shared={shared} r={shown} owner={who} cur={cur} onFix={onFix} onClose={() => setShown(null)} />}
-        </Sheet>
-      </Screen>
-    );
+    const line = (r) => ({ id: r.t.id, lead: String(Number(r.t.date.slice(8, 10))), title: r.t.notes || r.path, mini: m.accs.length > 1 ? r.acc : "", value: fr(r.v), main: r.v, on: () => tap(r) });
+    const groups = [
+      { id: "in", name: L("What it had", "كان فيه"), look: "sage", total: m.pot, rows: [{ id: "open", title: L("Left from last month", "فاضل من الشهر اللي فات"), value: fr(m.opening), main: m.opening }, ...m.ins.map((x, i) => ({ id: `i${i}`, title: L(`Came in on ${fmtDate(x.t.date)}`, `دخل ${fmtDate(x.t.date)}`), value: `+${fr(x.v)}`, main: x.v, tone: "pos" }))] },
+      m.groups.length > 0 && { id: "went", name: L("What it went on", "اتصرف في إيه"), look: "peach", total: m.spent, show: 8, rows: m.groups.map((g) => ({ id: g.id, title: g.name, mini: `${Math.max(1, Math.round((g.v / Math.max(1, m.spent)) * 100))}%`, value: fr(g.v), main: g.v, on: () => setInGroup(g) })) },
+      m.out > 0.5 && { id: "out", name: L("Moved out of it", "اتحوّل منه"), look: "blue", total: m.out, rows: [] },
+      { id: "sum", sum: [now ? L("Left now", "الفاضل دلوقتي") : L("Left at the end", "اللي فضل آخر الشهر"), money(left), cur] },
+      m.rows.length > 0 && { id: "pays", name: L("Payments", "المصاريف"), look: "mauve", side: String(m.rows.length), show: 8, rows: m.rows.map(line).map((x, i, a) => ({ ...x, lead: i && a[i - 1].lead === x.lead ? "" : x.lead })) },
+    ].filter(Boolean);
+    const p = { id: "home", look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), amount: left, sub: L(`${cur} left, with ${nm(who)}`, `${nm(cur)} فاضل مع ${nm(who)}`), groups,
+      foot: <><Bar look="rose" h={6} parts={[[pct, "var(--c-ink)"]]} /><Two look="rose" start={L(`${money(m.spent)} spent of ${money(m.pot)}`, `اتصرف ${money(m.spent)} من ${money(m.pot)}`)} end={label} /></>, more: [{ id: "re", label: busy ? L("Refreshing…", "بيتحدّث…") : L("Refresh", "حدّث"), on: async () => { setBusy(true); await onRefresh(); setBusy(false); } }] };
+    const top = <div className="px-4" data-no-tr style={{ marginBottom: 16 }}>
+      {owners.length > 1 && <div className="flex gap-2" style={{ marginBottom: 14 }}>{owners.map((o) => <button key={o.id} onClick={() => setOwner(o.id)} aria-pressed={owner === o.id} className="l-chip rounded-full" style={{ background: owner === o.id ? t.ink : "transparent", color: owner === o.id ? "#fff" : t.text, border: `1px solid ${owner === o.id ? t.ink : t.lineStrong}` }}>{o.name}</button>)}</div>}
+      {onSend && myState && (sending ? <SendMoney myState={myState} fxRates={fxRates} accs={m.accs} onSend={onSend} onDone={() => setSending(false)} /> : <button onClick={() => setSending(true)} className="l-btn w-full" style={{ background: t.ink, color: "#fff" }}>{L("Send home money", "ابعت مصروف البيت")}</button>)}</div>;
+    return <><Place p={p} k={key} setK={setKey} action={top} />
+      <Sheet open={!!inGroup} onClose={() => setInGroup(null)} title={inGroup?.name || ""}><div data-no-tr>{inGroup && m.rows.filter((r) => r.root === inGroup.id).map((r) => <Row key={r.t.id} r={{ ...line(r), on: () => { setInGroup(null); tap(r); } }} />)}</div></Sheet>
+      <Sheet open={!!shown} onClose={() => setShown(null)} title={L("Payment", "مصروف")}>{shown && <SharedPayment shared={shared} r={shown} owner={who} cur={cur} onFix={onFix} onClose={() => setShown(null)} />}</Sheet></>;
   }
   return (
     <Screen>

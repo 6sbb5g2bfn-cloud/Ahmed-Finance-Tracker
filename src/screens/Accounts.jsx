@@ -1,19 +1,18 @@
 import { PotsSection } from "../components/Plan";
-import { computePots, livingParts, setAside, tr, POT_LOOKS } from "../lib/pots";
+import { computePots, tr, POT_LOOKS } from "../lib/pots";
 import { money, Num } from "../components/Wallet";
-import { IconBtn, Total, dot } from "../components/Ledger";
+import { IconBtn, dot } from "../components/Ledger";
 import { SetBalance } from "../components/SetBalance";
-import { Box, Item, Sec } from "./Hub";
 import { L } from "../lib/i18n";
 import { useState } from "react";
-import { Plus, Wallet, Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock, TrendingUp } from "lucide-react";
+import { Trash2, ChevronLeft, ChevronRight, Pencil, CalendarClock, TrendingUp } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, ACCOUNT_TYPES, CURRENCIES } from "../lib/constants";
-import { todayISO, uid, fmtNum, fmtDate, fmtDateLong, addMonthsISO, daysBetween } from "../lib/utils";
+import { todayISO, uid, fmtNum, fmtDate, fmtDateLong, addMonthsISO } from "../lib/utils";
 import { monthStatement, cardCycle } from "../lib/statements";
 import { categoryPath } from "../lib/categories";
-import { accountBalance, totalBalance, accountValue, accountGain, isInvestAccount, investValueTotal, isYieldAccount, accountReturns } from "../lib/calculations";
-import { Screen, Card, Amount, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
+import { accountBalance, accountValue, isInvestAccount, isYieldAccount, accountReturns } from "../lib/calculations";
+import { Screen, Amount, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 import { dateLocale } from "../lib/i18n";
 
 export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle }) {
@@ -90,138 +89,6 @@ export function AccountForm({ state, initial, onSave, onCancel, onArchive, cycle
         }, type === "credit" && parseInt(stmtDay) && parseInt(dueDay) ? { statementDay: parseInt(stmtDay), dueDay: parseInt(dueDay) } : null, type !== "credit" && invest, type !== "credit" && earns)}>{initial ? "Save changes" : "Add account"}</PrimaryButton>
       </div>
     </div>
-  );
-}
-
-export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore, onMatch, fxRates }) {
-  const t = useTheme();
-  const active = state.accounts.filter((a) => a.status === "active");
-  const archived = state.accounts.filter((a) => a.status === "archived");
-  const [showArchived, setShowArchived] = useState(false);
-  const total = totalBalance(state, fxRates);
-  const live = livingParts(state), aside = setAside(state, fxRates, live); // accounts split between pots
-  const [showIdle, setShowIdle] = useState(false);
-  // Grouped so it reads at a glance: spendable money, cards, investments (assets), and empty/unused accounts tucked away.
-  const toMainV = (a, v) => { const c = a.currency || state.meta.currency; return c === state.meta.currency ? v : v * (fxRates[c] || 1); };
-  const since = addMonthsISO(todayISO(), -2);
-  const idle = (a) => Math.abs(accountValue(state, a.id)) < 0.5 && !state.transactions.some((x) => (x.accountId === a.id || x.toAccountId === a.id) && x.date >= since);
-  const groups = [
-    { id: "cash", label: "Cash & banks", list: active.filter((a) => a.type !== "credit" && !isInvestAccount(state, a.id) && !idle(a)) },
-    { id: "cards", label: "Credit cards", list: active.filter((a) => a.type === "credit" && !idle(a)) },
-    { id: "inv", label: "Investments", note: "Counted in your assets, not cash. Transfers in and out move their value.", list: active.filter((a) => isInvestAccount(state, a.id)) },
-    { id: "idle", label: "Empty & unused", list: active.filter((a) => !isInvestAccount(state, a.id) && idle(a)) },
-  ].map((g) => ({ ...g, total: g.list.reduce((s2, a) => s2 + toMainV(a, accountValue(state, a.id)), 0) }));
-  if (t.lux) {
-    const main = state.meta.currency, names = { cash: L("Cash and banks", "الكاش والبنوك"), cards: L("Credit cards", "الكروت"), inv: L("Investments, counted in your assets", "الاستثمارات، محسوبة في الأصول") };
-    const row = (a, i, all) => {
-      const bal = accountValue(state, a.id), gain = isInvestAccount(state, a.id) ? accountGain(state, a.id) : 0;
-      const cy = a.type === "credit" ? cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]) : null;
-      return <Item key={a.id} last={i === all.length - 1} title={a.name} value={fmtNum(bal).replace("-", "−")} valueSub={a.currency && a.currency !== main ? a.currency : ""} tone={bal < 0 ? "neg" : undefined} onClick={() => (onOpen ? onOpen(a) : onEdit(a))}
-        sub={live[a.id] ? `${live[a.id].name} ${money(live[a.id].value)}` : cy && cy.leftToPay > 0 ? L(`${fmtNum(cy.leftToPay)} due ${fmtDate(cy.dueDate)}`, `${fmtNum(cy.leftToPay)} مستحقة ${fmtDate(cy.dueDate)}`) : Math.abs(gain) >= 0.5 ? L(`${gain > 0 ? "Up" : "Down"} ${fmtNum(Math.abs(gain))}`, `${gain > 0 ? "زاد" : "قلّ"} ${fmtNum(Math.abs(gain))}`) : ""} />;
-    };
-    const idles = groups.find((g) => g.id === "idle").list;
-    const fold = (open, set, label) => <button onClick={() => set(!open)} aria-expanded={open} className="w-full flex items-center justify-between px-4 mt-6 text-[14px]" style={{ minHeight: 48, color: t.textSoft }}><span>{label}</span><ChevronRight size={18} style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform .2s" }} /></button>;
-    return (
-      <Screen band={{ look: "sky", seal: "bank", name: L("Accounts", "الحسابات"), amount: total - aside, right: <IconBtn label={L("Add account", "ضيف حساب")} onClick={onAdd}><Plus size={24} /></IconBtn>,
-        sub: aside >= 1 ? L(`${main}, without what’s set aside`, `${main} من غير اللي متشال`) : L(`${main} in all`, `${main} في الإجمالي`),
-        foot: aside >= 1 ? L(`${money(total)} with the ${money(aside)} in your pots`, `${money(total)} مع الـ ${money(aside)} اللي في الصناديق`) : null }}>
-        <div data-no-tr>
-          {active.length === 0 && <EmptyState title={L("No accounts yet", "مفيش حسابات لسه")} subtitle={L("Add a bank, cash, or card account to start tracking.", "ضيف بنك أو كاش أو كارت علشان تبدأ.")} actionLabel={L("Add account", "ضيف حساب")} onAction={onAdd} />}
-          {groups.filter((g) => g.id !== "idle" && g.list.length).map((g, i) => (
-            <div key={g.id}><Sec right={i === 0 && onMatch && <button onClick={onMatch} className="active:opacity-60" style={{ color: t.blue, padding: "6px 0" }}>{L("Match my balances", "طابق الأرصدة")}</button>}>{names[g.id]}</Sec><Box>{g.list.map(row)}</Box>{g.list.length > 1 && <div className="px-4"><Total value={money(g.total)} cur={main} /></div>}</div>
-          ))}
-          {idles.length > 0 && <>{fold(showIdle, setShowIdle, L(`Empty and unused, ${idles.length}`, `فاضية ومش مستخدمة، ${idles.length}`))}{showIdle && <Box>{idles.map(row)}</Box>}</>}
-          {archived.length > 0 && onRestore && <>{fold(showArchived, setShowArchived, L(`Archived, ${archived.length}`, `في الأرشيف، ${archived.length}`))}
-            {showArchived && <Box>{archived.map((a, i) => (
-              <div key={a.id} className="flex items-center justify-between gap-3" style={{ minHeight: 56, borderBottom: i === archived.length - 1 ? "none" : `1px solid ${t.line}` }}>
-                <span className="text-[15px] truncate" style={{ color: t.textSoft }}><bdi>{a.name}</bdi></span>
-                <span className="flex items-center gap-3 shrink-0"><span className="text-[14px]" style={{ color: t.textSoft }}>{fmtNum(accountBalance(state, a.id))} {a.currency || main}</span>
-                  <button onClick={() => onRestore(a.id)} className="text-[14px] font-semibold" style={{ minHeight: 44, color: t.ink }}>{L("Restore", "رجّعه")}</button></span>
-              </div>))}</Box>}</>}
-        </div>
-      </Screen>
-    );
-  }
-  return (
-    <Screen>
-      <div className="l-head px-4 pt-6 flex items-center justify-between">
-        <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Accounts</div>
-        <button onClick={onAdd} className="l-round p-2.5 rounded-full active:opacity-60" style={{ background: t.card, border: `1px solid ${t.line}` }}>
-          <Plus size={17} color={t.text} />
-        </button>
-      </div>
-      <div className="px-4 mt-3">
-        <div className="text-[12px]" style={{ color: t.textSoft }}>Cash across your accounts</div>
-        <div className="mt-1"><Amount value={total} size="xxl" /> <span className="text-[13px]" style={{ color: t.textSoft }}>{state.meta.currency}</span></div>
-        {aside >= 1 && <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }} data-no-tr>{L(`${money(aside)} of it is set aside in pots, ${money(total - aside)} left`, `منها ${money(aside)} متشالة في الصناديق، وفاضل ${money(total - aside)}`)}</div>}
-        {investValueTotal(state, fxRates) > 0 && <div className="text-[12px] mt-0.5" style={{ color: t.textSoft }}>+ {fmtNum(investValueTotal(state, fxRates))} in stocks & funds (counted under Assets)</div>}
-      </div>
-
-      {active.length === 0 ? (
-        <EmptyState icon={<Wallet size={34} strokeWidth={1.3} />} title="No accounts yet" subtitle="Add a bank, cash, or card account to start tracking." actionLabel="Add account" onAction={onAdd} />
-      ) : (
-        <div className="px-4 mt-5">
-          {onMatch && <button data-no-tr onClick={onMatch} className="mb-4 text-[13px] font-semibold active:opacity-60" style={{ color: t.ink }}>{L("Match my balances", "طابق الأرصدة")}</button>}
-          {groups.map((g) => g.list.length > 0 && (
-            <div key={g.id} className="mb-5">
-              <button onClick={() => g.id === "idle" && setShowIdle(!showIdle)} className="w-full flex items-baseline justify-between mb-2 text-start">
-                <span className="text-[13px] font-semibold">{g.label}{g.id === "idle" ? ` (${g.list.length}) ${showIdle ? "▴" : "▾"}` : ""}</span>
-                {g.id !== "idle" && <span className="text-[12px] tabular-nums" style={{ color: t.textSoft }}>{fmtNum(g.total)} {state.meta.currency}</span>}
-              </button>
-              {g.note && <div className="text-[11.5px] -mt-1 mb-2" style={{ color: t.textFaint }}>{g.note}</div>}
-              {(g.id !== "idle" || showIdle) && <div className="l-list flex flex-col gap-3">
-              {g.list.map((a) => {
-            const meta = ACCOUNT_TYPES.find((tp) => tp.id === a.type) || ACCOUNT_TYPES[0];
-            const Icon = meta.icon;
-            const bal = accountValue(state, a.id);
-            const inv = isInvestAccount(state, a.id);
-            const gain = inv ? accountGain(state, a.id) : 0;
-            return (
-              <Card key={a.id} className="p-4 flex items-center justify-between" onClick={() => (onOpen ? onOpen(a) : onEdit(a))}>
-                <div className="flex items-center gap-3">
-                  <IconBadge bg={t.bgAlt} size={40}><Icon size={18} color={t.text} strokeWidth={1.7} /></IconBadge>
-                  <div>
-                    <div className="text-[14px] font-medium">{a.name}</div>
-                    <div className="text-[12px]" style={{ color: t.textSoft }}>{meta.label}{(() => {
-                      const cy = a.type === "credit" ? cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]) : null;
-                      return cy && cy.leftToPay > 0 ? <span style={{ color: daysBetween(todayISO(), cy.dueDate) <= 3 ? t.red : t.gold }}> · {fmtNum(cy.leftToPay)} due {fmtDate(cy.dueDate)}</span> : null;
-                    })()}</div>
-                    {live[a.id] && <div className="text-[12px]" style={{ color: t.textSoft }} data-no-tr>{live[a.id].name}: <Num>{money(live[a.id].value)}</Num></div>}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <Amount value={bal} size="base" tone={bal < 0 ? "neg" : undefined} />
-                  {inv && Math.abs(gain) >= 0.5 && <div className="text-[11px] font-medium" style={{ color: gain >= 0 ? t.green : t.red }}>{gain >= 0 ? "+" : "−"}{fmtNum(Math.abs(gain))} gain</div>}
-                  {a.currency && a.currency !== state.meta.currency && (
-                    <div className="text-[11px]" style={{ color: t.textFaint }}>{a.currency}</div>
-                  )}
-                </div>
-              </Card>
-            );
-              })}
-              </div>}
-            </div>
-          ))}
-        </div>
-      )}
-      {archived.length > 0 && onRestore && (
-        <div className="px-4 mt-6">
-          <button onClick={() => setShowArchived(!showArchived)} className="text-[13px] font-medium" style={{ color: t.textSoft }}>
-            Archived ({archived.length}) {showArchived ? "▴" : "▾"}
-          </button>
-          {showArchived && (
-            <div className="mt-2 flex flex-col gap-2">
-              {archived.map((a) => (
-                <Card key={a.id} className="p-3.5 flex items-center justify-between">
-                  <div><div className="text-[14px] font-medium" style={{ color: t.textSoft }}>{a.name}</div><div className="text-[11px]" style={{ color: t.textFaint }}>{fmtNum(accountBalance(state, a.id))} {a.currency || state.meta.currency}</div></div>
-                  <button onClick={() => onRestore(a.id)} className="px-3 py-1.5 rounded-full text-[12px] font-semibold" style={{ border: `1px solid ${t.line}`, color: t.ink }}>Restore</button>
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </Screen>
   );
 }
 

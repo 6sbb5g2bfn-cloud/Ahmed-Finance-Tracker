@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Plus, CreditCard, Users, User, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, CreditCard, Users, User, Trash2 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { L } from "../lib/i18n";
 import { dot, plain } from "../components/Ledger";
@@ -116,7 +116,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
     <div>
       <FieldLabel>{label || "Amount"} ({currency})</FieldLabel>
       <TextInput type="number" inputMode="decimal" step="0.01" value={amount} onChange={setAmount} autoFocus calc />
-      <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>Paying a different amount, including partial? Just edit the number above.</div>
+      <div data-no-tr className="mt-1.5 text-[12px]" style={{ color: "#8A9289" }}>{L("Paid a different amount, or a part? Change the figure.", "دفعت مبلغ مختلف أو جزء؟ غيّر الرقم.")}</div>
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
       {offsetOption && (
         <button onClick={() => setOffset(!offset)} className="l-option mt-5 w-full flex items-start gap-3 text-left p-3 rounded-2xl"
@@ -150,6 +150,7 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
   const remembered = (() => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } })();
   // debt id -> amount to take off now (in the debt's own currency; full by default, can be part)
   const [picked, setPicked] = useState(() => Object.fromEntries(owed.filter((d) => remembered.includes(d.person)).map((d) => [d.id, String(_debtRemaining(d))])));
+  const [offOpen, setOffOpen] = useState(() => Object.keys(picked).length > 0);
   const takeOf = (d) => Math.min(_debtRemaining(d), Math.max(0, parseFloat(picked[d.id]) || 0));
   // an amount owed, in this item's currency
   const inAcc = (d, amt = _debtRemaining(d)) => {
@@ -167,8 +168,9 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
     <div>
       {owed.length > 0 && (
         <div className="mb-5">
-          <FieldLabel>Take off what they owe you</FieldLabel>
-          <div className="l-options mt-1 space-y-2">
+          <button data-no-tr onClick={() => setOffOpen(!offOpen)} aria-expanded={offOpen} className="w-full flex items-center justify-between gap-3 text-start active:opacity-60" style={{ minHeight: 46, fontSize: 14.5 }}>
+            <span className="shrink-0">{L("Take off what they owe you", "اخصم اللي ليك عندهم")}</span><span className="flex items-center gap-1 min-w-0" style={{ color: "#8A9289" }}>{!offOpen && <span className="truncate text-[13px]">{[...new Set(owed.map((d) => d.person))].map((x) => `\u2068${x}\u2069`).join(L(", ", "، "))}</span>}<ChevronDown size={16} className="shrink-0" style={{ transform: offOpen ? "rotate(180deg)" : "none", transition: "transform .2s" }} /></span></button>
+          {offOpen && <div className="l-options mt-1 space-y-2">
             {owed.map((d) => {
               const on = picked[d.id] != null;
               return (
@@ -192,7 +194,7 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
                 </div>
               );
             })}
-          </div>
+          </div>}
           {takenOff > 0 && <div className="mt-2 text-[12px]" style={{ color: "#8A9289" }}>{fmtNum(due)} − {fmtNum(takenOff)} taken off = {fmtNum(net)} to pay. What you take off comes off those debts; anything left stays owed.</div>}
         </div>
       )}
@@ -243,7 +245,7 @@ function DebtCard({ d, mainCurrency, onEdit, onPay }) {
 
 export default function InstallmentsDebtsScreen({ state, onAddInstallment, onEditInstallment, onPayInstallment, onAddDebt, onEditDebt, onPayDebt }) {
   const t = useTheme();
-  const [tab, setTab] = useState("installments");
+  const [tab, setTab] = useState(() => (state.installments.length || !state.debts.length ? "installments" : "debts"));
   const owe = state.debts.filter((d) => d.direction === "owe");
   const owed = state.debts.filter((d) => d.direction === "owed");
 

@@ -1,5 +1,6 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Smartphone, ListChecks, Zap } from "lucide-react";
+import { Place, Switch } from "../places/Statement";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, TextInput, IconBadge, CategoryIcon } from "../components/ui";
@@ -231,9 +232,9 @@ export default function SettingsScreen({
   remindersEnabled, setRemindersEnabled,
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
-  onKey, onCreateApiToken, onBank, onReplayTour,
+  onKey, onCreateApiToken, onBank, onTool, onReplayTour,
   expectSalary, setExpectSalary, onNotify,
-  appearance, onSetAppearance, shareSection,
+  appearance, onSetAppearance, shareSection, open,
 }) {
   const t = useTheme();
   const [catOpen, setCatOpen] = useState(false);
@@ -247,7 +248,83 @@ export default function SettingsScreen({
   const [kindsOpen, setKindsOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(open === "share");
 
+  const pops = <>
+      <Sheet open={lookOpen} onClose={() => setLookOpen(false)} title="Theme and font">
+        {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
+      </Sheet>
+      <Sheet open={kindsOpen} onClose={() => setKindsOpen(false)} title={L("What to notify me about", "إشعارات إيه اللي توصلني")}>
+        <div className="pb-2" data-no-tr>
+          {!pushEnabled && <div className="mb-3 text-[13.5px]" style={{ color: t.gold, lineHeight: "20px" }}>{L("Push notifications are off, so none of these reach this phone yet.", "الإشعارات مقفولة، فمفيش حاجة من دي هتوصلك دلوقتي.")}</div>}
+          {KINDS.map((k, i) => { const on = wants(state.meta.extras, k.id); return (
+            <button key={k.id} onClick={() => onNotify(k.id, !on)} role="switch" aria-checked={on} className="w-full flex items-center justify-between gap-4 text-start" style={{ padding: "13px 0", borderTop: i ? `1px solid ${t.line}` : "none" }}>
+              <span className="min-w-0"><span className="block text-[15px]" style={{ color: t.text }}>{L(...k.name)}</span><span className="block text-[13px]" style={{ color: t.textSoft, marginTop: 2, lineHeight: "19px" }}>{L(...k.when)}</span></span>
+              <span className="w-11 h-6 rounded-full relative shrink-0" dir="ltr" style={{ background: on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}><span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: on ? 22 : 2 }} /></span>
+            </button>); })}
+        </div>
+      </Sheet>
+      <Sheet open={quickOpen} onClose={() => setQuickOpen(false)} title={L("Add without opening the app", "سجّل من غير ما تفتح التطبيق")}>
+        {quickOpen && <QuickSetup onKey={onKey} onNewKey={onCreateApiToken} />}
+      </Sheet>
+      <Sheet open={widgetOpen} onClose={() => setWidgetOpen(false)} title={L("iPhone widgets", "الـ widgets على الآيفون")}>
+        {widgetOpen && <WidgetSetup onKey={onKey} onNewKey={onCreateApiToken} />}
+      </Sheet>
+      <Sheet open={tapOpen} onClose={() => setTapOpen(false)} title={L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}>
+        {tapOpen && <BackTapSetup />}
+      </Sheet>
+
+      <Sheet open={currencyOpen} onClose={() => setCurrencyOpen(false)} title="Currency">
+        <div className="flex flex-col gap-1">
+          {CURRENCIES.map((c) => (
+            <Row key={c} onClick={() => { onSetCurrency(c); setCurrencyOpen(false); }}
+              left={<span className="text-[14px]">{c}</span>} right={state.meta.currency === c ? <Check size={16} color={t.green} /> : null} />
+          ))}
+        </div>
+      </Sheet>
+
+      <Sheet open={catOpen} onClose={() => setCatOpen(false)} title="Categories">
+        <CategoriesManager state={state} onAddCategory={onAddCategory} onRenameCategory={onRenameCategory} onDeleteCategory={onDeleteCategory} onSetCategoryParent={onSetCategoryParent} onSetCategoryExcluded={onSetCategoryExcluded} />
+      </Sheet>
+
+      <ConfirmDialog open={confirmClear} title="Clear all data?" message="This permanently removes every account, transaction, budget, and goal. This can't be undone."
+        onCancel={() => setConfirmClear(false)} onConfirm={() => { setConfirmClear(false); onClearAll(); }} confirmLabel="Clear everything" />
+      <ConfirmDialog open={confirmDemo} title="Load sample data?" message="This replaces your current data with realistic sample data so you can explore the app." danger={false} confirmLabel="Load sample data"
+        onCancel={() => setConfirmDemo(false)} onConfirm={() => { setConfirmDemo(false); onResetDemo(); }} />
+      <ConfirmDialog open={confirmSignOut} title="Sign out?" message="You'll need your email and password to sign back in." danger={false} confirmLabel="Sign out"
+        onCancel={() => setConfirmSignOut(false)} onConfirm={() => { setConfirmSignOut(false); onSignOut(); }} />
+  </>;
+  const kinds = KINDS.filter((k) => wants(state.meta.extras, k.id)).length, cats = state.categories.length, accs = state.accounts.filter((x) => x.status === "active").length;
+  const lang = appearance?.lang === "ar" ? "ar" : "en", flip = (on, set, label) => <Switch on={on} onChange={set} label={label} />;
+  if (t.lux) {
+    const langs = <span data-no-tr className="shrink-0 flex" style={{ borderRadius: 12, padding: 3, background: t.bgAlt }}>{[["en", "English"], ["ar", "العربية"]].map(([k, l]) => <button key={k} onClick={() => onSetAppearance({ lang: k })} aria-pressed={lang === k} style={{ minHeight: 34, padding: "0 12px", borderRadius: 9, fontSize: 13.5, background: lang === k ? t.card : "transparent", color: lang === k ? t.text : t.textSoft, fontWeight: lang === k ? 500 : 400 }}>{l}</button>)}</span>;
+    const groups = [
+      { id: "look", name: L("Look and language", "الشكل واللغة"), look: "iris", side: "", rows: [
+        { id: "lang", title: L("Language", "اللغة"), right: langs },
+        { id: "theme", title: L("Theme and font", "الثيم والخط"), mini: themeOf(appearance).label, on: () => setLookOpen(true) },
+        { id: "dark", title: L("Dark mode", "الوضع الليلي"), right: flip(darkMode, setDarkMode, L("Dark mode", "الوضع الليلي")) },
+        { id: "cur", title: L("Main currency", "العملة الأساسية"), mini: state.meta.currency, on: () => setCurrencyOpen(true) }] },
+      { id: "notif", name: L("Notifications", "الإشعارات"), look: "peach", side: "", rows: [
+        pushSupported() && { id: "push", title: L("On this phone", "على الموبايل ده"), right: flip(pushEnabled, setPushEnabled, L("On this phone", "على الموبايل ده")) },
+        { id: "kinds", title: L("What to notify me about", "إشعارات إيه اللي توصلني"), mini: L(`${kinds} of ${KINDS.length}`, `${kinds} من ${KINDS.length}`), on: () => setKindsOpen(true) },
+        { id: "mail", title: L("Reminders by email", "تذكير بالإيميل"), right: flip(remindersEnabled, setRemindersEnabled, L("Reminders by email", "تذكير بالإيميل")) }].filter(Boolean), note: L("The email comes before a payment is due: a day for monthly ones, three for quarterly ones and debts, a week for yearly ones.", "الإيميل بييجي قبل ميعاد الدفع: بيوم للشهري، وتلات أيام للربع سنوي والديون، وأسبوع للسنوي.") },
+      { id: "fast", name: L("Adding faster", "تسجيل أسرع"), look: "sage", side: "", rows: [
+        { id: "wid", title: L("iPhone widgets", "الـ widgets على الآيفون"), on: () => setWidgetOpen(true) }, { id: "quick", title: L("Add without opening the app", "سجّل من غير ما تفتح التطبيق"), on: () => setQuickOpen(true) },
+        { id: "tap", title: L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل"), on: () => setTapOpen(true) }, { id: "bank", title: L("Bank messages", "رسايل البنك"), on: onBank }] },
+      { id: "sort", name: L("Accounts and categories", "الحسابات والفئات"), look: "sand", side: "", rows: [
+        { id: "cats", title: L("Categories", "الفئات"), mini: String(cats), on: () => setCatOpen(true) }, { id: "accs", title: L("Accounts", "الحسابات"), mini: String(accs), on: onManageAccounts },
+        shareSection && { id: "share", title: L("Share an account", "شارك حساب"), on: () => setShareOpen(true) }, { id: "import", title: L("Import a statement", "استيراد كشف حساب"), on: () => onTool("import") },
+        { id: "pay", title: L("Expected salary and payday plan", "المرتب المتوقع وخطة المرتب"), right: flip(expectSalary, setExpectSalary, L("Expected salary", "المرتب المتوقع")) }].filter(Boolean) },
+      faceIdSupported() && { id: "safe", name: L("Lock", "القفل"), look: "rose", side: "", rows: [{ id: "face", title: L("Face ID to open the app", "افتح التطبيق بـ Face ID"), right: flip(faceIdEnabled, setFaceIdEnabled, "Face ID") }], note: L("It locks this phone only. Your account stays signed in.", "بيقفل الموبايل ده بس، وحسابك بيفضل مفتوح.") },
+      { id: "data", name: L("Your data", "بياناتك"), look: "blue", side: "", rows: [
+        { id: "out", title: L("Save a copy", "احفظ نسخة"), on: onExport }, { id: "in", title: L("Bring a copy back", "رجّع نسخة"), on: () => fileRef.current?.click() }, state.transactions.length < 10 && { id: "demo", title: L("Load sample data", "حمّل بيانات تجريبية"), on: () => setConfirmDemo(true) },
+        { id: "clear", tone: "bad", title: L("Clear everything", "امسح كل حاجة"), on: () => setConfirmClear(true) }].filter(Boolean), note: L("Everything here is private to your account. Only the accounts you choose to share can be seen, and only by the person you share them with.", "كل حاجة هنا خاصة بحسابك. اللي بيتشاف بس الحسابات اللي تختار تشاركها، والشخص اللي شاركته بس.") },
+    ].filter(Boolean);
+    const p = { id: "settings", look: "sky", seal: "mark", name: L("Settings", "الإعدادات"), text: "Mega Ledger", sub: userEmail, groups, more: [{ id: "tour", label: L("Take the app tour again", "جولة في التطبيق"), on: onReplayTour }, { id: "bye", label: L("Sign out", "تسجيل خروج"), on: () => setConfirmSignOut(true) }] };
+    return <><Place p={p} />{pops}
+      <Sheet open={shareOpen} onClose={() => setShareOpen(false)} title={L("Share an account", "شارك حساب")}>{shareOpen && shareSection}</Sheet>
+      <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ""; }} /></>;
+  }
   return (
     <Screen><div className="l-settings">
       <div className="l-head px-4 pt-6"><div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Settings</div></div>
@@ -330,30 +407,13 @@ export default function SettingsScreen({
         <Row onClick={() => setWidgetOpen(true)} left={<div className="flex items-center gap-2.5"><Smartphone size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("iPhone widgets", "الـ widgets على الآيفون")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]">Take the app tour again</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
       </Card></div>
-      <Sheet open={lookOpen} onClose={() => setLookOpen(false)} title="Theme and font">
-        {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
-      </Sheet>
-      <Sheet open={kindsOpen} onClose={() => setKindsOpen(false)} title={L("What to notify me about", "إشعارات إيه اللي توصلني")}>
-        <div className="pb-2" data-no-tr>
-          {!pushEnabled && <div className="mb-3 text-[13.5px]" style={{ color: t.gold, lineHeight: "20px" }}>{L("Push notifications are off, so none of these reach this phone yet.", "الإشعارات مقفولة، فمفيش حاجة من دي هتوصلك دلوقتي.")}</div>}
-          {KINDS.map((k, i) => { const on = wants(state.meta.extras, k.id); return (
-            <button key={k.id} onClick={() => onNotify(k.id, !on)} role="switch" aria-checked={on} className="w-full flex items-center justify-between gap-4 text-start" style={{ padding: "13px 0", borderTop: i ? `1px solid ${t.line}` : "none" }}>
-              <span className="min-w-0"><span className="block text-[15px]" style={{ color: t.text }}>{L(...k.name)}</span><span className="block text-[13px]" style={{ color: t.textSoft, marginTop: 2, lineHeight: "19px" }}>{L(...k.when)}</span></span>
-              <span className="w-11 h-6 rounded-full relative shrink-0" dir="ltr" style={{ background: on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}><span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: on ? 22 : 2 }} /></span>
-            </button>); })}
-        </div>
-      </Sheet>
-      <Sheet open={quickOpen} onClose={() => setQuickOpen(false)} title={L("Add without opening the app", "سجّل من غير ما تفتح التطبيق")}>
-        {quickOpen && <QuickSetup onKey={onKey} onNewKey={onCreateApiToken} />}
-      </Sheet>
-      <Sheet open={widgetOpen} onClose={() => setWidgetOpen(false)} title={L("iPhone widgets", "الـ widgets على الآيفون")}>
-        {widgetOpen && <WidgetSetup onKey={onKey} onNewKey={onCreateApiToken} />}
-      </Sheet>
-      <Sheet open={tapOpen} onClose={() => setTapOpen(false)} title={L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}>
-        {tapOpen && <BackTapSetup />}
-      </Sheet>
-
       {shareSection && <><SectionTitle>Share an account</SectionTitle><div className="px-4"><Card className="p-4">{shareSection}</Card></div></>}
+
+      <div data-no-tr><SectionTitle>{L("Tools", "أدوات")}</SectionTitle></div>
+      <div className="px-4" data-no-tr><Card>
+        <Row onClick={() => onTool("match")} left={<div className="flex items-center gap-2.5"><ListChecks size={16} color={t.textSoft} /><span className="text-[14px]">{L("Match my balances", "طابق الأرصدة")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+        <Row noBorder onClick={() => onTool("import")} left={<div className="flex items-center gap-2.5"><FileUp size={16} color={t.textSoft} /><span className="text-[14px]">{L("Import a statement", "استيراد كشف حساب")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+      </Card></div>
 
       <SectionTitle>Manage</SectionTitle>
       <div className="px-4"><Card>
@@ -379,25 +439,7 @@ export default function SettingsScreen({
         Everything here is private to your account. Only the accounts you choose to share can be seen, and only by the person you share them with.
       </div>
 
-      <Sheet open={currencyOpen} onClose={() => setCurrencyOpen(false)} title="Currency">
-        <div className="flex flex-col gap-1">
-          {CURRENCIES.map((c) => (
-            <Row key={c} onClick={() => { onSetCurrency(c); setCurrencyOpen(false); }}
-              left={<span className="text-[14px]">{c}</span>} right={state.meta.currency === c ? <Check size={16} color={t.green} /> : null} />
-          ))}
-        </div>
-      </Sheet>
-
-      <Sheet open={catOpen} onClose={() => setCatOpen(false)} title="Categories">
-        <CategoriesManager state={state} onAddCategory={onAddCategory} onRenameCategory={onRenameCategory} onDeleteCategory={onDeleteCategory} onSetCategoryParent={onSetCategoryParent} onSetCategoryExcluded={onSetCategoryExcluded} />
-      </Sheet>
-
-      <ConfirmDialog open={confirmClear} title="Clear all data?" message="This permanently removes every account, transaction, budget, and goal. This can't be undone."
-        onCancel={() => setConfirmClear(false)} onConfirm={() => { setConfirmClear(false); onClearAll(); }} confirmLabel="Clear everything" />
-      <ConfirmDialog open={confirmDemo} title="Load sample data?" message="This replaces your current data with realistic sample data so you can explore the app." danger={false} confirmLabel="Load sample data"
-        onCancel={() => setConfirmDemo(false)} onConfirm={() => { setConfirmDemo(false); onResetDemo(); }} />
-      <ConfirmDialog open={confirmSignOut} title="Sign out?" message="You'll need your email and password to sign back in." danger={false} confirmLabel="Sign out"
-        onCancel={() => setConfirmSignOut(false)} onConfirm={() => { setConfirmSignOut(false); onSignOut(); }} />
+      {pops}
     </div></Screen>
   );
 }

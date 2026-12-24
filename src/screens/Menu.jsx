@@ -4,16 +4,24 @@ import {
   Hourglass, SlidersHorizontal, GalleryVerticalEnd, GalleryHorizontalEnd, NotebookPen, FileText, ListChecks, Sparkles, Settings as SettingsIcon, FileUp, BarChart3, Tag, X, Mail, MessageSquareText,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { FONT_DISPLAY } from "../lib/constants";
-import { fmtNum } from "../lib/utils";
+import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
+import { daysBetween, fmtNum, todayISO } from "../lib/utils";
+import { placeOf, placesOf } from "../lib/places";
+import { POT_LOOKS } from "../lib/pots";
+import { Num, Seal, cardBg, money } from "../components/Wallet";
+import { houseMonth, sharedOwners } from "../components/Shared";
+import { savedPlans } from "../lib/plans";
+import { computeZakat, paidInfo, zakatConfig, zakatDate } from "../lib/zakat";
+import { billsPlace, moneyPlace, spentPlace } from "../places/data";
+import { forgetFolds } from "../places/Statement";
 import { accountValue } from "../lib/calculations";
 import { salaryExpected } from "../lib/home";
-import { L } from "../lib/i18n";
+import { L, WORDS, count } from "../lib/i18n";
 import { Screen } from "../components/ui";
-import { Item, Box, Sec, commas } from "./Hub";
+import { Item, Box, commas } from "./Hub";
 
-/* Every screen in one place, laid out like a phone's own home screen: an icon and a short
-   name each, no figures. The search also finds your accounts, assets and categories.
+/* The menu: a few places, each with everything about one thing inside it (see lib/places.js), and
+   no figures. The search finds every screen by name, and your accounts, assets and categories.
    [id, name, icon, colour, name on the page itself when it's longer] */
 
 const groups = (salary) => [
@@ -59,17 +67,42 @@ const groups = (salary) => [
   ]],
 ];
 
-export default function MenuScreen({ state, onOpen, focus }) {
+/* What each place says about itself today, for the cards that carry a figure. */
+function figuresOf(state, fx, shared) {
+  const no = () => {}, m = moneyPlace(state, fx, no), s = spentPlace(state, fx, no), b = billsPlace(state, fx, no), out = {}, plans = savedPlans(state).length, left = (n) => (n === 0 ? L("today", "النهارده") : n === 1 ? L("tomorrow", "بكرة") : L(`in ${n} days`, `بعد ${count(n, "", WORDS.day)}`));
+  out.money = [money(m.amount), L("In all", "في الإجمالي")];
+  out.spent = [money(s.amount), s.limit > 0 ? (s.over > 0 ? L(`${money(s.over)} over the limit`, `زيادة ${money(s.over)} عن الليميت`) : L(`${money(-s.over)} left`, `فاضل ${money(-s.over)}`)) : L("Spent", "مصروف")];
+  out.bills = [money(b.amount), b.when ? L(`${b.month}, first ${b.when}`, `${b.month}، أولهم ${b.when}`) : L("Nothing due", "مفيش حاجة مستحقة")];
+  const who = sharedOwners(shared || { accounts: [], withMe: [] })[0]; if (who) out.home = [money(houseMonth(shared, who.id, todayISO().slice(0, 7)).balance), L(`Left, with \u2068${who.name}\u2069`, `فاضل مع \u2068${who.name}\u2069`)];
+  else out.home = [L("Not shared yet", "لسه متشاركش"), L("For the two of you", "ليكم انتو الاتنين"), true];
+  const cfg = zakatConfig(state), Z = zakatDate(cfg); if (Z) { const paid = paidInfo(cfg, Z.hijriYear), n = daysBetween(todayISO(), Z.iso); out.zakat = [money(paid?.done ? 0 : Math.max(0, (paid?.total > 0 ? paid.due - paid.total : computeZakat(state, fx, cfg, Z.iso).zakat))), paid?.done ? L("Paid in full", "اتدفعت كلها") : n >= 0 ? L(`Due ${left(n)}`, `ميعادها ${left(n)}`) : L("Past due", "عدّى ميعادها")]; }
+  out.plan = plans ? [String(plans), plans === 1 ? L("One you’re on", "خطة بتفكر فيها") : L("You’re thinking about", "خطط بتفكر فيها")] : [L("Blank page", "ورقة فاضية"), L("Think it through", "فكّر فيها براحتك"), true];
+  return out;
+}
+function Places({ state, fxRates, shared, onOpen }) {
+  const day = Number(todayISO().slice(8, 10)), fig = useMemo(() => figuresOf(state, fxRates, shared), [state, fxRates, shared]);
+  return <><div data-no-tr className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{placesOf().map((p) => { const k = POT_LOOKS[p.look], wide = p.id === "settings", f = fig[p.id], seal = <Seal kind={p.seal} arg={p.seal === "days" ? { n: 31, done: day } : undefined} color={k.line} size={wide ? 48 : f ? 45 : 60} />; return (
+    <button key={p.id} data-id={p.id} onClick={() => onOpen(p.open[0], { ...p.open[1], name: p.name })} className={`relative text-start flex active:opacity-80 ${wide ? "col-span-2 items-center gap-4" : "flex-col justify-between"}`} style={{ minHeight: wide ? 76 : 152, padding: wide ? "12px 16px" : 15, borderRadius: 20, background: cardBg(p.look), color: k.ink, boxShadow: "inset 0 1px 0 rgba(255,255,255,.75)" }}>
+      {f ? <><span className="flex items-start justify-between w-full" style={{ gap: 4 }}><span className="text-[16px] font-semibold min-w-0" style={{ lineHeight: "22px" }}>{p.name}</span><span className="shrink-0" style={{ margin: "-4px -4px 0 0" }}>{seal}</span></span>
+        <span className="block w-full min-w-0"><span className="block truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: f[2] ? 19 : 25, lineHeight: "32px", letterSpacing: f[2] ? 0 : -0.6 }}>{f[2] ? f[0] : <Num>{f[0]}</Num>}</span><span className="block truncate text-[12.5px]" style={{ lineHeight: "17px", color: k.sub }}>{f[1]}</span></span></>
+      : <><span className="block">{seal}</span>
+        <span className="block min-w-0"><span className="block text-[16.5px] font-semibold" style={{ lineHeight: "22px" }}>{p.name}</span><span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: k.sub }}>{p.about}</span></span></>}
+    </button>); })}</div>
+  </>;
+}
+
+export default function MenuScreen({ state, fxRates, shared, onOpen, focus }) {
   const t = useTheme();
   const [q, setQ] = useState("");
   const ref = useRef(null);
   useEffect(() => { if (focus) setTimeout(() => ref.current?.focus(), 250); }, [focus]);
-  const G = groups(salaryExpected(state));
+  useEffect(forgetFolds, []);
+  const G = groups(salaryExpected(state)), P = placesOf();
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return null;
     const out = [];
-    for (const [g, items] of G) for (const [id, name, I, c, full] of items) if (`${name} ${full || ""}`.toLowerCase().includes(s)) out.push({ key: "s" + id, title: full || name, sub: g, icon: <I size={17} color={c} />, bg: c + "1C", go: () => onOpen(id) });
+    for (const [g, items] of G) for (const [id, name, I, c, full] of items) if (`${name} ${full || ""}`.toLowerCase().includes(s)) out.push({ key: "s" + id, title: full || name, sub: P.find((x) => x.id === placeOf(id))?.name || g, icon: <I size={17} color={c} />, bg: c + "1C", go: () => onOpen(id) });
     for (const a of state.accounts.filter((x) => x.status === "active")) if (a.name.toLowerCase().includes(s))
       out.push({ key: "a" + a.id, title: a.name, sub: L("Account", "حساب") + " · " + fmtNum(Math.round(accountValue(state, a.id))) + (a.currency && a.currency !== state.meta.currency ? " " + a.currency : ""), icon: <Landmark size={17} color="#2E6FD8" />, bg: "#2E6FD81C", go: () => onOpen("account", { id: a.id, name: a.name }) });
     for (const a of state.assets || []) if (a.name.toLowerCase().includes(s))
@@ -99,25 +132,13 @@ export default function MenuScreen({ state, onOpen, focus }) {
             </button>
           ))}
         </div>
-      ) : G.map(([g, items]) => (
-        <section key={g} className="px-4 mt-6" data-no-tr>
-          <h2 className="text-[14px] mb-3" style={{ color: t.textSoft }}>{g}</h2>
-          <div className="grid grid-cols-4" style={{ gap: "16px 6px" }}>
-            {items.map(([id, name, I]) => (
-              <button key={id} data-id={id} onClick={() => onOpen(id)} className="flex flex-col items-center active:opacity-60" style={{ gap: 7 }}>
-                <span className="l-tile flex items-center justify-center" style={{ color: t.dark ? t.text : t.ink }}><I size={25} /></span>
-                <span className="text-[12px] text-center" style={{ lineHeight: "15px" }}>{name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
+      ) : <Places state={state} fxRates={fxRates} shared={shared} onOpen={onOpen} />}
     </Screen>
   );
   return (
     <Screen>
       <div className="px-4 pt-6"><div className="text-[22px] font-bold" style={{ fontFamily: FONT_DISPLAY }}>{L("Menu", "القائمة")}</div>
-        <div className="text-[12.5px] mt-0.5" style={{ color: t.textSoft }}>{L("Every screen in one place", "كل الشاشات في مكان واحد")}</div></div>
+        <div className="text-[12.5px] mt-0.5" style={{ color: t.textSoft }}>{L("Everything, by what it’s about", "كل حاجة حسب موضوعها")}</div></div>
       <div className="mx-4 mt-3 flex items-center gap-2 rounded-2xl px-3.5" style={{ height: 46, background: t.card, border: `1.5px solid ${q ? t.ink : t.line}` }}>
         <Search size={17} color={t.textSoft} />
         <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search, or ask about your money…", "دوّر، أو اسأل عن فلوسك…")}
@@ -129,12 +150,7 @@ export default function MenuScreen({ state, onOpen, focus }) {
           {hits.length ? hits.map((h, i) => <Item key={h.key} last={i === hits.length - 1} icon={h.icon} bg={h.bg} title={h.title} sub={h.sub} onClick={h.go} />)
             : <div className="p-5 text-[13px] text-center" style={{ color: t.textSoft }}>{L("Nothing found", "مفيش نتايج")}</div>}
         </Box>
-      ) : G.map(([g, items]) => (
-        <div key={g}>
-          <Sec>{g}</Sec>
-          <Box>{items.map(([id, name, I, c], i) => <Item key={id} last={i === items.length - 1} icon={<I size={17} color={c} />} bg={c + "1C"} title={name} onClick={() => onOpen(id)} />)}</Box>
-        </div>
-      ))}
+      ) : <Places state={state} fxRates={fxRates} shared={shared} onOpen={onOpen} />}
     </Screen>
   );
 }

@@ -84,13 +84,13 @@ export function NavTrail({ look, right }) {
 /* `band` is the card this page belongs to: in the ledger look the page opens as that card. */
 export function Screen({ children, band }) {
   const t = useTheme();
-  const top = t.lux && band;
+  const top = band && (t.lux || band.every);
   useEffect(() => { // the phone's status bar carries on the colour of the page's top
     statusColor(top ? POT_LOOKS[band.look].from : t.top || (t.lux ? t.bg : "#F4F5FA"));
   }, [top ? band.look : "", t.bg]); // eslint-disable-line react-hooks/exhaustive-deps
   if (top) return (
     <div className="min-h-full pb-28" style={{ background: t.mist ? "transparent" : t.bg, color: t.text, fontFamily: FONT_UI }}>
-      <header style={{ background: cardBg(band.look), paddingTop: "env(safe-area-inset-top)", borderRadius: "0 0 24px 24px" }}>
+      <header style={{ background: cardBg(band.look), "--c-ink": POT_LOOKS[band.look].ink, "--c-sub": POT_LOOKS[band.look].sub, "--c-line": POT_LOOKS[band.look].line, "--c-bad": "#B5402F", paddingTop: "env(safe-area-inset-top)", borderRadius: "0 0 24px 24px" }}>
         <NavTrail look={band.look} right={band.right} />
         <Face {...band} />
       </header>

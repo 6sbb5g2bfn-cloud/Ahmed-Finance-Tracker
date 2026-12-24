@@ -1,4 +1,4 @@
-import { Home, Receipt, Plus, Gem, Menu, GalleryVerticalEnd } from "lucide-react";
+import { Home, Receipt, Plus, Menu, GalleryVerticalEnd } from "lucide-react";
 import { L } from "../lib/i18n";
 import { useTheme } from "../context/ThemeContext";
 import { Coin } from "./Ledger";
@@ -10,16 +10,14 @@ const SIGNS = {
   funds: "M4 11.4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7.1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM5.3 9.5V8.2a2 2 0 0 1 2-2h9.4a2 2 0 0 1 2 2v1.3M6.9 6.3v-.9a1.9 1.9 0 0 1 1.9-1.9h6.4a1.9 1.9 0 0 1 1.9 1.9v.9",
   menu: "M4 8.5H20M4 15.5H20",
 };
-SIGNS.wealth = SIGNS.funds;
 
-// Pots get the fourth place once you have some; Wealth is then in the menu, and behind the net worth card.
-export default function BottomNav({ active, onNav, onAdd, pots }) {
+export default function BottomNav({ active, onNav, onAdd }) {
   const t = useTheme();
   const items = [
     { id: "dashboard", label: L("Home", "الرئيسية"), icon: Home },
     { id: "transactions", label: L("Activity", "المعاملات"), icon: Receipt },
     null,
-    pots ? { id: "funds", label: L("Pots", "الصناديق"), icon: GalleryVerticalEnd } : { id: "wealth", label: t.lux ? L("Net worth", "صافي الثروة") : L("Wealth", "الثروة"), icon: Gem },
+    { id: "funds", label: L("Pots", "الصناديق"), icon: GalleryVerticalEnd },
     { id: "menu", label: L("Menu", "القائمة"), icon: Menu },
   ];
   if (t.lux) return (

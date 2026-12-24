@@ -3,13 +3,14 @@ import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, FREQUENCIES } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
-import { zakatConfig, zakatDate, zakatGold, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
+import { zakatConfig, zakatDate, zakatGold, computeZakat, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
 import { L } from "../lib/i18n";
 import { fmtDate } from "../lib/utils";
 import { Moons, hijri } from "../components/HomeWallet";
-import { Two, money } from "../components/Wallet";
+import { Num, Two, money } from "../components/Wallet";
 import { dot, plain } from "../components/Ledger";
-import { Screen, SectionTitle, Card, Amount, IconBadge, FieldLabel, TextInput, PrimaryButton, GhostButton, CountUp } from "../components/ui";
+import ZakatPlace from "../places/zakat";
+import { Screen, SectionTitle, Card, Amount, FieldLabel, TextInput, PrimaryButton, CountUp } from "../components/ui";
 
 function Toggle({ on, onChange }) {
   const t = useTheme();
@@ -62,6 +63,17 @@ function LineRow({ label, sub, amount, toggle, last, children }) {
 function PaymentsBox({ paid, due, remaining, liveZakat, cur, onRecord, onRemove, onRecalc }) {
   const t = useTheme();
   const [amt, setAmt] = useState("");
+  if (t.lux) return (
+    <div data-no-tr style={{ paddingBottom: 6 }}>
+      {paid?.payments?.map((p) => <div key={p.id} className="flex items-center justify-between" style={{ minHeight: 46, fontSize: 15, borderBottom: `1px solid ${t.line}` }}><span>{p.date ? fmtDateLong(p.date) : L("Paid", "اتدفعت")}</span><span className="flex items-center gap-1"><Num>{money(p.amount)}</Num>{p.id !== "legacy" && <button onClick={() => onRemove(p.id)} aria-label={L("Remove this payment", "امسح الدفعة دي")} className="flex items-center justify-center" style={{ width: 40, height: 44, marginInlineEnd: -10 }}><Trash2 size={16} color={t.textSoft} /></button>}</span></div>)}
+      {paid?.total > 0 && Math.abs(liveZakat - due) >= 1 && <button onClick={onRecalc} className="w-full text-start active:opacity-60" style={{ padding: "11px 0", fontSize: 13.5, lineHeight: "20px", color: t.lux ? t.blue : t.ink }}>{L(`Your figures give ${money(liveZakat)} today. Use that instead of ${money(due)}`, `أرقامك النهارده بتطلع ${money(liveZakat)}. استخدمها بدل ${money(due)}`)}</button>}
+      {!paid?.done && <>
+        <div className="flex items-end gap-3" style={{ marginTop: 6 }}><div className="flex-1"><TextInput type="number" inputMode="decimal" value={amt} onChange={setAmt} placeholder={L("What you paid", "دفعت كام")} /></div>
+          <button onClick={() => setAmt(String(remaining))} className="shrink-0 active:opacity-60" style={{ minHeight: 46, padding: "0 4px", fontSize: 14.5, color: t.blue }}>{L(`All ${money(remaining)}`, `كلها ${money(remaining)}`)}</button></div>
+        <button disabled={!(parseFloat(amt) > 0)} onClick={() => { onRecord(Math.round(parseFloat(amt) * 100) / 100); setAmt(""); }} className="l-btn w-full" style={{ marginTop: 14, background: t.ink, color: "#fff", opacity: parseFloat(amt) > 0 ? 1 : 0.4 }}>{L("Record it", "سجّلها")}</button>
+        <div style={{ marginTop: 9, fontSize: 13, lineHeight: "19px", color: t.textSoft }}>{L("All at once or in parts. Each one is saved as an expense too.", "مرة واحدة أو على دفعات. وكل دفعة بتتسجل مصروف كمان.")}</div></>}
+    </div>
+  );
   const started = paid && paid.total > 0;
   return (
     <div className="mt-3 pb-8">
@@ -144,7 +156,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
   const [typing, setTyping] = useState(false); // a gold price of your own instead of today's
   const toggleIn = (key, id, included) => {
     const list = new Set(cfg[key] || []);
-    if (included) list.delete(id); else list.add(id);
+    for (const x of [id].flat()) if (included) list.delete(x); else list.add(x);
     save({ [key]: [...list] });
   };
 
@@ -196,12 +208,27 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
   };
 
   const part = paid?.total > 0 && !paid.done, on = fmtDate(Z.iso, { day: "numeric", month: "long" });
-  return (
-    <Screen band={{ look: "iris", seal: "moon", name: L("Zakat", "الزكاة"), amount: part ? remaining : paid?.done ? paid.total : res.zakat,
+  const band = { look: "iris", seal: "moon", name: L("Zakat", "الزكاة"), amount: part ? remaining : paid?.done ? paid.total : res.zakat,
       sub: paid?.done ? L(`${cur}, paid in full`, `${cur}، اتدفعت كلها`) : part ? L(`${cur} left, ${money(paid.total)} paid`, `${cur} باقي، اتدفع ${money(paid.total)}`)
-        : L(`${cur}, 2.5% of ${money(Math.max(0, res.base))}${res.stocks ? ` and ${fmtNum(res.stocks)} on stocks` : ""}`, `${cur}، 2.5% من ${money(Math.max(0, res.base))}${res.stocks ? ` و${fmtNum(res.stocks)} على الأسهم` : ""}`),
+        : L(`${cur}, 2.5% of ${money(Math.max(0, res.base))}${res.stocks ? ` and ${fmtNum(res.stocks)} on stocks` : ""}`, `\u2068${cur}\u2069، 2.5% من ${money(Math.max(0, res.base))}${res.stocks ? ` و${fmtNum(res.stocks)} على الأسهم` : ""}`),
       foot: paid?.done ? null : <>{days > 0 && days <= 60 && <Moons from={todayISO()} to={Z.iso} color="#26285C" />}
-        <Two look="iris" start={L(`Due ${on}, ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`, `ميعادها ${on}، ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`)} end={days > 1 ? L(`${days} days left`, `فاضل ${days} يوم`) : days === 1 ? L("1 day left", "فاضل يوم") : days === 0 ? L("Due today", "مستحقة النهارده") : L("Past due", "عدّى ميعادها")} /></> }}>
+        <Two look="iris" start={L(`Due ${on}, ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`, `ميعادها ${on}، ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`)} end={days > 1 ? L(`${days} days left`, `فاضل ${days} يوم`) : days === 1 ? L("1 day left", "فاضل يوم") : days === 0 ? L("Due today", "مستحقة النهارده") : L("Past due", "عدّى ميعادها")} /></> };
+  // what a bill counts as: a savings circle, a loan, or nothing
+  const RoleBox = ({ id }) => {
+    const r = recurring.find((x) => x.id === id), role = cfg.recurringRoles?.[id] || {}, line = res.lines.find((l) => l.id === id), cover = res.lines.find((l) => l.id === `${id}:cov`), box = { background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, height: 46, fontSize: 15 };
+    const lab = (s) => <div style={{ fontSize: 13, color: t.textSoft, margin: "14px 0 6px" }}>{s}</div>;
+    return <div data-no-tr className="pb-2"><Pills value={role.role || ""} onChange={(v) => setRole(id, { role: v || null })} options={[{ id: "", label: L("Not counted", "مش محسوبة") }, { id: "jamiya", label: L("Savings circle", "جمعية") }, { id: "loan", label: L("Loan", "قرض") }]} />
+      {role.role === "jamiya" && <>{lab(L("When you get the payout", "هتقبضها إمتى"))}<input type="date" value={role.payout || ""} onChange={(e) => setRole(id, { payout: e.target.value || null })} className="w-full px-3 rounded-xl outline-none" style={box} />
+        {lab(L("Already received from it", "قبضت منها كام لحد دلوقتي"))}<NumField key={`r${id}${role.received}`} value={role.received} placeholder="0" onCommit={(v) => setRole(id, { received: v })} />
+        {lab(L("Saving it to pay", "شايلها عشان تدفع"))}<select value={role.covers || ""} onChange={(e) => setRole(id, { covers: e.target.value || null })} className="w-full px-3 rounded-xl outline-none" style={box}><option value="">{L("Nothing in particular", "مش لحاجة معينة")}</option>{recurring.filter((x) => x.id !== id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        {cover && <div style={{ fontSize: 13, color: t.textSoft, marginTop: 8 }}>{L(`${fmtNum(Math.abs(cover.amount))} of it is taken off for ${cover.label}`, `بيتخصم منها ${fmtNum(Math.abs(cover.amount))} عشان ${cover.label}`)}</div>}</>}
+      {line && <div className="flex justify-between" style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${t.line}`, fontSize: 15 }}><span>{line.amount < 0 ? L("Taken off", "بيتخصم") : L("Counts for you", "بيتحسب ليك")}</span><span style={{ fontWeight: 500 }}>{money(Math.abs(line.amount))}</span></div>}
+      {r && line?.status?.needsEnd && <div style={{ fontSize: 13, color: t.red, marginTop: 8 }}>{L("Set its end date in Bills first.", "حدد نهايتها من الفواتير الأول.")}</div>}</div>;
+  };
+  if (t.lux) return <ZakatPlace state={state} cfg={cfg} res={res} band={band} gold={gold} save={save} toggleIn={toggleIn} paid={paid} RoleBox={RoleBox}
+    pay={{ box: <PaymentsBox paid={paid} due={due} remaining={remaining} liveZakat={res.zakat} cur={cur} onRecord={recordPayment} onRemove={removePayment} onRecalc={() => savePaid({ ...paid, due: res.zakat, done: paid.total >= res.zakat - 0.5 })} /> }} />;
+  return (
+    <Screen band={band}>
       {!t.lux && <>
       <div className="l-head px-4 pt-6">
         <div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Zakat</div>
