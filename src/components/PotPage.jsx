@@ -11,6 +11,7 @@ import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { ConfirmDialog, FieldLabel, PrimaryButton } from "./ui";
 import { ComesBack } from "../screens/Transactions";
 import { FeeBox } from "./Fee";
+import { feeHint } from "../lib/fees";
 import { Num, money } from "./Wallet";
 import { Dial, Door, doorOf } from "./PotTile";
 
@@ -102,7 +103,7 @@ function MoveBox({ pot, pots, state, fxRates, place, setPlace, onFunds, onEntry,
             <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}><AmountInput value={typed ?? (guess ? String(guess) : "")} onChange={setTyped} placeholder="0" aria-label={L("Amount on the other side", "المبلغ في الحساب التاني")} className="flex-1 min-w-0 bg-transparent outline-none py-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 26, color: t.text }} /><span className="text-[14px]" style={{ color: t.textSoft }}>{otherCur}</span></div>
             <div className="mt-1.5 text-[12.5px]" style={{ color: t.textSoft }}>{L("At today’s rate. Change it to what it really was.", "بسعر النهارده. غيّره للرقم اللي حصل فعلًا.")}</div></div>}
           {deposit && who && <ComesBack value={backOn} onChange={setBack} date={todayISO()} />}
-          {real && <FeeBox key={who + dir} value={fee} onChange={setFee} amount={into ? other : v} arrives={into ? v : other} category={null}
+          {real && <FeeBox key={who + dir} value={fee} onChange={setFee} amount={into ? other : v} arrives={into ? v : other} category={null} {...feeHint(state, into ? acc || mate.item.acc : at.acc, into ? at.acc : acc || mate.item.acc, into ? other : v)}
             from={into ? { name: acc?.name || mate.item.acc.name, currency: otherCur } : { name: at.acc.name, currency: cur }} to={into ? { name: at.acc.name, currency: cur } : { name: acc?.name || mate.item.acc.name, currency: otherCur }} />}
         </>}
 

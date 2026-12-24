@@ -14,7 +14,9 @@ export const feeOf = (state, id) => (id && state.transactions.find((x) => x.feeF
 
 // InstaPay's own price since April 2025: 0.1% of the amount, never under 0.50 or over 20 pounds.
 export const instaFee = (amount) => (amount > 0 ? Math.round(Math.min(20, Math.max(0.5, amount * 0.001)) * 100) / 100 : 0);
-export const paysByInsta = (account, main) => !!account && (account.currency || main) === "EGP" && (account.type === "bank" || account.type === "wallet");
+const inPounds = (account, main) => !!account && (account.currency || main) === "EGP";
+// Out of an Egyptian bank account or wallet, to anything but cash in your hand.
+export const paysByInsta = (from, to, main) => inPounds(from, main) && (from.type === "bank" || from.type === "wallet") && (!to || (inPounds(to, main) && to.type !== "cash"));
 
 // The last one paid between the same two accounts, or on a payment from this one.
 export function lastFee(state, from, to) {
@@ -28,6 +30,13 @@ export function feeCategory(state) {
   const has = new Set(state.categories.map((c) => c.id));
   const last = newest(state.transactions.filter((x) => x.type === "expense" && has.has(x.categoryId) && (x.feeFor || SAID.test(x.notes || ""))));
   return last?.categoryId || state.categories.find((c) => c.type === "expense" && OTHER.test(c.name.trim()))?.id || null;
+}
+
+// The figure to offer in one tap: InstaPay's fee where it applies (it follows the amount), or the last one.
+export function feeHint(state, from, to, amount) {
+  if (paysByInsta(from, to, state.meta.currency)) return { follow: true, quick: { label: L("InstaPay, ", "انستا باي، "), value: instaFee(amount) } };
+  const last = from ? lastFee(state, from.id, to?.id) : 0;
+  return { follow: false, quick: last > 0 ? { label: L("Like last time, ", "زي آخر مرة، "), value: last } : null };
 }
 
 // The fee's own entry, for a payment or transfer about to be saved. `was` is the one it already had.
