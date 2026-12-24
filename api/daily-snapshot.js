@@ -3,6 +3,8 @@ import { every } from "./_rows.js";
 import { pushReady, pushTo } from "./_push.js";
 import { fetchRate } from "./_rates.js";
 import { changeExtras } from "./_extras.js";
+import { sendWatch } from "./_watch.js";
+import { wants } from "../src/lib/alerts.js";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -28,7 +30,7 @@ export default async function handler(req, res) {
     // the actual nightly cron never passes this, so its behavior is unchanged.
     const today = (req.query && req.query.date) || todayISO();
 
-    const settingsRes = await supabase.from("user_settings").select("user_id, currency").eq("push_enabled", true);
+    const settingsRes = await supabase.from("user_settings").select("user_id, currency, extras").eq("push_enabled", true);
     if (settingsRes.error) throw new Error("Reading user_settings failed: " + settingsRes.error.message);
 
     const userIds = (settingsRes.data || []).map((r) => r.user_id);
@@ -97,7 +99,10 @@ export default async function handler(req, res) {
 
     let sent = 0;
     const skipped = [];
+    const quiet = new Set((settingsRes.data || []).filter((r) => !wants(r.extras, "day")).map((r) => r.user_id)); // switched off in Settings
+    const watch = req.query && req.query.date ? { sent: 0, badge: {} } : await sendWatch(supabase, "evening", today).catch((e) => { console.error("watch failed:", e); return { sent: 0, badge: {} }; });
     for (const userId of Object.keys(totals)) {
+      if (quiet.has(userId)) continue;
       const t = totals[userId];
       if (t.sum <= 0) continue;
       const subs = subscriptionsByUser[userId] || [];
@@ -107,7 +112,7 @@ export default async function handler(req, res) {
       const title = "Today's spending";
       const top = Object.entries(byGroup[userId] || {}).sort((a, b) => b[1] - a[1])[0];
       const body = Math.round(t.sum).toLocaleString() + " " + currency + " across " + t.count + " transaction" + (t.count > 1 ? "s" : "") + (top ? ", mostly " + top[0] : "");
-      const ok = await pushTo(supabase, subs, { title, body });
+      const ok = await pushTo(supabase, subs, { title, body, url: "/?open=transactions", tag: "day", badge: watch.badge[userId] });
       if (ok) sent++;
       else skipped.push({ userId, reason: "all sends failed" });
     }
@@ -161,7 +166,7 @@ export default async function handler(req, res) {
       }
     } catch (e) { skipped.push({ reason: "fx alerts: " + (e.message || e) }); }
 
-    return res.status(200).json({ sent, budgetAlerts, fxAlerts, skipped });
+    return res.status(200).json({ sent, watch: watch.sent, budgetAlerts, fxAlerts, skipped });
   } catch (e) {
     console.error("daily-snapshot failed:", e);
     return res.status(500).json({ error: e.message || String(e) });

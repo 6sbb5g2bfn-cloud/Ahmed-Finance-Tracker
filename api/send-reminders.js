@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { every } from "./_rows.js";
 import { pushReady, pushTo } from "./_push.js";
 import { sendLetters } from "./_letter.js";
+import { sendWatch } from "./_watch.js";
+import { wants } from "../src/lib/alerts.js";
 import { addMonthsISO, generateOccurrences, postedAmountForDate } from "./_bills.js";
 
 function todayISO() {
@@ -110,9 +112,10 @@ export default async function handler(req, res) {
 
     // Fridays: the letter. On its own, so nothing about it can hold the reminders back.
     const letters = await sendLetters(supabase, today).catch((e) => { console.error("friday letter failed:", e); return 0; });
+    const watch = await sendWatch(supabase, "morning", today).catch((e) => { console.error("watch failed:", e); return { sent: 0, badge: {}, said: {} }; });
 
     const [settingsRes, recurringRes, installmentsRes, debtsRes] = await Promise.all([
-      supabase.from("user_settings").select("user_id, reminders_enabled, push_enabled").or("reminders_enabled.eq.true,push_enabled.eq.true"),
+      supabase.from("user_settings").select("user_id, reminders_enabled, push_enabled, extras").or("reminders_enabled.eq.true,push_enabled.eq.true"),
       supabase.from("recurring_payments").select("*").eq("active", true),
       supabase.from("installments").select("*"),
       supabase.from("debts").select("*"),
@@ -130,9 +133,9 @@ export default async function handler(req, res) {
     for (const row of settingsRes.data || []) {
       enabledUserIds.add(row.user_id);
       wantsEmail[row.user_id] = !!row.reminders_enabled;
-      wantsPush[row.user_id] = !!row.push_enabled;
+      wantsPush[row.user_id] = !!row.push_enabled && wants(row.extras, "due");
     }
-    if (enabledUserIds.size === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, letters, note: "no users opted in" });
+    if (enabledUserIds.size === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, letters, watch: watch.sent, note: "no users opted in" });
 
     // which currency each account is in, so an amount can say so (simply left out if this fails)
     const accRes = await supabase.from("accounts").select("id, currency").in("user_id", [...enabledUserIds]);
@@ -201,7 +204,7 @@ export default async function handler(req, res) {
     }
 
     const userIds = Object.keys(perUser);
-    if (userIds.length === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, letters, note: "nobody has anything due within their reminder window right now" });
+    if (userIds.length === 0) return res.status(200).json({ emailSent: 0, pushSent: 0, letters, watch: watch.sent, note: "nobody has anything due within their reminder window right now" });
 
     const [logRes, subsRes] = await Promise.all([
       supabase.from("reminder_log").select("user_id, item_type, item_id, occurrence_date, channel, sent_at").in("user_id", userIds),
@@ -271,7 +274,10 @@ export default async function handler(req, res) {
       }
 
       if (wantsPush[userId]) {
-        const items = allItems.filter((it) => notYetSent(userId, it, "push"));
+        const unsaid = allItems.filter((it) => notYetSent(userId, it, "push"));
+        // "Rent is due tomorrow, and NBE is short" went out a moment ago: that was its reminder
+        const said = unsaid.filter((it) => watch.said[userId]?.has(it.id + "|" + it.date)), items = unsaid.filter((it) => !said.includes(it));
+        for (const it of said) logRows.push({ user_id: userId, item_type: it.type, item_id: it.id, occurrence_date: it.date, channel: "push", sent_at: nowIso });
         const userSubCount = subscriptions.filter((s) => s.user_id === userId).length;
         if (items.length === 0) {
           detail.pushResult = "already sent for this item earlier";
@@ -280,7 +286,7 @@ export default async function handler(req, res) {
         } else {
           const title = headline(items);
           const body = items.map((it) => it.name + " " + money(it) + (it.overdue ? " (overdue)" : "")).join(", ");
-          const ok = await pushTo(supabase, subscriptions.filter((s) => s.user_id === userId), { title, body });
+          const ok = await pushTo(supabase, subscriptions.filter((s) => s.user_id === userId), { title, body, url: "/?open=upcoming", tag: "due", badge: watch.badge[userId] });
           if (ok) {
             pushSent++;
             detail.pushResult = "sent to " + userSubCount + " device(s)";
@@ -304,7 +310,7 @@ export default async function handler(req, res) {
       if (upsertRes.error) throw new Error("Writing reminder_log failed: " + upsertRes.error.message);
     }
 
-    return res.status(200).json({ emailSent, pushSent, letters, skipped, details });
+    return res.status(200).json({ emailSent, pushSent, letters, watch: watch.sent, skipped, details });
   } catch (e) {
     console.error("send-reminders failed:", e);
     return res.status(500).json({ error: e.message || String(e) });

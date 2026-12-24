@@ -1,6 +1,6 @@
-import { todayISO, addDaysISO, addMonthsISO, occurrencesInRange, nextUnpostedOccurrence, nextOccurrenceAmountDue } from "./utils";
-import { accountValue } from "./calculations";
-import { L } from "./i18n";
+import { todayISO, addDaysISO, addMonthsISO, occurrencesInRange, nextUnpostedOccurrence, nextOccurrenceAmountDue } from "./utils.js";
+import { accountValue } from "./calculations.js";
+import { L } from "./i18n.js";
 
 /* =========================================================================
    POTS (الصناديق) — what your money is for. Saved in extras.funds, in the

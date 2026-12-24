@@ -27,6 +27,7 @@ import { PaydayPlan, FreedomScreen } from "./components/Plan";
 import MonthlyReport from "./components/MonthlyReport";
 import { HouseholdScreen, ShareSettings, ownerHousehold } from "./components/Shared";
 import { widgetSnapshot } from "./lib/widget";
+import { switched, waiting, wants } from "./lib/alerts";
 import { sounds, setSoundsEnabled } from "./lib/sound";
 import { MonthClose } from "./components/SalaryFlow";
 import { monthReview } from "./lib/flow";
@@ -234,7 +235,8 @@ function FinanceApp({ userId, userEmail }) {
     const p = new URLSearchParams(link), id = p.get("tx");
     setLink("");
     if (p.get("add")) setTxSheet({ mode: "add", data: null });
-    if (["letter", "bank"].includes(p.get("open"))) { setTxSheet(null); setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]); }
+    if (p.get("open") === "wrapped") { setTxSheet(null); goTab("dashboard"); openWrapped(false); }
+    if (["letter", "bank", "upcoming", "month", "transactions"].includes(p.get("open"))) { setTxSheet(null); setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]); }
     if (id) (async () => {
       const find = (st) => st.transactions.find((x) => x.id === id);
       const tx = find(appState) || find(await reload().catch(() => appState));
@@ -851,6 +853,10 @@ function FinanceApp({ userId, userEmail }) {
     if (appState && tz && appState.meta.extras?.tz !== tz) handleSaveExtras({ tz }, true);
   }, [!!appState]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The number on the app's icon: payments late or due by tomorrow.
+  const badge = appState && wants(appState.meta.extras, "badge") ? waiting(appState) : 0;
+  useEffect(() => { if (appState && navigator.setAppBadge) (badge ? navigator.setAppBadge(badge) : navigator.clearAppBadge()).catch(() => { /* not allowed */ }); }, [badge, !!appState]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keep the iPhone widget's numbers fresh (saved a few seconds after anything changes).
   useEffect(() => {
     if (!appState) return;
@@ -1192,7 +1198,7 @@ function FinanceApp({ userId, userEmail }) {
             remindersEnabled={!!appState.meta.remindersEnabled} setRemindersEnabled={handleSetRemindersEnabled}
             pushEnabled={!!appState.meta.pushEnabled} setPushEnabled={handleSetPushEnabled}
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
-            fridayLetter={appState.meta.extras?.letterOff !== true} setFridayLetter={(on) => handleSaveExtras({ letterOff: !on }, true)}
+            onNotify={(id, on) => handleSaveExtras(switched(appState.meta.extras, id, on), true)}
             expectSalary={salaryExpected(appState)} setExpectSalary={(on) => handleSaveExtras({ expectSalary: on }, true)}
             onKey={handleMyKey} onCreateApiToken={handleCreateApiToken} onBank={() => navigate("bank")} onReplayTour={replayTour}
             shareSection={<ShareSettings state={appState} shared={shared}

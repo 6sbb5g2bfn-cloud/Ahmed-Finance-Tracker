@@ -1,4 +1,4 @@
-import { CATEGORY_HUES } from "./constants";
+import { CATEGORY_HUES } from "./kinds.js";
 
 /* =========================================================================
    SUB-CATEGORIES — one level deep: a category either is a top-level group
