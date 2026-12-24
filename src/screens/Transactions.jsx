@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { HandCoins, Search, Plus, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { HandCoins, Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath, categoryHue, ownIcon } from "../lib/categories";
 import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
@@ -15,6 +15,7 @@ import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
 import { IconBtn, dot, plain } from "../components/Ledger";
 import { alreadyFromBank, plainNote } from "../lib/bank";
 import { feeCategory, feeOf, lastFee } from "../lib/fees";
+import { FeeBox, PayFee } from "../components/Fee";
 import { tr } from "../lib/pots";
 import { deposits, isDepositAccount, monthsOn, movedFor, ownerOf, partsIn, usualPot, usualTerm } from "../lib/potmoves";
 import { dateLocale, L } from "../lib/i18n";
@@ -63,38 +64,6 @@ function OwedAsk({ people, max, currency, onAdd, onClose }) {
       <div className="mt-4"><FieldLabel>{L(`Their part (${currency})`, `نصيبه (${currency})`)}</FieldLabel><TextInput value={amt} onChange={setAmt} placeholder="0" calc /></div>
       {v > max && max > 0 && <div className="mt-2 text-[13px]" style={{ color: t.red }}>{L(`More than the payment (${fmtNum(max)})`, `أكتر من المبلغ كله (${fmtNum(max)})`)}</div>}
       <div className="mt-4 flex gap-2"><GhostButton full onClick={onClose}>{L("Cancel", "إلغاء")}</GhostButton><PrimaryButton full disabled={!person || !(v > 0) || !(max > 0) || v > max} onClick={() => onAdd(person, v)}>{L("Add", "ضيف")}</PrimaryButton></div>
-    </div>
-  );
-}
-
-/* What the bank took to move the money. It goes on top of the amount. */
-export function TransferFee({ value, onChange, amount, arrives, from, to, last, category }) {
-  const t = useTheme();
-  const [open, setOpen] = useState(!!value), [pad, setPad] = useState(false);
-  const cur = from.currency, fee = parseFloat(value) || 0;
-  const line = { borderBlock: `1px solid ${t.line}` };
-  if (!open) return (
-    <div data-no-tr className="mt-5 flex items-center justify-between gap-3" style={line}>
-      <button type="button" onClick={() => setOpen(true)} className="flex-1 flex items-center gap-2.5 text-start text-[14px] font-semibold active:opacity-60" style={{ minHeight: 52, color: t.text }}><Plus size={19} color={t.text} />{L("Add a transfer fee", "ضيف رسوم التحويل")}</button>
-      {last > 0 && <button type="button" onClick={() => { onChange(String(last)); setOpen(true); }} className="shrink-0 text-[13.5px] active:opacity-60" style={{ minHeight: 52, color: t.lux ? t.blue : t.ink }}>{L("Like last time, ", "زي آخر مرة، ")}<bdi>{fmtNum(last)}</bdi></button>}
-    </div>
-  );
-  return (
-    <div data-no-tr className="mt-5">
-      <FieldLabel>{L("Transfer fee", "رسوم التحويل")}</FieldLabel>
-      <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}>
-        <AmountInput autoFocus={!value} placeholder="0" value={value} onChange={onChange} aria-label={L("Transfer fee", "رسوم التحويل")} className="flex-1 min-w-0 bg-transparent outline-none py-1"
-          style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: t.lux ? 300 : 600, color: t.text }} />
-        <span className="text-[13px]" style={{ color: t.textSoft }}>{cur}</span>
-        <CalcToggle open={pad} onClick={() => setPad(!pad)} />
-        <button type="button" onClick={() => { onChange(""); setOpen(false); }} aria-label={L("No fee", "من غير رسوم")} className="shrink-0 flex items-center justify-center active:opacity-60" style={{ width: 40, height: 44, marginInlineEnd: -8 }}><X size={20} color={t.textSoft} /></button>
-      </div>
-      {pad && <CalcPad value={value} onChange={onChange} onDone={() => setPad(false)} />}
-      {fee > 0 && amount > 0 && <div className="mt-2 text-[13px]" style={{ color: t.textSoft, lineHeight: "20px" }}>
-        <div>{L(<><bdi>{from.name}</bdi> goes down by <b style={{ color: t.text }}><bdi>{fmtNum(cents(amount + fee))} {cur}</bdi></b></>, <>هينقص من <bdi>{from.name}</bdi> <b style={{ color: t.text }}><bdi>{fmtNum(cents(amount + fee))} {cur}</bdi></b></>)}
-          {arrives > 0 && to && L(<>, and <bdi>{to.name}</bdi> gets <bdi>{fmtNum(arrives)} {to.currency}</bdi></>, <>، وهيوصل <bdi>{to.name}</bdi> <bdi>{fmtNum(arrives)} {to.currency}</bdi></>)}.</div>
-        <div>{L(<>Only the fee counts as spending{category && <>, under <bdi>{category}</bdi></>}.</>, <>الرسوم بس هي اللي تتحسب مصروف{category && <>، في <bdi>{category}</bdi></>}.</>)}</div>
-      </div>}
     </div>
   );
 }
@@ -179,7 +148,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
   // The pots behind the accounts: asked about only where several pots share one. What was said before
   // comes first, then the usual one; an old entry nobody asked about stays as it was until you pick.
   const told = movedFor(state, initial?.id), [pots, setPots] = useState(initial?.pots || {});
-  const outParts = useMemo(() => (type === "income" ? [] : partsIn(state, accountId)), [state, type, accountId]);
+  const outParts = useMemo(() => (type === "income" || initial?.feeFor ? [] : partsIn(state, accountId)), [state, type, accountId, initial?.feeFor]);
   const inAcc = type === "income" ? accountId : type === "transfer" ? toAccountId : null, inParts = useMemo(() => partsIn(state, inAcc), [state, inAcc]);
   const potOf = (side, parts) => {
     if (!parts.length) return null;
@@ -247,7 +216,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       originalCurrency: isForeignEntry ? txCurrency : null,
       exchangeRate: needsRate ? Number(conv.rate.toPrecision(10)) : null,
       toAmount: isCrossCurrencyTransfer ? conv.got : null,
-      fee: type === "transfer" ? cents(parseFloat(fee) || 0) : 0,
+      fee: type === "income" || initial?.feeFor ? 0 : cents(parseFloat(fee) || 0),
       pots: outPot || inPot ? { out: outPot, in: inPot } : null,
       back: deposit ? backOn || null : undefined,
       learn: needsRate && isNew && conv.market && date >= addDaysISO(todayISO(), -2) ? { pair: conv.pair, gap: 1 - conv.rate / conv.market } : null,
@@ -511,11 +480,12 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
           <SelectPills rank={(id) => used.acc[id]} options={activeAccounts.filter((a) => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} getLabel={(a) => a.name} />
         </div>
       )}
-      {type === "transfer" && account && <TransferFee value={fee} onChange={setFee} amount={parseFloat(amount) || 0} arrives={isCrossCurrencyTransfer ? conv.got : parseFloat(amount) || 0}
-        from={{ name: account.name, currency: accountCurrency }} to={toAccount && { name: toAccount.name, currency: toAccountCurrency }} last={lastFee(state, accountId, toAccountId)}
+      {type === "expense" && !initial?.feeFor && <PayFee state={state} account={account} amount={paidNow} value={fee} onChange={setFee} categoryId={itsFee?.categoryId} />}
+      {type === "transfer" && account && <FeeBox value={fee} onChange={setFee} amount={parseFloat(amount) || 0} arrives={isCrossCurrencyTransfer ? conv.got : parseFloat(amount) || 0}
+        from={{ name: account.name, currency: accountCurrency }} to={toAccount && { name: toAccount.name, currency: toAccountCurrency }} quick={{ label: L("Like last time, ", "زي آخر مرة، "), value: toAccountId ? lastFee(state, accountId, toAccountId) : 0 }}
         category={state.categories.find((c) => c.id === (itsFee ? itsFee.categoryId : feeCategory(state)))?.name} />}
       {outParts.length > 0 && <PotPick label={L("From which pot?", "من أنهي صندوق؟")} parts={outParts} value={outPot} onChange={(id) => setPots({ ...pots, out: id })}
-        delta={isNew || !initial?.id ? -((isForeignEntry ? conv.got : parseFloat(amount)) || 0) - (type === "transfer" ? parseFloat(fee) || 0 : 0) : 0} silent={L("Not said, so it came out of the pot that holds the rest.", "ماتحددش، فاتخصم من الصندوق اللي فيه الباقي.")} />}
+        delta={isNew || !initial?.id ? -((isForeignEntry ? conv.got : parseFloat(amount)) || 0) - (initial?.feeFor ? 0 : parseFloat(fee) || 0) : 0} silent={L("Not said, so it came out of the pot that holds the rest.", "ماتحددش، فاتخصم من الصندوق اللي فيه الباقي.")} />}
       {inParts.length > 0 && <PotPick label={L("For which pot?", "لأنهي صندوق؟")} parts={inParts} value={inPot} onChange={(id) => setPots({ ...pots, in: id })}
         delta={isNew || !initial?.id ? (needsRate ? conv.got : parseFloat(amount)) || 0 : 0} silent={L("Not said, so it went to the pot that holds the rest.", "ماتحددش، فاتحسب في الصندوق اللي فيه الباقي.")} />}
       {inOwner && <div data-no-tr className="mt-4 text-[13.5px]" style={{ color: t.textSoft }}>{L(<>This account is part of your <b style={{ color: t.text }}><bdi>{tr(inOwner.name)}</bdi></b> pot.</>, <>الحساب ده جزء من صندوق <b style={{ color: t.text }}><bdi>{tr(inOwner.name)}</bdi></b>.</>)}</div>}

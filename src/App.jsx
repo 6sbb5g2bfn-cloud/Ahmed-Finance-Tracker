@@ -46,11 +46,11 @@ import MatchScreen from "./screens/Match";
 import LetterScreen from "./screens/Letter";
 import BankScreen from "./screens/Bank";
 import { fromBank, learnCard } from "./lib/bank";
-import { feeEntry, feeOf, withFees } from "./lib/fees";
+import { feeEntry, feeOf, instaFee, withFees } from "./lib/fees";
 import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
-import { potPatch, deposits, logged, returnRows } from "./lib/potmoves";
+import { potPatch, deposits, logged, movedFor, returnRows } from "./lib/potmoves";
 import { patchItem, potsOn, safetyPot, savedPots, setLooks, shareReturn, splitAccount, tr } from "./lib/pots";
 import { salaryExpected } from "./lib/home";
 import WrappedStory from "./components/WrappedStory";
@@ -380,7 +380,8 @@ function FinanceApp({ userId, userEmail }) {
           if (tx.owed?.length || linked) await syncOwed(saved, (tx.owed || []).map((o) => ({ ...o, what: [saved.notes, ...clean.filter((it) => it.owedBy === o.person).map((it) => it.name)].filter(Boolean).join(L(", ", "، ")).slice(0, 160) })), linked);
         } catch (e) { errorToast(e); }
       }
-      followPots([{ was: isEdit ? appState.transactions.find((x) => x.id === tx.id) : null, now: saved, pick: tx.pots, fee: tx.fee || 0, back: tx.back }]);
+      const was = isEdit ? appState.transactions.find((x) => x.id === tx.id) : null;
+      followPots([was?.feeFor ? feeInPot(was, saved.amount) : { was, now: saved, pick: tx.pots, fee: tx.fee || 0, back: tx.back }]);
       // how far under (or over) the market it really was: the next one like it starts from there
       if (!isEdit && tx.learn && Math.abs(tx.learn.gap) <= 0.08) {
         const old = appState.meta.extras?.fxGap || {};
@@ -397,6 +398,11 @@ function FinanceApp({ userId, userEmail }) {
     const other = tx.type === "income" && appState.categories.find((c) => c.type === "income" && /^(أخرى|اخرى|دخل تاني|دخل آخر|others?( income)?)$/i.test(c.name.trim()));
     return handleSaveTransaction(tx.type === "income" ? { ...tx, categoryId: other?.id || null } : tx);
   };
+  // Only a fee was changed or deleted: the pot its payment came out of gives (or gets back) the difference.
+  const feeInPot = (feeTx, amount) => {
+    const of = appState.transactions.find((x) => x.id === feeTx.feeFor), said = of && movedFor(appState, of.id);
+    return said ? { was: of, now: of, pick: { out: said.out?.[0], in: said.in?.[0] }, fee: amount, back: deposits(appState)[of.id] } : { was: feeTx, now: null };
+  };
   // The pots follow what was recorded, changed or deleted; a deposit keeps the day it comes back.
   const followPots = (changes) => {
     const patch = potPatch(appState, changes) || {}, days = { ...deposits(appState) };
@@ -410,7 +416,9 @@ function FinanceApp({ userId, userEmail }) {
     if (dated) patch.deposits = days;
     if (Object.keys(patch).length) handleSaveExtras(patch, true);
   };
-  // A transfer was changed: its fee follows it, or goes.
+  // A bill, an instalment or a debt was paid, and the bank took something for it.
+  const addFee = async (tx, fee) => { if (fee > 0) replaceIn("transactions", await db.createTransaction(userId, { ...feeEntry(appState, { ...tx, fee }), feeFor: tx.id })); };
+  // A payment or transfer was changed: its fee follows it, or goes.
   const syncFee = async (tx) => {
     const was = feeOf(appState, tx.id);
     if (tx.fee > 0) { const f = feeEntry(appState, tx, was); replaceIn("transactions", was ? await db.updateTransaction(userId, f) : await db.createTransaction(userId, { ...f, feeFor: tx.id })); }
@@ -425,13 +433,13 @@ function FinanceApp({ userId, userEmail }) {
     } catch { /* offline */ }
   };
   // Home money: lands in the shared account on her side, and as your expense here.
-  const handleSendHome = async ({ to, from, amount, fromAmount, categoryId, note, date }) => {
+  const handleSendHome = async ({ to, from, amount, fromAmount, categoryId, note, date, fee = 0 }) => {
     try {
       const theirId = await db.sendToShared(to, amount, date, note || "مصروف البيت");
       const accName = shared?.accounts?.find((a) => a.id === to)?.name || "";
-      const saved = await db.createTransaction(userId, { type: "expense", amount: fromAmount, categoryId, accountId: from, toAccountId: null, date, notes: `→ ${accName}${note ? ` · ${note}` : ""}` });
-      replaceIn("transactions", saved);
-      handleSaveExtras({ houseSend: { to, from, cat: categoryId } }, true);
+      const rows = await db.createTransactions(userId, withFees(appState, [{ type: "expense", amount: fromAmount, categoryId, accountId: from, toAccountId: null, date, notes: `→ ${accName}${note ? ` · ${note}` : ""}`, fee }]));
+      rows.forEach((r) => replaceIn("transactions", r));
+      handleSaveExtras({ houseSend: { to, from, cat: categoryId, ...(fee > 0 && fee === instaFee(fromAmount) ? { insta: true } : {}) } }, true); // sent by InstaPay: its fee is ready next time too
       try {
         const token = (await supabase.auth.getSession()).data.session?.access_token;
         if (token) fetch("/api/share-notify", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ txId: theirId }) }).catch(() => {});
@@ -498,8 +506,8 @@ function FinanceApp({ userId, userEmail }) {
       for (const d of (appState.debts || []).filter((x) => x.transactionId === id && !x.payments.length)) { await db.deleteDebt(userId, d.id); removeFrom("debts", d.id); } // it was for this purchase
       await db.deleteTransaction(userId, id);
       const gone = appState.transactions.find((x) => x.id === id);
-      if (gone) followPots([{ was: gone, now: null }]);
-      setAppState((p) => ({ ...p, transactions: p.transactions.filter((x) => x.id !== id && x.feeFor !== id) })); // a transfer takes its fee with it
+      if (gone) followPots([gone.feeFor ? feeInPot(gone, 0) : { was: gone, now: null }]);
+      setAppState((p) => ({ ...p, transactions: p.transactions.filter((x) => x.id !== id && x.feeFor !== id) })); // its fee goes with it
       setAppState((p) => ({ ...p, receiptItems: (p.receiptItems || []).filter((it) => it.transactionId !== id) }));
       setTxSheet(null);
       toast("Transaction deleted");
@@ -714,6 +722,7 @@ function FinanceApp({ userId, userEmail }) {
       const { recurring, transaction } = await db.markRecurringPaid(userId, item, occurrenceDate, amount, date, accountId, takenOff);
       replaceIn("recurringPayments", recurring);
       replaceIn("transactions", transaction);
+      await addFee(transaction, opts.fee);
       for (const { debt: d, amount: off } of opts.debts || []) {
         const saved = await db.offsetDebt(userId, d, off, date);
         replaceIn("debts", saved);
@@ -743,11 +752,12 @@ function FinanceApp({ userId, userEmail }) {
       toast("Installment deleted");
     } catch (e) { errorToast(e); }
   };
-  const handlePayInstallment = async (amount, date, accountId) => {
+  const handlePayInstallment = async (amount, date, accountId, opts = {}) => {
     try {
       const { installment, transaction } = await db.payInstallment(userId, payInstTarget, amount, date, accountId);
       replaceIn("installments", installment);
       replaceIn("transactions", transaction);
+      await addFee(transaction, opts.fee);
       const grew = await growLinkedAsset(payInstTarget.id, amount);
       setPayInstTarget(null);
       toast(grew ? `Payment recorded. ${grew} went up by ${amount.toLocaleString()}` : "Payment recorded");
@@ -795,6 +805,7 @@ function FinanceApp({ userId, userEmail }) {
       const { debt: saved, transaction } = await db.payDebt(userId, debt, amount, date, accountId, fallbackCat?.id || null);
       replaceIn("debts", saved);
       replaceIn("transactions", transaction);
+      if (isOwe) await addFee(transaction, opts.fee);
       setPayDebtTarget(null);
       toast(isOwe ? "Payment recorded" : "Receipt recorded");
     } catch (e) { errorToast(e); }
@@ -1302,11 +1313,11 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
 
           <Sheet open={!!payInstTarget} onClose={() => setPayInstTarget(null)} title={payInstTarget ? `Record payment: ${payInstTarget.name}` : ""}>
-            {payInstTarget && <RecordPaymentForm state={appState} defaultAmount={installmentRemaining(payInstTarget).nextAmount} defaultAccountId={payInstTarget.accountId} label="Payment amount" onSave={handlePayInstallment} />}
+            {payInstTarget && <RecordPaymentForm state={appState} defaultAmount={installmentRemaining(payInstTarget).nextAmount} defaultAccountId={payInstTarget.accountId} label="Payment amount" withFee onSave={handlePayInstallment} />}
           </Sheet>
 
           <Sheet open={!!payDebtTarget} onClose={() => setPayDebtTarget(null)} title={payDebtTarget ? `${payDebtTarget.direction === "owe" ? "Pay" : "Collect from"} ${payDebtTarget.person}` : ""}>
-            {payDebtTarget && <RecordPaymentForm state={appState} defaultAmount={debtRemaining(payDebtTarget)} forceCurrency={payDebtTarget.currency || appState.meta.currency} label="Amount" onSave={handlePayDebt}
+            {payDebtTarget && <RecordPaymentForm state={appState} defaultAmount={debtRemaining(payDebtTarget)} forceCurrency={payDebtTarget.currency || appState.meta.currency} label="Amount" withFee={payDebtTarget.direction === "owe"} onSave={handlePayDebt}
               offsetOption={payDebtTarget.direction === "owe" ? "Offset, no money changed hands" : `Taken off what I give ${payDebtTarget.person}, no money came in`} />}
           </Sheet>
 
