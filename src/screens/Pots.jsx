@@ -8,6 +8,7 @@ import { computePots, savedPots, addToPart, goalPlan, livingPlan, nextBills, bil
 import { Screen, Sheet, EmptyState, FieldLabel, TextInput, SelectPills, PrimaryButton, ConfirmDialog } from "../components/ui";
 import { logged, tiles } from "../lib/potmoves";
 import PotPage from "../components/PotPage";
+import { TileInside, deepOf, tileWear, usePotStyle } from "../components/PotTile";
 import { AmountInput } from "../components/Calc";
 import { Bar, Two, Num, money, ltr, cardBg, EASE } from "../components/Wallet";
 
@@ -66,7 +67,7 @@ function LivingBody({ pot, state }) {
   if (pot.held < 0) return <div className="text-[13.5px]" style={{ lineHeight: "20px" }}>{L("The other pots hold more than the account has. Take the difference out of one of them, or update the amounts from Thndr.", "باقي الصناديق فيها أكتر من اللي في الحساب. اسحب الفرق من واحد منهم، أو حدّث الأرقام من ثاندر.")}</div>;
   return (
     <>
-      <Bar look={pot.look} parts={[[pot.held > 0 ? (p.booked / pot.held) * 100 : 0, "#7A5C22"]]} />
+      <Bar look={pot.look} parts={[[pot.held > 0 ? (p.booked / pot.held) * 100 : 0, k.ink]]} />
       <Two look={pot.look} start={monthName ? L(`${money(p.booked)} booked for ${monthName}`, `${money(p.booked)} محجوزة لشهر ${monthName}`) : L(`${money(p.booked)} due in 30 days`, `${money(p.booked)} مستحقة في 30 يوم`)}
         end={p.free >= 0 ? L(`${money(p.free)} free`, `${money(p.free)} حرة`) : L(`short by ${money(-p.free)}`, `ناقص ${money(-p.free)}`)} />
       <Text>
@@ -96,8 +97,9 @@ function TileBoard({ list, state, onOpen, onDrop }) {
     const ro = window.ResizeObserver && new ResizeObserver(see); ro?.observe(el);
     return () => ro?.disconnect();
   }, []);
-  const n = list.length, h = n < 3 ? 210 : n < 5 ? 340 : n < 7 ? 460 : 600;
-  const order = [...list].sort((a, b) => b.held - a.held), at = useMemo(() => tiles(order.map((p) => ({ id: p.id, size: p.held })), w, h), [w, h, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const n = list.length, h = n < 3 ? 230 : n < 5 ? 430 : n < 7 ? 560 : 720, style = usePotStyle(), [turn, setTurn] = useState(null);
+  const open = (id) => { if (style !== 3 || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(id); setTurn(id); return setTimeout(() => onOpen(id), 210); };
+  const order = [...list].sort((a, b) => b.held - a.held), at = useMemo(() => tiles(order.map((p) => ({ id: p.id, size: Math.max(0, p.held) ** 0.7 })), w, h), [w, h, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const spot = (e) => { const r = box.current.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const under = (q, id) => list.find((p) => p.id !== id && at[p.id] && q.x >= at[p.id].x && q.x <= at[p.id].x + at[p.id].w && q.y >= at[p.id].y && q.y <= at[p.id].y + at[p.id].h)?.id || null;
   // While a tile is held the page must not scroll under it (iPhone only listens to a non-passive one).
@@ -122,21 +124,14 @@ function TileBoard({ list, state, onOpen, onDrop }) {
     <>
       <div ref={box} className="relative" style={{ height: h, touchAction: "pan-y" }}>
         {list.map((p) => {
-          const r = at[p.id], k = POT_LOOKS[p.look], big = r.w > 168 && r.h > 120, mid = r.w > 104, low = r.h < 106, line = low ? "" : lineOf(p, state), hot = drag?.over === p.id;
+          const r = at[p.id], c = tileWear(p, style), hot = drag?.over === p.id;
           return (
-            <button key={p.id} onClick={() => { if (!dragged.current) onOpen(p.id); dragged.current = false; }} onPointerDown={down(p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { letGo(); setDrag(null); }} onContextMenu={(e) => e.preventDefault()}
+            <button key={p.id} onClick={() => { if (!dragged.current) open(p.id); dragged.current = false; }} onPointerDown={down(p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { letGo(); setDrag(null); }} onContextMenu={(e) => e.preventDefault()}
               className="absolute flex flex-col justify-between text-start select-none motion-reduce:!transition-none" aria-label={`${tr(p.name)}, ${money(p.held)}`}
-              style={{ left: r.x, top: r.y, width: r.w, height: r.h, padding: mid ? 14 : 11, borderRadius: 20, background: cardBg(p.look), color: k.ink, WebkitTouchCallout: "none", touchAction: "pan-y",
-                boxShadow: hot ? `0 0 0 3px ${k.ink}` : "inset 0 1px 0 rgba(255,255,255,.75)", opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
+              style={{ left: r.x, top: r.y, width: r.w, height: r.h, padding: r.w > 104 ? 14 : 11, paddingInlineStart: style === 3 ? (r.w > 104 ? 20 : 17) : undefined, borderRadius: c.radius, background: c.bg, color: c.ink, WebkitTouchCallout: "none", touchAction: "pan-y",
+                boxShadow: hot ? `0 0 0 3px ${t.ink}` : c.shadow, opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
                 transition: `left .5s ${EASE}, top .5s ${EASE}, width .5s ${EASE}, height .5s ${EASE}, opacity .2s, transform .2s, box-shadow .2s` }}>
-              <span className="block min-w-0 w-full">
-                <span className="block font-semibold" style={{ fontSize: mid ? 14.5 : 13.5, lineHeight: "19px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}><bdi>{tr(p.name)}</bdi></span>
-                {line && <span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: k.sub }}>{line}</span>}
-              </span>
-              <span className="block w-full">
-                <Num className="block truncate" style={{ textAlign: isAr() ? "right" : "left", fontFamily: FONT_NUM, fontWeight: big || r.w > 130 ? NUM_WEIGHT : 500, fontSize: low ? 18 : big ? 30 : r.w > 130 ? 25 : mid ? 18.5 : 16, lineHeight: 1.25, letterSpacing: big ? -0.8 : -0.2 }}>{money(p.held)}</Num>
-                {!low && p.kind !== "invest" && p.kind !== "living" && p.pct != null && <span className="block rounded-full overflow-hidden" style={{ height: 4, marginTop: 8, background: k.ink + "26" }}><span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, p.pct * 100))}%`, background: k.ink, transition: "width .6s" }} /></span>}
-              </span>
+              <TileInside p={p} w={r.w - (style === 3 ? 6 : 0)} h={r.h} line={lineOf(p, state)} style={style} wear={c} turn={turn === p.id} />
             </button>
           );
         })}
@@ -354,12 +349,12 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
         {sheet?.type === "edit" && at && <PotForm key={at.id} pot={{ ...at, raw: raw.find((p) => p.id === at.id) }} pots={list} state={state} onSave={savePot} onDelete={() => { onSave(raw.filter((p) => p.id !== at.id), L("Pot deleted", "الصندوق اتحذف")); close(); }} />}
       </Sheet>
   );
-  const opened = openId && list.find((p) => p.id === openId);
+  const style = usePotStyle(), opened = openId && list.find((p) => p.id === openId), printed = opened && style === 2 ? { ...opened, look: deepOf(opened.look) } : opened;
   if (opened) return (
     <Screen>
       <PotPage pot={opened} pots={list} state={state} fxRates={fxRates} sub={subOf(opened, cur)} onEdit={() => setSheet({ type: "edit", id: opened.id })} onOpenTx={onOpenTx} onEntry={onEntry}
         onFunds={(f, log, msg) => onSave(f, msg, log)} onSpend={({ item, amount, pot }) => onForm({ item, dir: "out", amount, spent: true, pot })}>
-        {opened.kind === "living" ? <LivingBody pot={opened} state={state} /> : opened.kind === "goal" ? <GoalBody pot={opened} state={state} fxRates={fxRates} /> : opened.pct != null && opened.kind === "safety" ? <Bar look={opened.look} parts={[[Math.min(1, opened.pct) * 100, POT_LOOKS[opened.look].ink]]} /> : null}
+        {opened.kind === "living" ? <LivingBody pot={printed} state={state} /> : opened.kind === "goal" ? <GoalBody pot={printed} state={state} fxRates={fxRates} /> : opened.pct != null && opened.kind === "safety" ? null : null}
       </PotPage>
       {editSheet}
     </Screen>
@@ -376,6 +371,7 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
       </div>
 
       <div className="px-4 mt-3.5" data-no-tr>
+        {window.__trial && <div className="flex gap-2 mb-3">{[[1, L("Engraved", "منقوش")], [2, L("Deep", "غامق ودهبي")], [3, L("Safe door", "باب خزنة")]].map(([n, name]) => <button key={n} onClick={() => { window.__potStyle = n; window.dispatchEvent(new Event("potstyle")); }} aria-pressed={style === n} className="flex-1 rounded-full text-[13.5px] font-medium" style={{ minHeight: 40, background: style === n ? t.ink : "transparent", color: style === n ? "#fff" : t.text, border: `1px solid ${style === n ? t.ink : t.lineStrong}` }}>{ltr(String(n))} {name}</button>)}</div>}
         <TileBoard list={list} state={state} onOpen={onOpen} onDrop={(from, to) => setSheet({ type: "move", from, to })} />
 
         {splits.filter((s) => Math.abs(s.free) >= 1).map((s) => (

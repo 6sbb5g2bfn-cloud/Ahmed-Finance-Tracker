@@ -5,12 +5,13 @@ import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, thisMonthKey, uid } from "../lib/utils";
 import { L } from "../lib/i18n";
 import { accountValue } from "../lib/calculations";
-import { addToPart, goalPlan, patchItem, savedPots, tr, POT_LOOKS } from "../lib/pots";
+import { addToPart, goalPlan, patchItem, savedPots, tr } from "../lib/pots";
 import { depositsIn, historyOf, isDepositAccount, logged, monthsOn, partnersOf, usualTerm } from "../lib/potmoves";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { ConfirmDialog, FieldLabel, PrimaryButton } from "./ui";
 import { ComesBack, TransferFee } from "../screens/Transactions";
-import { Num, Seal, cardBg, money } from "./Wallet";
+import { Num, money } from "./Wallet";
+import { Door, PotArt, tileWear, usePotStyle } from "./PotTile";
 
 /* One pot, opened: what it holds, adding to it or taking out without leaving the page, and its
    details: where the money is, how the plan goes, and everything that went in and out. */
@@ -120,7 +121,7 @@ function Part({ title, end, children }) {
 }
 
 export default function PotPage({ pot, pots, state, fxRates, sub, children, onEdit, onFunds, onEntry, onSpend, onOpenTx }) {
-  const t = useTheme(), main = state.meta.currency, k = POT_LOOKS[pot.look];
+  const t = useTheme(), main = state.meta.currency, style = usePotStyle(), c = tileWear(pot, style);
   const [place, setPlace] = useState(() => (pot.items.find((it) => it.part) || pot.items[0])?.key), [more, setMore] = useState(false), [undo, setUndo] = useState(null);
   const rows = useMemo(() => historyOf(state, pot), [state, pot]), rate = (c) => (c === main ? 1 : fxRates[c] || 0), plan = pot.kind === "goal" && pot.goal > 0 ? goalPlan(pot, state, fxRates) : null;
   const month = thisMonthKey(), inNow = rows.filter((r) => r.date.startsWith(month) && r.amount > 0).reduce((s, r) => s + r.amount * rate(r.cur), 0), outNow = rows.filter((r) => r.date.startsWith(month) && r.amount < 0).reduce((s, r) => s - r.amount * rate(r.cur), 0);
@@ -139,13 +140,14 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
         <h1 className="l-title text-[24px] font-bold truncate"><bdi>{tr(pot.name)}</bdi></h1>
         <button onClick={onEdit} className="shrink-0 flex items-center gap-1.5 text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.textSoft }}><Pencil size={16} />{L("Edit", "عدّل")}</button>
       </div>
-      <div className="rounded-[24px] mt-2" style={{ background: cardBg(pot.look), color: k.ink, padding: 20 }}>
-        <div className="flex items-start justify-between gap-3">
+      <div className="relative mt-2" style={{ borderRadius: c.radius + 4, background: c.bg, boxShadow: c.shadow, color: c.ink, padding: style === 3 ? "20px 20px 20px 20px" : 20, paddingInlineStart: style === 3 ? 26 : 20 }}>
+        {style === 3 && <Door look={pot.look} />}
+        <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0"><div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "46px", letterSpacing: -1 }}><Num>{money(pot.held)}</Num></div>
-            <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 4, color: k.sub }}>{sub}</div></div>
-          <div className="shrink-0"><Seal kind={pot.medal} color={k.line} size={60} /></div>
+            <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 4, color: c.sub }}>{sub}</div></div>
+          <div className="shrink-0"><PotArt p={pot} size={84} style={style} /></div>
         </div>
-        {children && <div style={{ marginTop: 18 }}>{children}</div>}
+        {children && <div className="relative" style={{ marginTop: 16 }}>{children}</div>}
       </div>
 
       <div className="mt-4"><MoveBox pot={pot} pots={pots} state={state} fxRates={fxRates} place={place} setPlace={setPlace} onFunds={onFunds} onEntry={onEntry} onSpend={onSpend} /></div>
