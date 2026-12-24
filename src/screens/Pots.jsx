@@ -122,11 +122,11 @@ function TileBoard({ list, state, onOpen, onDrop }) {
   const held = drag && list.find((p) => p.id === drag.id), over = drag?.over && list.find((p) => p.id === drag.over);
   return (
     <>
-      <div ref={box} className="relative" style={{ height: h, touchAction: "pan-y" }}>
+      <div ref={box} data-tour="board" className="relative" style={{ height: h, touchAction: "pan-y" }}>
         {list.map((p) => {
           const r = at[p.id], door = doorOf(p.look), hot = drag?.over === p.id;
           return (
-            <button key={p.id} onClick={() => { if (!dragged.current) open(p.id); dragged.current = false; }} onPointerDown={down(p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { letGo(); setDrag(null); }} onContextMenu={(e) => e.preventDefault()}
+            <button key={p.id} data-tour={`pot-${p.id}`} onClick={() => { if (!dragged.current) open(p.id); dragged.current = false; }} onPointerDown={down(p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { letGo(); setDrag(null); }} onContextMenu={(e) => e.preventDefault()}
               className="absolute flex flex-col justify-between text-start select-none motion-reduce:!transition-none" aria-label={`${tr(p.name)}, ${money(p.held)}`}
               style={{ left: r.x, top: r.y, width: r.w, height: r.h, padding: r.w > 104 ? 14 : 11, paddingInlineStart: r.w > 104 ? 20 : 17, ...door, WebkitTouchCallout: "none", touchAction: "pan-y",
                 boxShadow: hot ? `0 0 0 3px ${t.ink}` : door.boxShadow, opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
@@ -396,7 +396,7 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
           <button onClick={onThndr} className="mt-4 w-full flex items-center justify-center gap-2 rounded-[18px] text-[15px] font-semibold active:opacity-80" style={{ minHeight: 54, background: t.ink, color: "#fff" }}>
             <ScanLine size={20} /> {L("Update from a Thndr screenshot", "حدّث من سكرين شوت ثاندر")}</button>
         )}
-        <div className="mt-2 flex items-center justify-center gap-1 text-[13px] font-medium flex-wrap" style={{ color: t.textSoft }}>
+        <div data-tour="pot-links" className="mt-2 flex items-center justify-center gap-1 text-[13px] font-medium flex-wrap" style={{ color: t.textSoft }}>
           {onTypeThndr && split && <button onClick={onTypeThndr} className="px-3 active:opacity-60" style={{ minHeight: 44 }}>{L("Type the amounts", "اكتب الأرقام")}</button>}
           <button onClick={() => setSheet({ type: "new" })} className="px-3 active:opacity-60" style={{ minHeight: 44 }}>{L("New pot", "صندوق جديد")}</button>
           <button onClick={() => setSheet({ type: "bill" })} className="px-3 active:opacity-60" style={{ minHeight: 44 }}>{L("Big payments", "الدفعات الكبيرة")}</button>

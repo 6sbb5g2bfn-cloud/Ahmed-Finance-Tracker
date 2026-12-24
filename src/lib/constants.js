@@ -109,4 +109,8 @@ export const DEFAULT_CATEGORIES = [
   { name: "Other Income", type: "income", icon: "MoreHorizontal", core: true },
 ];
 
+// The same names for someone who starts in Arabic (the welcome page puts them in).
+export const START_AR = { Food: "أكل", Groceries: "طلبات البيت", Restaurants: "مطاعم", Fuel: "بنزين", Coffee: "قهوة", Transportation: "مواصلات", Shopping: "تسوق", Bills: "فواتير", Healthcare: "صحة", Entertainment: "ترفيه", Personal: "شخصي", Housing: "السكن", Subscriptions: "اشتراكات", Savings: "ادخار", "Debt Payment": "سداد ديون", Other: "أخرى", Salary: "المرتب", Freelance: "شغل حر", Gifts: "هدايا", "Other Income": "دخل تاني" };
+export const isStart = (name, en) => name === en || name === START_AR[en];
+
 export const STORAGE_KEY = "finance-app-state-v1"; // unused now, kept only for import-file backward-compat checks

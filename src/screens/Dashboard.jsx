@@ -190,7 +190,7 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
   const cardAccounts = picked.length ? picked.slice(0, 6) : accounts.slice(0, 4);
 
   // ---- the cards ---- (the wallet has its own; the ones below are for the other card styles)
-  const cards = wallet ? walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, cardAccounts, shared, onSetLimit: () => setMonthOpen(true) }) : [];
+  const cards = wallet ? walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, picked, shared, onSetLimit: () => setMonthOpen(true) }) : [];
   const monthName = new Date().toLocaleDateString(dateLocale(), { month: "long" });
   if (!wallet) cards.push({ id: "month", nav: "reports", label: "This month", bg: t.hero, body: (
     <div>

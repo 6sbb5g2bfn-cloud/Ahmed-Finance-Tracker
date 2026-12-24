@@ -80,7 +80,7 @@ function figuresOf(state, fx, shared) {
 }
 function Places({ state, fxRates, shared, onOpen }) {
   const day = Number(todayISO().slice(8, 10)), fig = useMemo(() => figuresOf(state, fxRates, shared), [state, fxRates, shared]);
-  return <><div data-no-tr className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{placesOf().map((p) => { const wide = p.id === "settings", f = fig[p.id], seal = <Seal kind={p.seal} arg={p.seal === "days" ? { n: 31, done: day } : undefined} color="var(--c-line)" size={wide ? 48 : f ? 45 : 60} />; return (
+  return <><div data-no-tr data-tour="places" className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{placesOf().map((p) => { const wide = p.id === "settings", f = fig[p.id], seal = <Seal kind={p.seal} arg={p.seal === "days" ? { n: 31, done: day } : undefined} color="var(--c-line)" size={wide ? 48 : f ? 45 : 60} />; return (
     <button key={p.id} data-id={p.id} onClick={() => onOpen(p.open[0], { ...p.open[1], name: p.name })} className={`relative text-start flex active:opacity-80 ${wide ? "col-span-2 items-center gap-4" : "flex-col justify-between"}`} style={{ minHeight: wide ? 76 : 152, padding: wide ? "12px 18px" : 15, ...skin(p.look, wide ? {} : { cut: "66px" }) }}>
       {f ? <><span className="flex items-start justify-between w-full" style={{ gap: 4 }}><span className="text-[16px] font-semibold min-w-0" style={{ lineHeight: "22px" }}>{p.name}</span><span className="shrink-0" style={{ margin: "-4px -4px 0 0" }}>{seal}</span></span>
         <span className="block w-full min-w-0"><span className="block truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: f[2] ? 19 : 25, lineHeight: "32px", letterSpacing: f[2] ? 0 : -0.6 }}>{f[2] ? f[0] : <Num>{f[0]}</Num>}</span><span className="block truncate text-[12.5px]" style={{ lineHeight: "17px", color: "var(--c-sub)" }}>{f[1]}</span></span></>
@@ -118,7 +118,7 @@ export default function MenuScreen({ state, fxRates, shared, onOpen, focus }) {
   if (t.lux) return (
     <Screen>
       <div className="l-head px-4" data-no-tr><h1 className="l-title">{L("Menu", "القائمة")}</h1></div>
-      <div className="l-field mx-4 mt-3 flex items-center gap-3" style={{ height: 50 }}>
+      <div data-tour="ask" className="l-field mx-4 mt-3 flex items-center gap-3" style={{ height: 50 }}>
         <Search size={21} color={t.textSoft} />
         <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search, or ask about your money", "دوّر، أو اسأل عن فلوسك")} className="flex-1 min-w-0 bg-transparent outline-none text-[16px]" style={{ color: t.text }} />
         {q && <button onClick={() => setQ("")} aria-label={L("Clear", "امسح")} className="flex items-center justify-center" style={{ width: 44, height: 44, marginInlineEnd: -12 }}><X size={20} color={t.textSoft} /></button>}

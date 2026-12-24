@@ -116,3 +116,10 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .mist .l-sum { border-top: 1px solid var(--ml-line); padding-bottom: 14px; }
 .mist .l-strip { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: var(--ml-r, 20px); padding-inline: 16px; }
 .mist .l-sec { margin-top: 26px; margin-bottom: 10px; }
+
+/* ---- the tour ---- */
+.tour-in { animation: tour-in .3s ease-out both; }
+@keyframes tour-in { from { opacity: 0; } to { opacity: 1; } }
+.tour-tap::after { content: ""; position: absolute; inset: 0; border-radius: inherit; animation: tour-tap 1.7s ease-out infinite; }
+@keyframes tour-tap { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, .55); } 70%, to { box-shadow: 0 0 0 16px rgba(255, 255, 255, 0); } }
+@media (prefers-reduced-motion: reduce) { .tour-in, .tour-tap::after { animation: none; } }

@@ -236,7 +236,7 @@ export function HouseholdScreen({ shared, onRefresh, myState, fxRates = {}, onSe
     ].filter(Boolean);
     const p = { id: "home", look: "rose", seal: "house", name: L("Home money", "مصروف البيت"), amount: left, sub: L(`${cur} left, with ${nm(who)}`, `${nm(cur)} فاضل مع ${nm(who)}`), groups,
       foot: <><Bar look="rose" h={6} parts={[[pct, "var(--c-ink)"]]} /><Two look="rose" start={L(`${money(m.spent)} spent of ${money(m.pot)}`, `اتصرف ${money(m.spent)} من ${money(m.pot)}`)} end={label} /></>, more: [{ id: "re", label: busy ? L("Refreshing…", "بيتحدّث…") : L("Refresh", "حدّث"), on: async () => { setBusy(true); await onRefresh(); setBusy(false); } }] };
-    const top = <div className="px-4" data-no-tr style={{ marginBottom: 16 }}>
+    const top = <div className="px-4" data-no-tr data-tour="send" style={{ marginBottom: 16 }}>
       {owners.length > 1 && <div className="flex gap-2" style={{ marginBottom: 14 }}>{owners.map((o) => <button key={o.id} onClick={() => setOwner(o.id)} aria-pressed={owner === o.id} className="l-chip rounded-full" style={{ background: owner === o.id ? t.ink : "transparent", color: owner === o.id ? "#fff" : t.text, border: `1px solid ${owner === o.id ? t.ink : t.lineStrong}` }}>{o.name}</button>)}</div>}
       {onSend && myState && (sending ? <SendMoney myState={myState} fxRates={fxRates} accs={m.accs} onSend={onSend} onDone={() => setSending(false)} /> : <button onClick={() => setSending(true)} className="l-btn w-full" style={{ background: t.ink, color: "#fff" }}>{L("Send home money", "ابعت مصروف البيت")}</button>)}</div>;
     return <><Place p={p} k={key} setK={setKey} action={top} />

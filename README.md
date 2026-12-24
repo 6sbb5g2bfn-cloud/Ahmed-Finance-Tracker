@@ -137,6 +137,16 @@ alter table user_settings add column if not exists emergency_fund jsonb;
 2. Optional, once: run `supabase/2026-12-group-categories.sql` to put your existing categories into groups (Home, Food & drinks, Transport, …). Anything not listed stays as is; regroup any category from Settings → Categories.
 3. Receipt reading needs an Anthropic API key: console.anthropic.com → API keys → Create key. In Vercel → Project → Settings → **Environment Variables** add `ANTHROPIC_API_KEY` (tick Production *and* Preview), then redeploy. Optional: `RECEIPT_MODEL` (default `claude-haiku-5-5`; `claude-sonnet-5-5` reads messy Arabic receipts better).
 
+## A new account, and the tour (Dec 2026)
+
+A new account (no accounts, nothing recorded) opens on a welcome page: language, main currency and look. From there, or any time from Settings, the tour walks through the app on an example.
+
+- `src/tour/chapters.js` is what it says: ten parts, each a list of steps. A step names its page, the part to light (a `data-tour` name, or `$id` for a part of a statement) and its text in English and Arabic. When a page changes, change its steps there.
+- `src/tour/sample.js` is the example: an invented life in the person's language and currency, around today's date.
+- `src/tour/store.js` keeps the example in memory in place of Supabase while the tour is on (`standFor` in `src/lib/db.js`), so nothing done in the tour reaches the account.
+
+What was seen is saved in `extras.tour`; `extras.tourDone` keeps the welcome page from coming back.
+
 ## Notes on what's real vs. simplified
 
 - Every balance, budget %, installment/debt remaining, and net-worth figure

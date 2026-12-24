@@ -4,6 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { fmtNum, fmtDate, todayISO, uid } from "../lib/utils";
 import { L, WORDS as W, count } from "../lib/i18n";
 import { Sheet, TextInput } from "../components/ui";
+import { hijri } from "../components/HomeWallet";
 import { money } from "../components/Wallet";
 import { Place } from "./Statement";
 import { fig } from "./data";
@@ -22,6 +23,15 @@ function Extra({ ex, onSave, onDelete }) {
     <button disabled={!ok} onClick={() => onSave({ label: label.trim(), amount: (minus ? -1 : 1) * parseFloat(amount) })} className="l-btn w-full mt-5" style={{ background: t.ink, color: "#fff", opacity: ok ? 1 : 0.4 }}>{L("Save", "احفظ")}</button>
     {ex && <button onClick={onDelete} className="w-full flex items-center justify-center" style={{ minHeight: 48, gap: 7, fontSize: 15, color: t.red }}><Trash2 size={16} />{L("Remove it", "شيلها")}</button>}
   </div>;
+}
+
+// The Hijri day it's due on, every year: when a full year has passed on enough money.
+function DayOf({ cfg, onSave }) {
+  const t = useTheme(), [d, setD] = useState(cfg.hijriDay || 1), [m, setM] = useState(cfg.hijriMonth), box = { background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, height: 48, fontSize: 16 };
+  return <div data-no-tr className="pb-2"><div style={{ fontSize: 14, lineHeight: "21px", color: t.textSoft, marginBottom: 14 }}>{L("The day your money had been over the nisab for a full Hijri year. It’s due on it every year.", "اليوم اللي عدّت فيه سنة هجرية كاملة على فلوسك وهي فوق النصاب. وبتبقى مستحقة فيه كل سنة.")}</div>
+    <div className="flex gap-2.5"><select value={d} onChange={(e) => setD(Number(e.target.value))} aria-label={L("Day", "اليوم")} className="px-3 rounded-xl outline-none" style={{ ...box, width: 92 }}>{Array.from({ length: 29 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
+      <select value={m} onChange={(e) => setM(Number(e.target.value))} aria-label={L("Month", "الشهر")} className="flex-1 px-3 rounded-xl outline-none" style={box}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{hijri({ d: 1, m: i + 1 }).slice(2)}</option>)}</select></div>
+    <button onClick={() => onSave({ hijriDay: d, hijriMonth: m })} className="l-btn w-full mt-5" style={{ background: t.ink, color: "#fff" }}>{L("Save", "احفظ")}</button></div>;
 }
 
 /* Zakat as a statement: every line that counts has a tick, a tap takes it out or puts it back, and it
@@ -55,10 +65,11 @@ export default function ZakatPlace({ state, cfg, res, band, gold, save, toggleIn
     { id: "sum", lines: [[L("Counted", "المحسوب"), money(res.base)], [L("2.5% of it", "2.5% منه"), money(Math.max(0, res.base) * 0.025)], ...(res.stocks ? [[L("On your stocks", "على الأسهم"), money(res.stocks)]] : [])], sum: [L("Your zakat", "زكاتك"), money(res.zakat), cur] },
     { id: "pay", name: L("Paying it", "دفعها"), look: "sand", total: paid?.total || null, side: L("nothing yet", "لسه مدفعتش"), body: pay.box },
   ].filter(Boolean);
-  const more = [{ id: "stocks", label: res.stocks ? L(`Zakat on your stocks, ${money(res.stocks)}`, `زكاة الأسهم، ${money(res.stocks)}`) : L("Add the zakat on your stocks", "ضيف زكاة الأسهم"), on: () => setPop({ kind: "stocks" }) }];
+  const more = [{ id: "day", label: L(`Your zakat day, ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`, `يوم زكاتك، ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`), on: () => setPop({ kind: "day" }) }, { id: "stocks", label: res.stocks ? L(`Zakat on your stocks, ${money(res.stocks)}`, `زكاة الأسهم، ${money(res.stocks)}`) : L("Add the zakat on your stocks", "ضيف زكاة الأسهم"), on: () => setPop({ kind: "stocks" }) }];
   return <>
     <Place p={{ ...band, id: "zakat", groups, more }} />
     <Sheet open={pop?.kind === "gold"} onClose={close} title={L("Gold price", "سعر الدهب")}>{pop?.kind === "gold" && <><Ask label={L("24k, a gram", "جرام عيار 24")} unit={cur} value={gold.p24} onSave={(v) => { save({ goldPrice24: v, goldPriceDate: v ? today : null }); close(); }} />{gold.typed && <button data-no-tr onClick={() => { save({ goldPrice24: null, goldPriceDate: null }); close(); }} className="w-full" style={{ minHeight: 48, fontSize: 15, color: t.text }}>{L("Use today’s price", "استخدم سعر النهارده")}</button>}</>}</Sheet>
+    <Sheet open={pop?.kind === "day"} onClose={close} title={L("Your zakat day", "يوم زكاتك")}>{pop?.kind === "day" && <DayOf cfg={cfg} onSave={(d) => { save(d); close(); }} />}</Sheet>
     <Sheet open={pop?.kind === "stocks"} onClose={close} title={L("Zakat on your stocks", "زكاة الأسهم")}>{pop?.kind === "stocks" && <Ask label={L("The total from Borsa Halal, added as it is", "الإجمالي من بورصة حلال، بيتضاف زي ما هو")} unit={cur} value={cfg.stocksZakat} onSave={(v) => { save({ stocksZakat: v || 0 }); close(); }} />}</Sheet>
     <Sheet open={pop?.kind === "sale"} onClose={close} title={L("What did you buy to sell?", "شاري إيه عشان تبيعه؟")}><div data-no-tr>{pop?.kind === "sale" && <>{sale.filter((l) => !l.included).map((l, i) => <button key={l.id} onClick={() => { save({ assetModes: { ...cfg.assetModes, [l.id]: "forSale" } }); close(); }} className="w-full flex items-center justify-between text-start active:opacity-60" style={{ minHeight: 52, fontSize: 15, borderTop: i ? `1px solid ${t.line}` : "none" }}><span dir="auto">{l.label}</span><span style={{ color: t.textSoft }}>{fig(l.amount)}</span></button>)}
       <div style={{ fontSize: 13, lineHeight: "19px", color: t.textSoft, padding: "12px 0 6px" }}>{L("The home you live in, your car and what you rent out aren’t counted.", "بيتك اللي ساكن فيه وعربيتك واللي مأجّره مش بيتحسبوا.")}</div></>}</div></Sheet>

@@ -141,25 +141,10 @@ export function computePots(state, fxRates = {}, funds = savedPots(state)) {
 
 // The account your pots are parts of (Thndr Clouds), if there is one.
 export const splitAccount = (state) => computePots(state).splits[0]?.acc || null;
-
-/* An account split between pots counts, among the money you spend from, only for the
-   pot you live on. → { [accountId]: { name, value, aside } }, in the account's currency. */
-export function livingParts(state) {
-  const all = {};
-  for (const p of computePots(state).list) for (const it of p.items) {
-    if (!it.part) continue;
-    const o = (all[it.acc.id] = all[it.acc.id] || { name: "", value: 0, aside: 0 });
-    if (p.kind === "living") { o.name = o.name || tr(p.name); o.value += it.value; } else o.aside = r2(o.aside + it.value);
-  }
-  return Object.fromEntries(Object.entries(all).filter(([, o]) => o.name));
-}
-// …and what the other pots keep aside in those accounts, in the main currency.
-export function setAside(state, fxRates = {}, parts = livingParts(state)) {
-  const cur = state.meta.currency;
-  return Object.entries(parts).reduce((s, [id, o]) => {
-    const c = state.accounts.find((a) => a.id === id)?.currency || cur;
-    return s + (c === cur ? o.aside : o.aside * (fxRates[c] || 1));
-  }, 0);
+// …and if that one is kept in Thndr: only then can a screenshot of it bring the pots in line.
+export function thndrAccount(state) {
+  const acc = splitAccount(state), says = (n) => /thndr|ثاندر/i.test([].concat(n || "").join(" "));
+  return acc && (says(acc.name) || savedPots(state).some((p) => p.items.some((it) => itemAccount(state, it)?.id === acc.id && (it.thndr || says(it.name))))) ? acc : null;
 }
 
 // The emergency pot, once it has an amount of its own.

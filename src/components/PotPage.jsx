@@ -82,21 +82,21 @@ function MoveBox({ pot, pots, state, fxRates, place, setPlace, onFunds, onEntry,
         <span className="text-[14px]" style={{ color: t.textSoft }}>{cur}</span><CalcToggle open={pad} onClick={() => setPad(!pad)} />
       </div>
       {pad ? <CalcPad value={amt} onChange={setAmt} onDone={() => setPad(false)} />
-        : <div className="grid grid-cols-3 gap-2 mt-3">{quick.map((q) => <button key={q} type="button" onClick={() => setAmt(String(cents(v + q)))} className="rounded-full text-[14px] active:opacity-60" style={{ minHeight: 38, border: `1px solid ${t.lineStrong}`, color: t.text }}><Num>+{fmtNum(q)}</Num></button>)}</div>}
+        : <div data-tour="pot-quick" className="grid grid-cols-3 gap-2 mt-3">{quick.map((q) => <button key={q} type="button" onClick={() => setAmt(String(cents(v + q)))} className="rounded-full text-[14px] active:opacity-60" style={{ minHeight: 38, border: `1px solid ${t.lineStrong}`, color: t.text }}><Num>+{fmtNum(q)}</Num></button>)}</div>}
 
       {v > 0 && <>
         {places.length > 1 && <div className="mt-5"><FieldLabel>{into ? L("Goes into", "هيتحط في") : L("Comes out of", "هيتسحب من")}</FieldLabel>
           <div className="grid grid-cols-2 gap-2 mt-1">{places.map((it) => <Choice key={it.key} on={it.key === at.key} onClick={() => { setPlace(it.key); setWho(null); setTyped(null); }} name={tr(it.name)} sub={val(it.value, it.currency)} />)}</div></div>}
 
         {loose ? <div className="mt-4 text-[13.5px]" style={{ color: t.textSoft, lineHeight: "20px" }}>{L("This part isn’t kept in one of your accounts, so only its amount changes.", "الجزء ده مش في حساب من حساباتك، فالرقم بتاعه بس اللي هيتغيّر.")}</div> : <>
-          <div className="mt-5"><FieldLabel>{into ? L("From an account", "من حساب") : L("To an account", "لحساب")}</FieldLabel>
+          <div className="mt-5" data-tour="pot-from"><FieldLabel>{into ? L("From an account", "من حساب") : L("To an account", "لحساب")}</FieldLabel>
             <div className="grid grid-cols-2 gap-2 mt-1">
               {shown.map((a) => <Choice key={a.id} on={who === a.id} onClick={() => { setWho(a.id); setTyped(null); }} name={a.name} sub={val(accountValue(state, a.id), a.currency || main)} />)}
               {!all && accounts.length > 4 && <Choice onClick={() => setAll(true)} name={L("More accounts", "حسابات تانية")} sub={L(`${accounts.length - 4} more`, `${accounts.length - 4} كمان`)} />}
               {into ? <Choice on={who === "new"} onClick={() => setWho("new")} name={L("New money", "فلوس جديدة")} sub={L("from outside", "من برّه حساباتي")} />
                 : <Choice on={who === "spent"} onClick={() => setWho("spent")} name={L("I spent it", "صرفتهم")} sub={L("then say on what", "وتختار على إيه")} />}
             </div></div>
-          {others.length > 0 && <div className="mt-5"><FieldLabel>{into ? L("Or from another pot", "أو من صندوق تاني") : L("Or to another pot", "أو لصندوق تاني")}</FieldLabel>
+          {others.length > 0 && <div className="mt-5" data-tour="pot-mates"><FieldLabel>{into ? L("Or from another pot", "أو من صندوق تاني") : L("Or to another pot", "أو لصندوق تاني")}</FieldLabel>
             <div className="grid grid-cols-2 gap-2 mt-1">{others.map((o) => <Choice key={o.pot.id} on={who === o.pot.id} onClick={() => { setWho(o.pot.id); setTyped(null); }} name={tr(o.pot.name)} sub={val(o.item.value, o.item.currency)} />)}</div></div>}
 
           {differs && <div className="mt-5"><FieldLabel>{into ? L(`Leaves ${acc?.name || tr(mate.pot.name)}`, `هيخرج من ${acc?.name || tr(mate.pot.name)}`) : L(`Reaches ${acc?.name || tr(mate.pot.name)}`, `هيوصل ${acc?.name || tr(mate.pot.name)}`)}</FieldLabel>
@@ -142,7 +142,7 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
         <h1 className="l-title text-[24px] font-bold truncate"><bdi>{tr(pot.name)}</bdi></h1>
         <button onClick={onEdit} className="shrink-0 flex items-center gap-1.5 text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.textSoft }}><Pencil size={16} />{L("Edit", "عدّل")}</button>
       </div>
-      <div className="relative mt-2" style={{ ...doorOf(pot.look), borderRadius: 18, padding: 20, paddingInlineStart: 26 }}>
+      <div data-tour="pot" className="relative mt-2" style={{ ...doorOf(pot.look), borderRadius: 18, padding: 20, paddingInlineStart: 26 }}>
         <Door look={pot.look} />
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0"><div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "46px", letterSpacing: -1 }}><Num>{money(pot.held)}</Num></div>

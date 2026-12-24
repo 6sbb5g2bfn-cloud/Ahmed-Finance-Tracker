@@ -113,7 +113,7 @@ export function More({ list }) {
   if (!list?.length) return null;
   return (
     <div className="px-5" data-no-tr style={{ marginTop: 20 }}>{list.map((m, i) => (
-      <div key={m.id} style={{ borderTop: i ? `1px solid ${t.line}` : "none" }}>
+      <div key={m.id} data-more={m.id} style={{ borderTop: i ? `1px solid ${t.line}` : "none" }}>
         <button onClick={m.rows ? () => setOpen(open === m.id ? null : m.id) : m.on} aria-expanded={m.rows ? open === m.id : undefined} className="w-full flex items-center justify-between text-start active:opacity-60" style={{ minHeight: 48, fontSize: 14.5, color: t.textSoft }}><span>{m.label}</span><ChevronRight size={17} style={{ transform: m.rows && open === m.id ? "rotate(90deg)" : "none", transition: "transform .2s" }} /></button>
         {m.rows && open === m.id && <div style={{ paddingBottom: 10 }}>{m.rows.map((r) => <Row key={r.id} r={r} />)}</div>}
       </div>))}</div>);

@@ -5,7 +5,7 @@ import { accountValue, investAccountsList, assetGain } from "../lib/calculations
 import { emergencyConfig, isEmergencyConfigured, fundBalance } from "../lib/emergency";
 import { zakatConfig, zakatDate, zakatOn, computeZakat, paidInfo, hijriOf, HIJRI_MONTHS } from "../lib/zakat";
 import { comingUp } from "../lib/plan";
-import { potsOn, livingParts, setAside, POT_LOOKS } from "../lib/pots";
+import { potsOn, POT_LOOKS } from "../lib/pots";
 import { houseMonth, sharedOwners } from "./Shared";
 import { L, isAr } from "../lib/i18n";
 import { Bar, Two, Foot, Num, money } from "./Wallet";
@@ -63,16 +63,19 @@ export function Moons({ from, to, color }) {
   );
 }
 
-export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, cardAccounts, shared, onSetLimit }) {
+export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, picked = [], shared, onSetLimit }) {
   const cur = state.meta.currency, today = todayISO(), out = [];
   const ink = () => "var(--c-ink)";
 
   // What you can spend, the same figure as in My money: without the cards, and without what the pots keep
-  // aside. An account split between pots shows here as the pot you live on.
-  const live = livingParts(state), aside = setAside(state, fxRates, live);
-  out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "To spend", name: L("To spend", "في إيدك"), amount: moneyPlace(state, fxRates, () => {}).groups.find((g) => g.id === "spend")?.total || 0,
+  // aside. Under it, the accounts it's in: the ones picked in Edit home, or the biggest. An account split
+  // between pots shows as the pot you live on.
+  const place = moneyPlace(state, fxRates, () => {}).groups, hand = place.find((g) => g.id === "spend")?.rows || [], aside = place.find((g) => g.id === "aside")?.total || 0;
+  const whole = (a) => ({ title: a.name, own: accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }), all = state.accounts.filter((a) => a.status === "active");
+  const cells = picked.length ? picked.slice(0, 6).map((a) => hand.find((r) => r.id.split(":")[0] === a.id) || whole(a)) : hand.length ? hand.slice(0, 4) : all.slice(0, 4).map(whole);
+  out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "To spend", name: L("To spend", "في إيدك"), amount: place.find((g) => g.id === "spend")?.total || 0,
     sub: aside >= 1 ? L(`${cur}, without what’s set aside`, `${cur} من غير اللي متشال`) : investAccountsList(state).length ? L(`${cur}, not counting your stocks`, `${cur} من غير الأسهم`) : L(`${cur} in all`, `${cur} في الإجمالي`),
-    body: !cardAccounts.length ? <Foot top={0}>{L("Tap to add your first account", "دوس وضيف أول حساب")}</Foot> : <Cells look="sky" items={cardAccounts.map((a) => ({ name: live[a.id]?.name || a.name, v: live[a.id] ? live[a.id].value : accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }))} /> });
+    body: !all.length ? <Foot top={0}>{L("Tap to add your first account", "دوس وضيف أول حساب")}</Foot> : <Cells look="sky" items={cells.map((r) => ({ name: r.id?.includes(":") ? r.mini : r.title, v: r.own, cur: r.cur }))} /> });
 
   {
     const over = mc.over > 0, set = mc.plan > 0, days = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
@@ -164,7 +167,7 @@ export function QuickRow({ onThndr, onAdd, onSendHome }) {
   ].filter(Boolean);
   if (items.length < 4) items.unshift([L("Expense", "مصروف"), Plus, () => onAdd("expense")]);
   if (t.lux) return (
-    <div className="l-quick grid" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    <div className="l-quick grid" data-tour="quick" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map(([label, I, go], i) => (
         <button key={label} onClick={go} className="flex flex-col items-center justify-center active:opacity-60" style={{ height: 74, gap: 7, color: t.text, borderInlineStart: i ? `1px solid ${t.line}` : "none" }}>
           <I size={21} /><span className="text-[12px] leading-4 text-center">{label}</span>
@@ -173,7 +176,7 @@ export function QuickRow({ onThndr, onAdd, onSendHome }) {
     </div>
   );
   return (
-    <div className="grid" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    <div className="grid" data-tour="quick" data-no-tr style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map(([label, I, go]) => (
         <button key={label} onClick={go} className="flex flex-col items-center gap-1.5 active:opacity-60" style={{ color: t.text }}>
           <span className="flex items-center justify-center rounded-2xl" style={{ width: 48, height: 48, background: t.card, color: t.ink, border: `1px solid ${t.line}` }}><I size={20} strokeWidth={1.8} /></span>
@@ -196,7 +199,7 @@ export function NextUp({ state, fxRates, rows = 3, onOpen, onPayday, onAll }) {
   const shown = lines.slice(0, rows);
   const tap = (x) => (x.salary ? onPayday() : x.list.length === 1 ? onOpen(x.list[0]) : onAll());
   return (
-    <div data-no-tr>
+    <div data-tour="next" data-no-tr>
       <div className="flex items-baseline justify-between">
         <h2 className={t.lux ? "text-[14px] leading-5" : "text-[15px] font-bold leading-5"} style={t.lux ? { color: t.textSoft } : undefined}>{L("Coming up", "الجاي")}</h2>
         <button onClick={onAll} className="text-[13px] font-semibold leading-5 active:opacity-60" style={{ color: t.ink, paddingBlock: 12, paddingInlineStart: 20, margin: "-12px 0" }}>{L("All", "الكل")}</button>

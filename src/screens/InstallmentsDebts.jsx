@@ -3,7 +3,7 @@ import { ChevronDown, Plus, CreditCard, Users, User, Trash2 } from "lucide-react
 import { useTheme } from "../context/ThemeContext";
 import { L } from "../lib/i18n";
 import { dot, plain } from "../components/Ledger";
-import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
+import { FONT_DISPLAY, CURRENCIES, isStart } from "../lib/constants";
 import { uid, todayISO, fmtDate, fmtNum } from "../lib/utils";
 import { debtRemaining as _debtRemaining } from "../lib/calculations";
 import { installmentRemaining, debtRemaining } from "../lib/calculations";
@@ -20,7 +20,7 @@ export function InstallmentForm({ state, initial, onSave, onCancel, onDelete }) 
   const [accountId, setAccountId] = useState(initial?.accountId || state.accounts[0]?.id);
   const selectedAccount = state.accounts.find((a) => a.id === accountId);
   const currency = selectedAccount?.currency || state.meta.currency;
-  const debtCat = state.categories.find((c) => c.name === "Debt Payment");
+  const debtCat = state.categories.find((c) => isStart(c.name, "Debt Payment"));
 
   const autoMonthly = () => {
     const tot = parseFloat(totalAmount), n = parseInt(numberOfPayments);

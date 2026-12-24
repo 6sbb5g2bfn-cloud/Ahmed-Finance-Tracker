@@ -151,14 +151,14 @@ export function WalletStack({ cards, onOpen }) {
   return (
     <div className="relative" data-tour="wallet" data-no-tr style={{ height: (n - 1) * STEP + FRONT }}>
       {cards.map((c) => {
-        const i = order.indexOf(c.id), front = i === 0;
+        const i = order.indexOf(c.id), front = i === 0, short = !front && CARD_LOOKS[c.look].kind === "ticket"; // a ticket's notch shows the page, not the card behind it
         const fade = (on) => ({ opacity: on ? 1 : 0, transition: "opacity .3s" });
         return (
-          <section key={c.id} ref={(el) => { refs.current[c.id] = el; }} onClick={front ? () => open(c) : undefined}
+          <section key={c.id} data-tour={`card-${c.id}`} data-front={front ? "" : undefined} ref={(el) => { refs.current[c.id] = el; }} onClick={front ? () => open(c) : undefined}
             className="absolute inset-x-0 top-0 motion-reduce:!transition-none"
-            style={{ ...skin(c.look, { lift: true, cut: "105px" }), height: FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, transition: `transform .45s ${EASE}`, cursor: "pointer", visibility: t.lux && grow?.c.id === c.id ? "hidden" : undefined }}>
+            style={{ ...skin(c.look, { lift: true, cut: "105px" }), height: short ? STEP + 60 : FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, transition: `transform .45s ${EASE}, height .45s ${EASE}`, cursor: "pointer", visibility: t.lux && grow?.c.id === c.id ? "hidden" : undefined }}>
             <div className="absolute" style={{ insetInlineEnd: 16, top: 13, ...fade(front) }}><Seal kind={c.seal} arg={c.sealArg} color="var(--c-line)" /></div>
-            <button onClick={(e) => { if (front) return; e.stopPropagation(); setPicked((p) => [c.id, ...p.filter((x) => x !== c.id)]); }}
+            <button data-tour={`strip-${c.id}`} onClick={(e) => { if (front) return; e.stopPropagation(); setPicked((p) => [c.id, ...p.filter((x) => x !== c.id)]); }}
               aria-label={front ? L(`Open ${c.name}`, `افتح ${c.name}`) : L(`Bring ${c.name} to the front`, `هات ${c.name} قدام`)}
               className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 text-start" style={{ height: STEP, padding: "0 18px" }}>
               <span className="flex-1 min-w-0 flex items-baseline gap-2"><span className="shrink-0 max-w-full truncate text-[15px] font-semibold">{c.name}</span>
