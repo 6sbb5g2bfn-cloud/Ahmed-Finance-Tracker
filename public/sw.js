@@ -15,8 +15,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Mega Ledger";
   const options = {
     body: data.body || "",
-    icon: "/icon-192.png?v=4",
-    badge: "/icon-192.png?v=4",
+    icon: "/icon-192.png?v=5",
+    badge: "/icon-192.png?v=5",
     data: { url: data.url || "/" },
     ...(data.tag ? { tag: data.tag } : {}),
   };
