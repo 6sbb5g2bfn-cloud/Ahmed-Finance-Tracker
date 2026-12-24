@@ -90,7 +90,7 @@ export function Screen({ children, band }) {
   }, [top ? band.look : "", t.bg]); // eslint-disable-line react-hooks/exhaustive-deps
   if (top) return (
     <div className="min-h-full pb-28" style={{ background: t.mist ? "transparent" : t.bg, color: t.text, fontFamily: FONT_UI }}>
-      <header style={{ ...skin(band.look, { band: true }), paddingTop: "env(safe-area-inset-top)" }}>
+      <header data-tour="head" style={{ ...skin(band.look, { band: true }), paddingTop: "env(safe-area-inset-top)" }}>
         <NavTrail look={band.look} right={band.right} />
         <Face {...band} />
       </header>

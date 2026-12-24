@@ -1,8 +1,13 @@
-import { supabase } from "./supabaseClient";
-import { DEFAULT_CATEGORIES } from "./constants";
+import { supabase as mine } from "./supabaseClient";
+import { DEFAULT_CATEGORIES, START_AR } from "./constants";
 import { uid, todayISO, addDaysISO, addMonthsISO } from "./utils";
 import { mapAccount, mapCategory, mapReceiptItem, mapTransaction, mapRecurring, mapInstallment, mapDebt, mapBudget, mapGoal, mapAsset, newTransaction } from "./rows";
 
+
+// Everything below asks `supabase`. While the tour is on that's its example, in memory
+// (tour/store.js), so nothing done there can reach your account.
+let supabase = mine;
+export const standFor = (example) => { supabase = example || mine; };
 
 function must(res, action) {
   if (res.error) throw new Error(`${action} failed: ${res.error.message}`);
@@ -106,6 +111,12 @@ export async function createCategory(userId, name, type, parentId = null) {
   if (parentId) row.parent_id = parentId;
   const res = await supabase.from("categories").insert(row).select().single();
   return mapCategory(must(res, "Creating category"));
+}
+// A new account's starting categories in Arabic, before anything is filed under them. → the new names by id
+export async function startInArabic(userId, categories) {
+  const rows = categories.filter((c) => c.core && START_AR[c.name]).map((c) => ({ id: c.id, user_id: userId, name: START_AR[c.name], type: c.type, icon: c.icon, core: true }));
+  if (rows.length) must(await supabase.from("categories").upsert(rows), "Naming your categories");
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
 }
 export async function setCategoryParent(userId, id, parentId) {
   const res = await supabase.from("categories").update({ parent_id: parentId || null }).eq("id", id).eq("user_id", userId).select().single();

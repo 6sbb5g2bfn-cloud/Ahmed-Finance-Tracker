@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Loader2, Mic } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { todayISO } from "../lib/utils";
-import { L } from "../lib/i18n";
+import { L, speech } from "../lib/i18n";
 import * as db from "../lib/db";
 
 /* Say (or type) what you paid. One thing, "دفعت ٢٠٠ بنزين من الراجحي", fills the form;
@@ -10,7 +10,7 @@ import * as db from "../lib/db";
    Hold the mic to talk; where the browser has no speech recognition, the keyboard's own
    dictation works in the text box. */
 export default function VoiceAdd({ onFill, onMany, more }) {
-  const t = useTheme();
+  const t = useTheme(), ar = speech() !== "en";
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export default function VoiceAdd({ onFill, onMany, more }) {
     e.preventDefault();
     if (!SR || listening || busy) return;
     const r = new SR();
-    r.lang = "ar-EG"; r.interimResults = true; r.continuous = true;
+    r.lang = speech() === "en" ? "en-US" : "ar-EG"; r.interimResults = true; r.continuous = true;
     let final = "";
     r.onresult = (ev) => { let s = ""; for (const res of ev.results) s += res[0].transcript; final = s; setText(s); };
     r.onerror = () => setListening(false);
@@ -52,7 +52,7 @@ export default function VoiceAdd({ onFill, onMany, more }) {
   const stop = () => { if (rec.current && listening) rec.current.stop(); };
 
   return (
-    <div className="mb-5" data-no-tr>
+    <div className="mb-5" data-tour="say" data-no-tr>
       <div className={t.lux ? "l-field flex items-center gap-1" : "rounded-2xl p-2.5 flex items-center gap-2"} style={t.lux ? { minHeight: 48 } : { background: t.bgAlt, border: `1px solid ${t.line}` }}>
         {SR && (
           <button onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onContextMenu={(e) => e.preventDefault()} aria-label={L("Hold to talk", "اضغط مطوّل واتكلم")}
@@ -61,9 +61,9 @@ export default function VoiceAdd({ onFill, onMany, more }) {
             <Mic size={t.lux ? 23 : 18} color={t.lux && !listening ? t.text : "#fff"} />
           </button>
         )}
-        <textarea ref={box} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); parse(); } }} dir="rtl" enterKeyHint="go"
+        <textarea ref={box} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); parse(); } }} dir={ar ? "rtl" : "auto"} enterKeyHint="go"
           aria-label={L("Say or type what you paid", "قول أو اكتب اللي دفعته")}
-          placeholder={listening ? "بسمعك…" : more ? "وإيه كمان؟" : "اكتب حاجة أو اليوم كله: تاكسي ٢٥، غدا ٤٠"}
+          placeholder={listening ? (ar ? "بسمعك…" : "Listening…") : more ? (ar ? "وإيه كمان؟" : "And what else?") : ar ? "اكتب حاجة أو اليوم كله: تاكسي ٢٥، غدا ٤٠" : "One thing or your whole day: taxi 25, lunch 40"}
           className="flex-1 min-w-0 bg-transparent outline-none text-[15px] resize-none" style={{ color: t.text, lineHeight: "24px", padding: "12px 0" }} />
         {text.trim() && !listening && (
           <button onClick={() => parse()} disabled={busy} aria-label={L("Read it", "اقراه")} className="l-keep rounded-full flex items-center justify-center shrink-0 self-end active:opacity-70" style={{ width: 36, height: 36, marginBottom: 6, background: t.ink }}>

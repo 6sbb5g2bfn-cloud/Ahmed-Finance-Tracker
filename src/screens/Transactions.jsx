@@ -103,7 +103,7 @@ export function ComesBack({ value, onChange, date }) {
   );
 }
 
-export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel, onMany, fxRates = {} }) {
+export function TransactionForm({ still, state, userId, initial, isNew, onSave, onDelete, onCancel, onMany, fxRates = {} }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
   const [amount, setAmount] = useState(initial && (initial.originalAmount ?? initial.amount) != null ? String(initial.originalAmount ?? initial.amount) : "");
@@ -322,12 +322,12 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         if (f.note) setNotes(f.note);
         if (f.currency) setTimeout(() => setTxCurrency(f.currency), 0);
       }} />}
-      <SelectPills
+      <div data-tour="kind"><SelectPills
         options={[{ id: "expense", label: "Expense" }, { id: "income", label: "Income" }, { id: "transfer", label: "Transfer" }]}
         value={type} onChange={setType}
-      />
+      /></div>
 
-      <div className="mt-5">
+      <div className="mt-5" data-tour="much">
         <div className="flex items-center justify-between">
           <FieldLabel>Amount</FieldLabel>
         </div>
@@ -341,7 +341,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
           </div>
         )}
         <div className="flex items-center gap-2" style={{ borderBottom: t.lux ? `1px solid ${t.lineStrong}` : `2px solid ${t.line}` }}>
-          <AmountInput autoFocus placeholder={t.lux ? "0" : "0.00"} value={amount} onChange={setAmount} aria-label="Amount"
+          <AmountInput autoFocus={!still} placeholder={t.lux ? "0" : "0.00"} value={amount} onChange={setAmount} aria-label="Amount"
             className={`flex-1 min-w-0 bg-transparent outline-none py-1 ${t.lux ? "l-fig" : "text-3xl"}`} style={{ fontFamily: FONT_DISPLAY, color: t.text }} />
           {t.lux && (type === "transfer" ? <span className="text-[14px]" style={{ color: t.textSoft }}>{accountCurrency}</span>
             : <select value={txCurrency} onChange={(e) => setTxCurrency(e.target.value)} aria-label={L("Currency", "العملة")} className="bg-transparent outline-none text-[15px]" style={{ height: 44, color: t.blue }}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>)}
@@ -358,7 +358,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
 
       {type === "expense" && (
         <div className={t.lux ? "mt-6" : "mt-5 rounded-[22px] p-3.5"} style={t.lux ? { borderBlock: `1px solid ${t.line}`, padding: "8px 0" } : { background: t.ink + "12", border: `1px dashed ${t.ink}55` }}>
-          <label className="flex items-center gap-3 cursor-pointer active:opacity-70">
+          <label data-tour="scan" className="flex items-center gap-3 cursor-pointer active:opacity-70">
             <div className="rounded-xl flex items-center justify-center shrink-0" style={{ width: t.lux ? 28 : 40, height: 40, background: t.lux ? "transparent" : t.ink }}>
               {scanning ? <Loader2 size={t.lux ? 22 : 18} color={t.lux ? t.text : "#FFFFFF"} className="animate-spin" /> : <ScanLine size={t.lux ? 23 : 18} color={t.lux ? t.text : "#FFFFFF"} />}
             </div>
@@ -420,7 +420,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
             </div>
           ))}
           {!items.length && (askOwed ? <OwedAsk people={people} max={parseFloat(amount) || 0} currency={txCurrency} onAdd={addOwed} onClose={() => setAskOwed(false)} />
-            : <button type="button" onClick={() => setAskOwed(true)} data-no-tr className="w-full flex items-center gap-3 text-start active:opacity-60" style={{ minHeight: 48, borderTop: t.lux ? `1px solid ${t.line}` : "none", marginTop: 8 }}>
+            : <button type="button" data-tour="owed" onClick={() => setAskOwed(true)} data-no-tr className="w-full flex items-center gap-3 text-start active:opacity-60" style={{ minHeight: 48, borderTop: t.lux ? `1px solid ${t.line}` : "none", marginTop: 8 }}>
               <span className="shrink-0 flex justify-center" style={{ width: t.lux ? 28 : 40 }}><HandCoins size={t.lux ? 22 : 18} color={t.text} /></span><span className="text-[13.5px] font-semibold">{L("Part of it is on someone else", "جزء منه على حد تاني")}</span></button>)}
         </div>
       )}
@@ -456,7 +456,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         const selRoot = categoryId ? rootOf(state.categories, categoryId) : null;
         const kids = openParent ? childrenOf(state.categories, openParent).filter((c) => c.type === type || c.type === "both") : [];
         return (
-          <div className="mt-5">
+          <div className="mt-5" data-tour="cat">
             <FieldLabel>Category</FieldLabel>
             <SelectPills rows={2} rank={(id) => used.cat[id]} options={tops} value={selRoot} onChange={(id) => { setCategoryId(id); setOpenParent(id); }} getLabel={(c) => c.name} />
             {kids.length > 0 && (
@@ -469,13 +469,13 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
         );
       })()}
 
-      <div className="mt-5">
+      <div className="mt-5" data-tour="acc">
         <FieldLabel>{type === "transfer" ? "From account" : "Account"}</FieldLabel>
         <SelectPills rank={(id) => used.acc[id]} options={activeAccounts} value={accountId} onChange={setAccountId} getLabel={(a) => a.name} />
       </div>
 
       {type === "transfer" && (
-        <div className="mt-5">
+        <div className="mt-5" data-tour="to">
           <FieldLabel>To account</FieldLabel>
           <SelectPills rank={(id) => used.acc[id]} options={activeAccounts.filter((a) => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} getLabel={(a) => a.name} />
         </div>
@@ -609,7 +609,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
     <Screen>
       <div className={t.lux ? "l-head px-4" : "px-4 pt-6"}>
         <div className="l-title text-[20px] font-medium mb-3" style={{ fontFamily: FONT_DISPLAY }}>{t.lux ? L("Activity", "المعاملات") : "Transactions"}</div>
-        {t.lux ? <>
+        <div data-tour="find">{t.lux ? <>
           <div className="l-field flex items-center gap-3" style={{ height: 50 }}>
             <Search size={21} color={t.textSoft} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search transactions" className="flex-1 min-w-0 bg-transparent outline-none text-[16px]" style={{ color: t.text }} />
@@ -641,7 +641,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
             </button>
           ))}
         </div>
-        </>}
+        </>}</div>
         {chips.length > 0 && <div className="flex gap-1.5 mt-2.5 flex-wrap">
           {chips.map((c) => <button key={c.k} onClick={c.clear} className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px]" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }}>{c.l}<X size={12} /></button>)}
         </div>}
@@ -671,8 +671,8 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
         <EmptyState icon={<Receipt size={34} strokeWidth={1.3} />} title="No transactions yet" subtitle="Add your first transaction to see it here." actionLabel="Add transaction" onAction={onAdd} />
       ) : (
         <div className={`px-4 mt-4 flex flex-col ${t.lux ? "gap-7" : "gap-4"}`}>
-          {groups.map(([date, rows]) => (
-            <div key={date}>
+          {groups.map(([date, rows], g) => (
+            <div key={date} data-tour={g < 3 ? `day-${g}` : undefined}>
               <div className={`${t.lux ? "text-[13px]" : "text-[12px] px-1"} font-medium mb-1.5`} style={{ color: t.textSoft }}>{fmtDate(date, { weekday: "short", month: "short", day: "numeric" })}</div>
               <Card>
                 {rows.map((r, i) => {

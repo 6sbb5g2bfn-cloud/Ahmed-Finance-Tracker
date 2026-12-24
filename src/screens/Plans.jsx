@@ -44,7 +44,7 @@ export default function PlansScreen({ state, fxRates, onOpen, onWhatIf }) {
             const T = planTotals(p, main, fxRates), k = CARD_LOOKS[lookOf(p.id)];
             const words = p.note.trim() || p.lines.filter((l) => l.text.trim()).map((l) => l.text.trim()).join(L(", ", "، ")) || (p.drawn ? L("A drawing", "رسمة") : "");
             return (
-              <button key={p.id} onClick={() => onOpen(p.id, p.title.trim())} className="w-full text-start active:opacity-80" style={{ ...skin(lookOf(p.id)), padding: "16px 18px" }}>
+              <button key={p.id} data-tour="plan" onClick={() => onOpen(p.id, p.title.trim())} className="w-full text-start active:opacity-80" style={{ ...skin(lookOf(p.id)), padding: "16px 18px" }}>
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="text-[16px] font-semibold truncate"><bdi>{p.title.trim() || L("Untitled", "من غير اسم")}</bdi></span>
                   <span className="shrink-0 flex items-center gap-1.5 text-[12px]" style={{ color: k.sub }}>{p.drawn && <PenLine size={14} aria-label={L("Has a drawing", "فيها رسمة")} />}{fmtDate(p.at.slice(0, 10))}</span>

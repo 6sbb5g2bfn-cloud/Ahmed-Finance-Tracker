@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from "react";
+import { CHAPTERS } from "../tour/chapters";
 import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Smartphone, ListChecks, Zap } from "lucide-react";
 import { Place, Switch } from "../places/Statement";
 import { useTheme } from "../context/ThemeContext";
@@ -202,6 +203,7 @@ export default function SettingsScreen({
         onCancel={() => setConfirmSignOut(false)} onConfirm={() => { setConfirmSignOut(false); onSignOut(); }} />
   </>;
   const kinds = KINDS.filter((k) => wants(state.meta.extras, k.id)).length, cats = state.categories.length, accs = state.accounts.filter((x) => x.status === "active").length;
+  const took = (state.meta.extras?.tour || []).length, tourName = took && took < CHAPTERS.length ? L(`The app tour, ${took} of ${CHAPTERS.length} parts seen`, `جولة في التطبيق، شفت ${took} من ${CHAPTERS.length} أجزاء`) : L("The app tour", "جولة في التطبيق");
   const lang = appearance?.lang === "ar" ? "ar" : "en", flip = (on, set, label) => <Switch on={on} onChange={set} label={label} />;
   const shake = async (on) => { // the phone asks for its motion once
     const ask = on && window.DeviceMotionEvent?.requestPermission;
@@ -235,7 +237,7 @@ export default function SettingsScreen({
         { id: "out", title: L("Save a copy", "احفظ نسخة"), on: onExport }, { id: "in", title: L("Bring a copy back", "رجّع نسخة"), on: () => fileRef.current?.click() }, state.transactions.length < 10 && { id: "demo", title: L("Load sample data", "حمّل بيانات تجريبية"), on: () => setConfirmDemo(true) },
         { id: "clear", tone: "bad", title: L("Clear everything", "امسح كل حاجة"), on: () => setConfirmClear(true) }].filter(Boolean), note: L("Everything here is private to your account. Only the accounts you choose to share can be seen, and only by the person you share them with.", "كل حاجة هنا خاصة بحسابك. اللي بيتشاف بس الحسابات اللي تختار تشاركها، والشخص اللي شاركته بس.") },
     ].filter(Boolean);
-    const p = { id: "settings", look: "sky", seal: "mark", name: L("Settings", "الإعدادات"), text: "Mega Ledger", sub: userEmail, groups, more: [{ id: "tour", label: L("Take the app tour again", "جولة في التطبيق"), on: onReplayTour }, { id: "bye", label: L("Sign out", "تسجيل خروج"), on: () => setConfirmSignOut(true) }] };
+    const p = { id: "settings", look: "sky", seal: "mark", name: L("Settings", "الإعدادات"), text: "Mega Ledger", sub: userEmail, groups, more: [{ id: "tour", label: tourName, on: onReplayTour }, { id: "bye", label: L("Sign out", "تسجيل خروج"), on: () => setConfirmSignOut(true) }] };
     return <><Place p={p} />{pops}
       <Sheet open={shareOpen} onClose={() => setShareOpen(false)} title={L("Share an account", "شارك حساب")}>{shareOpen && shareSection}</Sheet>
       <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ""; }} /></>;
@@ -320,7 +322,7 @@ export default function SettingsScreen({
         <Row onClick={() => setTapOpen(true)} left={<div className="flex items-center gap-2.5"><Plus size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row onClick={() => setQuickOpen(true)} left={<div className="flex items-center gap-2.5"><Zap size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Add without opening the app", "سجّل من غير ما تفتح التطبيق")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row onClick={() => setWidgetOpen(true)} left={<div className="flex items-center gap-2.5"><Smartphone size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("iPhone widgets", "الـ widgets على الآيفون")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
-        <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]">Take the app tour again</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+        <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{tourName}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
       </Card></div>
       {shareSection && <><SectionTitle>Share an account</SectionTitle><div className="px-4"><Card className="p-4">{shareSection}</Card></div></>}
 

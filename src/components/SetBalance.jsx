@@ -23,7 +23,7 @@ export function SetBalance({ state, account, onSave, onAdd }) {
   const n = gap && <b style={{ color: gap.diff > 0 ? t.green : t.red }}><Num>{gap.diff > 0 ? "+" : "−"}{fmtNum(Math.abs(gap.diff))}</Num> {cur}</b>;
   const save = async () => { setBusy(true); try { if (await onSave(gap)) { setTyped(""); setFlip(false); setPad(false); } } finally { setBusy(false); } };
   return (
-    <div data-no-tr className="l-block mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
+    <div data-tour="balance" data-no-tr className="l-block mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
       <FieldLabel>{owes ? L("What do you owe on it now?", "عليك فيه كام دلوقتي؟") : L("What does it show now?", "فيه كام دلوقتي؟")}</FieldLabel>
       <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}>
         {can && <button type="button" onClick={() => setFlip(!flip)} className="shrink-0 text-[13px] active:opacity-60" style={{ minHeight: 44, ...link }}>{owes ? L("You owe", "عليك") : L("You have", "ليك")}</button>}

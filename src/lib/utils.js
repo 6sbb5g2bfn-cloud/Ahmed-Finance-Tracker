@@ -60,8 +60,9 @@ export const monthLabel = (key) => {
 // becomes dots. Kept per device.
 let _moneyHidden = (() => { try { return localStorage.getItem("ml-hide-money") === "1"; } catch { return false; } })();
 export const isMoneyHidden = () => _moneyHidden;
-export function setMoneyHidden(v) {
+export function setMoneyHidden(v, keep = true) {
   _moneyHidden = !!v;
+  if (!keep) return;
   try { localStorage.setItem("ml-hide-money", v ? "1" : "0"); } catch { /* private mode */ }
 }
 

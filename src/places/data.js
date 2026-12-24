@@ -36,7 +36,7 @@ export function moneyPlace(state, fx, go) {
   const spend = [], aside = {}, owe = [], inv = [], empty = [], potted = []; // potted: accounts the pots are in, with all they hold
   const keep = (p, v) => { const g = (aside[p.id] = aside[p.id] || { id: p.id, title: tr(p.name), main: 0, on: () => go("funds", { open: p.id, name: tr(p.name) }) }); g.main += v; };
   for (const a of state.accounts.filter((x) => x.status === "active")) {
-    const v = accountValue(state, a.id), m = toMain(v, a.currency), row = { id: a.id, title: a.name, value: fig(v), cur: a.currency && a.currency !== main ? a.currency : "", main: m, on: open(a) };
+    const v = accountValue(state, a.id), m = toMain(v, a.currency), row = { id: a.id, title: a.name, own: v, value: fig(v), cur: a.currency && a.currency !== main ? a.currency : "", main: m, on: open(a) };
     const uses = pots.flatMap((p) => p.items.filter((it) => it.acc?.id === a.id).map((it) => ({ p, it })));
     if (Math.abs(v) < 0.5) empty.push(row);
     else if (isInvestAccount(state, a.id)) {
@@ -50,10 +50,10 @@ export function moneyPlace(state, fx, go) {
       potted.push(row);
       for (const { p, it } of uses) {
         left -= it.value;
-        if (p.kind === "living") spend.push({ ...row, id: `${a.id}:${p.id}`, mini: tr(p.name), value: fig(it.value), main: toMain(it.value, a.currency) });
+        if (p.kind === "living") spend.push({ ...row, id: `${a.id}:${p.id}`, mini: tr(p.name), own: it.value, value: fig(it.value), main: toMain(it.value, a.currency) });
         else if (Math.abs(it.value) >= 0.5) keep(p, toMain(it.value, a.currency));
       }
-      if (Math.abs(left) >= 0.5) spend.push({ ...row, value: fig(left), main: toMain(left, a.currency) });
+      if (Math.abs(left) >= 0.5) spend.push({ ...row, own: left, value: fig(left), main: toMain(left, a.currency) });
     } else spend.push(row);
   }
   const kept = Object.values(aside).map((g) => ({ ...g, value: fig(g.main) }));

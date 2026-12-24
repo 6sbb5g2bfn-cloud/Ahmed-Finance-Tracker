@@ -25,13 +25,13 @@ export function FeeBox({ value, onChange, amount, arrives, from, to, quick, foll
   const take = () => { if (follow) setAuto(true); else onChange(String(quick.value)); setOpen(true); };
   const chip = quick?.value > 0 && <button type="button" onClick={take} className="shrink-0 text-[13.5px] active:opacity-60" style={{ minHeight: open ? 40 : 52, ...link }}>{quick.label}<bdi>{fmtNum(quick.value)}</bdi></button>;
   if (!open) return (
-    <div data-no-tr className="mt-5 flex items-center justify-between gap-3" style={{ borderBlock: `1px solid ${t.line}` }}>
+    <div data-no-tr data-tour="fee" className="mt-5 flex items-center justify-between gap-3" style={{ borderBlock: `1px solid ${t.line}` }}>
       <button type="button" onClick={() => setOpen(true)} className="flex-1 flex items-center gap-2.5 text-start text-[14px] font-semibold active:opacity-60" style={{ minHeight: 52, color: t.text }}><Plus size={19} color={t.text} />{move ? L("Add a transfer fee", "ضيف رسوم التحويل") : L("Add a fee", "ضيف رسوم")}</button>
       {chip}
     </div>
   );
   return (
-    <div data-no-tr className="mt-5">
+    <div data-no-tr data-tour="fee" className="mt-5">
       <FieldLabel>{name}</FieldLabel>
       <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}>
         <AmountInput autoFocus={!value && !startOn} placeholder="0" value={value} onChange={(v) => { setAuto(false); onChange(v); }} aria-label={name} className="flex-1 min-w-0 bg-transparent outline-none py-1"
