@@ -11,7 +11,7 @@ import { uid, todayISO, addDaysISO, addMonthsISO } from "./utils";
 const mapAccount = (r) => ({ id: r.id, name: r.name, type: r.type, initialBalance: Number(r.initial_balance), status: r.status, currency: r.currency || null, createdAt: r.created_at?.slice(0, 10) });
 const mapCategory = (r) => ({ id: r.id, name: r.name, type: r.type, icon: r.icon, core: r.core, parentId: r.parent_id || null, excludeFromSpending: !!r.exclude_from_spending });
 const mapReceiptItem = (r) => ({ id: r.id, transactionId: r.transaction_id, name: r.name, quantity: r.quantity != null ? Number(r.quantity) : null, unitPrice: r.unit_price != null ? Number(r.unit_price) : null, amount: Number(r.amount), group: r.item_group || "Other", categoryId: r.category_id || null, owedBy: r.owed_by || null });
-const mapTransaction = (r) => ({ id: r.id, type: r.type, amount: Number(r.amount), categoryId: r.category_id, accountId: r.account_id, toAccountId: r.to_account_id, date: r.date, notes: r.notes || "", originalAmount: r.original_amount != null ? Number(r.original_amount) : null, originalCurrency: r.original_currency || null, exchangeRate: r.exchange_rate != null ? Number(r.exchange_rate) : null, toAmount: r.to_amount != null ? Number(r.to_amount) : null, receiptPath: r.receipt_path || null, createdAt: r.created_at });
+const mapTransaction = (r) => ({ id: r.id, type: r.type, amount: Number(r.amount), categoryId: r.category_id, accountId: r.account_id, toAccountId: r.to_account_id, date: r.date, notes: r.notes || "", originalAmount: r.original_amount != null ? Number(r.original_amount) : null, originalCurrency: r.original_currency || null, exchangeRate: r.exchange_rate != null ? Number(r.exchange_rate) : null, toAmount: r.to_amount != null ? Number(r.to_amount) : null, receiptPath: r.receipt_path || null, feeFor: r.fee_for || null, createdAt: r.created_at });
 const mapRecurring = (r) => ({ id: r.id, name: r.name, commitmentType: r.commitment_type, amount: Number(r.amount), frequency: r.frequency, startDate: r.start_date, endDate: r.end_date, categoryId: r.category_id, accountId: r.account_id, active: r.active, postedDates: r.posted_dates || [] });
 const mapInstallment = (r) => ({ id: r.id, name: r.name, totalAmount: Number(r.total_amount), monthlyPayment: Number(r.monthly_payment), numberOfPayments: r.number_of_payments, startDate: r.start_date, categoryId: r.category_id, accountId: r.account_id, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
 const mapDebt = (r) => ({ id: r.id, direction: r.direction, person: r.person, amount: Number(r.amount), currency: r.currency || null, date: r.date, dueDate: r.due_date, notes: r.notes || "", status: r.status, transactionId: r.transaction_id || null, payments: (r.payments || []).map((p) => ({ ...p, amount: Number(p.amount) })) });
@@ -154,6 +154,7 @@ const newTransaction = (userId, tx) => ({
   original_amount: tx.originalAmount ?? null, original_currency: tx.originalCurrency ?? null, exchange_rate: tx.exchangeRate ?? null,
   to_amount: tx.toAmount ?? null,
   ...(tx.receiptPath ? { receipt_path: tx.receiptPath } : {}),
+  ...(tx.feeFor ? { fee_for: tx.feeFor } : {}),
 });
 export async function createTransaction(userId, tx) {
   const res = await supabase.from("transactions").insert(newTransaction(userId, tx)).select().single();
@@ -161,8 +162,8 @@ export async function createTransaction(userId, tx) {
 }
 // Several in one go: all of them are saved, or none. They keep their order.
 export async function createTransactions(userId, list) {
-  const now = Date.now(), photos = list.some((tx) => tx.receiptPath);
-  const res = await supabase.from("transactions").insert(list.map((tx, i) => ({ ...newTransaction(userId, tx), ...(photos ? { receipt_path: tx.receiptPath || null } : {}), created_at: new Date(now + i).toISOString() }))).select();
+  const now = Date.now(), photos = list.some((tx) => tx.receiptPath), fees = list.some((tx) => tx.feeFor); // every row in one insert needs the same columns
+  const res = await supabase.from("transactions").insert(list.map((tx, i) => ({ ...newTransaction(userId, tx), ...(photos ? { receipt_path: tx.receiptPath || null } : {}), ...(fees ? { id: tx.newId || crypto.randomUUID(), fee_for: tx.feeFor || null } : {}), created_at: new Date(now + i).toISOString() }))).select();
   return must(res, "Saving").map(mapTransaction);
 }
 export async function updateTransaction(userId, tx) {
@@ -671,7 +672,10 @@ export async function replaceAllData(userId, parsed) {
   }
 
   if (Array.isArray(parsed.transactions) && parsed.transactions.length > 0) {
+    const linked = parsed.transactions.some((t) => t.feeFor), ids = {}; // a transfer and its fee stay together
+    if (linked) for (const t of parsed.transactions) ids[t.id] = crypto.randomUUID();
     const rows = parsed.transactions.map((t) => ({
+      ...(linked ? { id: ids[t.id], fee_for: ids[t.feeFor] || null } : {}),
       user_id: userId, type: t.type, amount: t.amount, category_id: catIdMap[t.categoryId] || null,
       account_id: accIdMap[t.accountId], to_account_id: t.toAccountId ? accIdMap[t.toAccountId] : null,
       date: t.date, notes: t.notes || "",
