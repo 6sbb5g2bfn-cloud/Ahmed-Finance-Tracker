@@ -1,11 +1,11 @@
 import { useId } from "react";
 import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { POT_LOOKS, tr } from "../lib/pots";
+import { mix } from "../lib/color";
 import { isAr } from "../lib/i18n";
 import { Num, money, sealPath } from "./Wallet";
 
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-export const mix = (a, b, p) => { const x = rgb(a), y = rgb(b); return `#${x.map((v, i) => Math.round(v + (y[i] - v) * p).toString(16).padStart(2, "0")).join("")}`; };
+export const doorInk = (look) => { const k = POT_LOOKS[look]; return { from: k.from, to: k.to, ...(k.own || k) }; };
 const hasGoal = (p) => p.pct != null && p.kind !== "invest" && p.kind !== "living";
 function Words({ name, line, sub, mid }) {
   return (
@@ -20,16 +20,16 @@ const Figure = ({ v, w, low, big, color }) => <Num className="block truncate" st
 /* A pot is drawn as the door of a deposit box: an inner panel, two hinges, and its seal as the dial.
    The marks round the dial fill as the pot gets nearer its goal. */
 export function doorOf(look) {
-  const k = POT_LOOKS[look];
+  const k = doorInk(look);
   return { background: `linear-gradient(168deg, ${mix(k.from, "#FFFFFF", 0.55)}, ${mix(k.to, k.line, 0.12)} 62%, ${mix(k.to, k.line, 0.34)})`, color: k.ink, borderRadius: 14,
     boxShadow: `inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 ${k.ink}40, inset 0 0 0 1px ${k.ink}26, 0 1px 1px ${k.ink}30, 0 8px 14px -8px ${k.ink}80` };
 }
 export function Door({ look }) {
-  const k = POT_LOOKS[look], hinge = (at) => <span className="absolute" style={{ insetInlineStart: 2.5, ...at, width: 5, height: "13%", maxHeight: 28, borderRadius: 2.5, background: `linear-gradient(90deg, ${mix(k.to, k.ink, 0.45)}, ${mix(k.from, "#FFFFFF", 0.6)} 45%, ${mix(k.to, k.ink, 0.55)})` }} />;
+  const k = doorInk(look), hinge = (at) => <span className="absolute" style={{ insetInlineStart: 2.5, ...at, width: 5, height: "13%", maxHeight: 28, borderRadius: 2.5, background: `linear-gradient(90deg, ${mix(k.to, k.ink, 0.45)}, ${mix(k.from, "#FFFFFF", 0.6)} 45%, ${mix(k.to, k.ink, 0.55)})` }} />;
   return <><span className="absolute" style={{ inset: 7, insetInlineStart: 11, borderRadius: 9, boxShadow: `inset 0 1px 1px ${k.ink}3A, inset 0 0 0 .75px ${k.ink}2E, 0 1px 0 rgba(255,255,255,.85)` }} />{hinge({ top: "15%" })}{hinge({ bottom: "15%" })}</>;
 }
 export function Dial({ p, size, turn }) {
-  const kind = p.medal, k = POT_LOOKS[p.look], pct = hasGoal(p) ? Math.min(1, p.pct) : null;
+  const kind = p.medal, k = doorInk(p.look), pct = hasGoal(p) ? Math.min(1, p.pct) : null;
   const id = "d" + useId().replace(/:/g, ""), n = size > 80 ? 60 : 40;
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" fill="none" aria-hidden="true" style={{ display: "block", overflow: "visible", filter: `drop-shadow(0 ${size / 30}px ${size / 24}px ${k.ink}55)` }}>
@@ -47,7 +47,7 @@ export function Dial({ p, size, turn }) {
 }
 
 export function TileInside({ p, w, h, line, turn }) {
-  const k = POT_LOOKS[p.look], mid = w > 104, low = h < 106, big = w > 168 && h > 120, inner = w - (mid ? 28 : 22);
+  const k = doorInk(p.look), mid = w > 104, low = h < 106, big = w > 168 && h > 120, inner = w - (mid ? 28 : 22);
   const words = <Words name={tr(p.name)} line={low ? "" : line} sub={k.sub} mid={mid} />, fig = <Figure v={p.held} w={w} low={low} big={big} color={k.ink} />;
   const art = (s) => <Dial p={p} size={s} turn={turn} />;
   if (w > 168 && h < 186) { // wide: the seal at the end, as tall as the tile when the figure leaves it room

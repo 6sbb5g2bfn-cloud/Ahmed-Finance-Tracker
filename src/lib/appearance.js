@@ -2,6 +2,8 @@
    Fonts are applied through CSS variables (FONT_UI / FONT_DISPLAY / FONT_NUM
    read them), so every screen follows without being re-rendered. */
 
+import { CARD_R, SCENES, SHEET_R, sceneTheme } from "./scenes";
+
 const FALLBACK = "'IBM Plex Sans Arabic', -apple-system, 'Segoe UI', sans-serif";
 
 export const FONTS = [
@@ -25,7 +27,7 @@ export const NUMBER_STYLES = [
 // `lux` is the ledger look: paper, ruled lines and the wallet's own cards
 // instead of white boxes (see ledger.css and components/Ledger.jsx).
 export const THEMES = [
-  { id: "ledger", label: "Ledger", swatch: "#1C2C54", lux: true,
+  { id: "ledger", label: "Ledger", name: ["Paper", "ورق"], swatch: "#1C2C54", lux: true,
     light: { lux: true, ink: "#1C2C54", hero: "#1C2C54", heroText: "#FAFBF8", bg: "#FAFBF8", bgAlt: "#F0F3EE", card: "#FAFBF8", navBg: "#FAFBF8", text: "#151A24", textSoft: "#565F6B", textFaint: "#6C7480",
       line: "#DCE2D9", lineStrong: "#BCC6BA", cardShadow: "none", cardBorder: "transparent", green: "#1C6A4B", greenSoft: "#E6F0E9", red: "#A1223C", redSoft: "#F7E9EB",
       gold: "#8A6210", goldSoft: "#F5EEDD", blue: "#31508C", blueSoft: "#E9EDF5", plum: "#5E467C", teal: "#2F5D55" },
@@ -34,7 +36,7 @@ export const THEMES = [
       gold: "#D3AE5C", goldSoft: "#332A16", blue: "#93ABDB", blueSoft: "#1C2740", plum: "#B7A1D3", teal: "#86BDB2" } },
   // Mist: the ledger look on a soft grey-blue sky with the seal's lines drawn large behind it. Pages sit
   // on frosted sheets. `bg` stays a plain colour (sheets, forms); `sky` and `web` are the background.
-  { id: "mist", label: "Mist", swatch: "#A9B8BE", lux: true, mist: true,
+  { id: "mist", label: "Mist", name: ["Mist", "ضباب"], swatch: "#A9B8BE", sky: ["#D3DBD8", "#C4CED0", "#B1BFC7"], lux: true, mist: true, drawing: "seal",
     light: { lux: true, mist: true, ink: "#28495A", hero: "#28495A", heroText: "#F4F7F6", bg: "#EEF2F1", bgAlt: "#DDE5E5", card: "#F4F7F6", navBg: "#F4F7F6", text: "#17232B", textSoft: "#43525B", textFaint: "#55646D",
       line: "#D0DADB", lineStrong: "#A9B8BD", cardShadow: "none", cardBorder: "transparent", green: "#1B5F49", greenSoft: "#DCEAE4", red: "#972B40", redSoft: "#F0E0E3",
       gold: "#76581A", goldSoft: "#EEE7D6", blue: "#28536F", blueSoft: "#DFE8EE", plum: "#584970", teal: "#2A5A55",
@@ -43,6 +45,7 @@ export const THEMES = [
       line: "#35434C", lineStrong: "#4E5F69", cardShadow: "none", cardBorder: "transparent", green: "#7DC3A6", greenSoft: "#1C332D", red: "#E3939F", redSoft: "#3A232A",
       gold: "#D2B36B", goldSoft: "#353020", blue: "#9DBFD3", blueSoft: "#213541", plum: "#B9A9CE", teal: "#8EBFB9",
       sky: "linear-gradient(170deg, #26333B 0%, #1C272E 50%, #141C22 100%)", top: "#26333B", web: "rgba(190,212,220,.10)", glass: "rgba(38,50,58,.78)", glassEdge: "rgba(190,212,220,.12)" } },
+  ...SCENES.map(sceneTheme),
   { id: "indigo", label: "Indigo", swatch: "#5B4BDB", light: {}, dark: {} },
   { id: "teal", label: "Teal", swatch: "#14857A",
     light: { ink: "#14857A", hero: "#0F6E56", bg: "#F1F7F5", bgAlt: "#E4EFEC", line: "#E0EAE7" },
@@ -111,11 +114,13 @@ export function applyFonts(a) {
   const root = document.documentElement.style;
   root.setProperty("--ml-font", stack);
   root.setProperty("--ml-font-num", a.numbers === "serif" ? `'Instrument Serif', ${stack}` : stack);
+  root.setProperty("--ml-r", `${SHEET_R[a.card] || SHEET_R.soft}px`);
+  root.setProperty("--ml-cr", `${CARD_R[a.card] || CARD_R.soft}px`);
   root.setProperty("--ml-num-weight", a.numbers === "serif" ? "400" : lux ? "300" : "700");
 }
 
 export function themeTokens(base, a, dark) {
   const th = themeOf(a);
-  return { ...base, ...(dark ? th.dark : th.light) };
+  return { ...base, ...(dark ? th.dark : th.light), ...(th.mist ? { drawing: a.drawing || th.drawing || "seal" } : {}) };
 }
 export const themeForcesDark = (a) => !!themeOf(a).forceDark;

@@ -671,7 +671,7 @@ export const AR = {
   "That file doesn't look like a finance export": "الملف ده مش شكل ملف تصدير",
   "That's not more than the balance. If you took money out, record it as a transfer or expense.": "دي مش أكتر من الرصيد. لو سحبت فلوس، سجّلها تحويل أو مصروف.",
   "That’s a wrap": "كده خلصنا",
-  "The person you share with sees that account's balance and every payment on it, with your categories. They see nothing else, and can't change anything.": "اللي بتشارك معاه بيشوف رصيد الحساب ده وكل مدفوعاته بكاتيجوريزك. مش بيشوف حاجة تانية، ومينفعش يغيّر حاجة.",
+  "The person you share with sees that account's balance and every payment on it, its note and your categories. They see nothing else. They can't change anything, unless you let them fix a payment's category.": "اللي بتشارك معاه بيشوف رصيد الحساب ده وكل مدفوعاته بملاحظاتها وكاتيجوريزك. مش بيشوف حاجة تانية، ومش بيغيّر حاجة، إلا لو سمحتله يصلّح كاتيجوري مصروف.",
   "The total from Borsa Halal for your shares on the day. It's added to your zakat as is.": "الإجمالي من بورصة حلال لأسهمك في اليوم ده. بيتضاف للزكاة زي ما هو.",
   "Their Mega Ledger email": "إيميلهم على Mega Ledger",
   "Theme": "الثيم",

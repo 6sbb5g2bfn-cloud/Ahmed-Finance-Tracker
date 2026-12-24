@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { FONT_UI, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum } from "../lib/utils";
 import { useTheme } from "../context/ThemeContext";
-import { POT_LOOKS } from "../lib/pots";
+import { CARD_LOOKS } from "../lib/pots";
 import { Seal, cardBg } from "./Wallet";
 
 const TONES = { teal: "#085041", purple: "#26215C", coral: "#712B13", blue: "#0C447C", pink: "#72243E", amber: "#633806" };
@@ -28,7 +28,7 @@ export default function WrappedStory({ wrapped, onClose }) {
   const timer = useRef();
   const cards = wrapped.cards;
   const c = cards[i];
-  const lux = useTheme().lux, [look, seal] = CARDS[c.tone] || CARDS.teal, k = lux ? POT_LOOKS[look] : null;
+  const lux = useTheme().lux, [look, seal] = CARDS[c.tone] || CARDS.teal, k = lux ? CARD_LOOKS[look] : null;
 
   useEffect(() => {
     setShown(false);

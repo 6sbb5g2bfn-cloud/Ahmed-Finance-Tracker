@@ -1,6 +1,7 @@
 import { todayISO, addDaysISO, addMonthsISO, occurrencesInRange, nextUnpostedOccurrence, nextOccurrenceAmountDue } from "./utils.js";
 import { accountValue } from "./calculations.js";
 import { L } from "./i18n.js";
+import { HUE, cardLook, sceneLooks } from "./scenes.js";
 
 /* =========================================================================
    POTS (الصناديق) — what your money is for. Saved in extras.funds, in the
@@ -48,7 +49,18 @@ const MIST_LOOKS = {
   iris: { from: "#E3E5EE", to: "#C5C9DA", ink: "#292C4F", sub: "#4D5070", line: "#7A7EA1" },
   gold: { from: "#EEE8D5", to: "#D8CAA2", ink: "#403311", sub: "#62532B", line: "#937E44" },
 };
-export const setLooks = (mist) => { for (const k of Object.keys(POT_LOOKS)) Object.assign(POT_LOOKS[k], (mist ? MIST_LOOKS : PLAIN_LOOKS)[k]); };
+/* The ten colours as they are now: POT_LOOKS is their print on the pages' sheets (and the pots' doors),
+   CARD_LOOKS their print on the coloured cards, made the way that's picked in Settings. */
+export const CARD_LOOKS = {};
+export function setLooks(theme, dark, card = "soft") {
+  const base = theme?.vivid ? sceneLooks(theme, dark) : theme?.mist ? MIST_LOOKS : PLAIN_LOOKS, lit = dark && !theme?.vivid ? sceneLooks({}, true) : null;
+  for (const k of Object.keys(POT_LOOKS)) {
+    const own = base[k].own || { ink: base[k].ink, sub: base[k].sub, line: base[k].line }, look = { ...base[k], h: HUE[k], own };
+    Object.assign(POT_LOOKS[k], look, lit ? { ink: lit[k].ink, sub: lit[k].sub, line: lit[k].line } : null);
+    CARD_LOOKS[k] = cardLook(card, look, dark); CARD_LOOKS[k].kind = card;
+  }
+}
+setLooks(null, false);
 const KIND_LOOK = { goal: ["sage", "arches"], safety: ["blue", "rosette"], invest: ["mauve", "rise"], living: ["sand", "waves"] };
 const SPARE_LOOKS = ["rose", "teal", "peach", "iris", "gold", "sky"];
 

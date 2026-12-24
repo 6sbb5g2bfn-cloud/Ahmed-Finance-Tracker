@@ -15,7 +15,7 @@ import { moneyPlace } from "../places/data";
    net worth, gold and zakat — plus the emergency fund for anyone who has no
    Pots page. Everything shown is worked out from the records, nothing typed in. */
 
-const RED = "#A3202F";
+const RED = "var(--c-bad, #A3202F)";
 const inDays = (n) => (n <= 0 ? L("today", "النهارده") : n === 1 ? L("tomorrow", "بكرة") : L(`in ${n} days`, n <= 10 ? `بعد ${n} أيام` : `بعد ${n} يوم`));
 const dayMonth = (iso) => fmtDate(iso, { day: "numeric", month: "long" });
 const AR_HIJRI = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
@@ -26,7 +26,7 @@ export function Cells({ look, items }) {
     <div className="grid grid-cols-3" style={{ gap: "6px 10px" }}>
       {items.map((x) => (
         <div key={x.name} className="min-w-0">
-          <div className="text-[11.5px] truncate" style={{ lineHeight: "15px", color: POT_LOOKS[look].sub }}><bdi>{x.name}</bdi></div>
+          <div className="text-[11.5px] truncate" style={{ lineHeight: "15px", color: `var(--c-sub, ${POT_LOOKS[look].sub})` }}><bdi>{x.name}</bdi></div>
           <div className="text-[13.5px] font-semibold truncate" style={{ lineHeight: "18px", color: x.v <= -0.5 ? RED : undefined }}><Num>{money(x.v)}{x.cur && <span className="text-[10.5px] font-medium"> {x.cur}</span>}</Num></div>
         </div>
       ))}
@@ -65,7 +65,7 @@ export function Moons({ from, to, color }) {
 
 export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, cardAccounts, shared, onSetLimit }) {
   const cur = state.meta.currency, today = todayISO(), out = [];
-  const ink = (k) => POT_LOOKS[k].ink;
+  const ink = () => "var(--c-ink)";
 
   // What you can spend, the same figure as in My money: without the cards, and without what the pots keep
   // aside. An account split between pots shows here as the pot you live on.
@@ -84,7 +84,7 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
       sub: set ? L(`${cur} spent, limit ${fmtNum(mc.plan)}`, `${cur} مصروف، والليميت ${fmtNum(mc.plan)}`) : L(`${cur} spent, bills not counted`, `${cur} مصروف، من غير الالتزامات`),
       tap: set ? null : onSetLimit,
       body: set ? (<>
-        <Bar look="peach" parts={over ? [[(mc.plan / mc.spent) * 100, ink("peach")], [(mc.over / mc.spent) * 100, "#C2402F"]] : [[mc.pct * 100, ink("peach")]]} />
+        <Bar look="peach" parts={over ? [[(mc.plan / mc.spent) * 100, ink("peach")], [(mc.over / mc.spent) * 100, "var(--c-bad)"]] : [[mc.pct * 100, ink("peach")]]} />
         <Two look="peach" start={over ? L(`${fmtNum(mc.plan)} limit`, `الليميت ${fmtNum(mc.plan)}`) : L(`${money(mc.left)} left`, `فاضل ${money(mc.left)}`)} end={over ? L(`${money(mc.over)} over`, `زيادة ${money(mc.over)}`) : L(`${money(mc.perDay)} a day`, `${money(mc.perDay)} في اليوم`)} />
         <Foot>{pay}</Foot>
       </>) : (<><Foot top={0}>{L("Tap to set a limit for the month", "دوس وحدد ليميت للشهر")}</Foot><Foot>{pay}</Foot></>) });
