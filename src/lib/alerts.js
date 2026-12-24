@@ -35,8 +35,8 @@ export function coming(state, days, ar = false) {
       name: u.kind === "debt" ? (ar ? `دين ${u.ref.person}` : `Pay ${u.ref.person}`) : u.name, cur: (u.kind === "debt" ? u.ref.currency : acc?.currency) || main };
     if (!acc || acc.type === "credit" || late) return [row];
     const before = gone[acc.id] || 0, left = accountValue(state, acc.id) - before;
-    gone[acc.id] = before + u.amount;
     const short = Math.max(0, u.amount - left);
+    gone[acc.id] = before + u.amount - short; // what's missing is asked for once, not again with the payment after it
     return [{ ...row, first: !before, left, short: short < 1 ? 0 : Math.ceil(short), covered: short < 1 }];
   });
 }
@@ -52,8 +52,13 @@ export function shortAlert(state, ar, told = () => false) {
   const rows = coming(state, 3, ar).filter((r) => r.covered === false && !told(r)), sum = withCur(state);
   if (!rows.length) return null;
   const out = { url: "/?open=upcoming", tag: "short", log: rows };
-  if (rows.length > 1) return { ...out, title: ar ? `${rows.length === 2 ? "دفعتين" : `${rows.length} دفعات`} محتاجين فلوس` : `${rows.length} payments need money`,
-    body: rows.map((r) => (ar ? `${r.name} ${dayName(r.date, ar)}: ${r.account} ناقصه ${sum(r.short, r.cur)}` : `${r.name} ${onDay(r.date)}: ${r.account} is ${sum(r.short, r.cur)} short`)).join(ar ? "، " : ". ") + "." };
+  if (rows.length > 1) { // by account: how much to move into it, and for what
+    const and = (l) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(ar ? "، " : ", ") + (ar ? " و" : " and ") + l[l.length - 1]);
+    const byAcc = [...new Set(rows.map((r) => r.account))].map((name) => { const mine = rows.filter((r) => r.account === name); return { name, mine, need: sum(mine.reduce((n, r) => n + r.short, 0), mine[0].cur) }; });
+    const oneDay = rows.every((r) => r.date === rows[0].date), what = (l) => and(l.map((r) => (oneDay ? r.name : ar ? `${r.name} ${dayName(r.date, ar)}` : `${r.name} ${onDay(r.date)}`))), day = oneDay ? (ar ? ` ${dayName(rows[0].date, ar)}` : ` ${onDay(rows[0].date)}`) : "";
+    if (byAcc.length === 1) return { ...out, title: ar ? `${byAcc[0].name} محتاج ${byAcc[0].need} كمان` : `${byAcc[0].name} needs ${byAcc[0].need} more`, body: ar ? `عشان ${what(rows)}${day}.` : `For ${what(rows)}${day}.` };
+    return { ...out, title: ar ? `${byAcc.length === 2 ? "حسابين" : `${byAcc.length} حسابات`} محتاجين فلوس` : `${byAcc.length} accounts need money`, body: byAcc.map((a) => (ar ? `${a.name}: ${a.need} عشان ${what(a.mine)}` : `${a.name}: ${a.need} for ${what(a.mine)}`)).join(". ") + `${day}.` };
+  }
   const [r] = rows, soon = r.date === todayISO();
   return { ...out, title: ar ? `ميعاد ${r.name} ${dayName(r.date, ar)}` : `${r.name} is due ${dayName(r.date)}`,
     body: ar ? `${r.account} ${r.first ? `فيه ${sum(r.left, r.cur)}` : `هيبقى فيه ${sum(r.left, r.cur)} بعد الدفعات اللي قبلها`}، والمطلوب ${sum(r.amount, r.cur)}. حوّل ${sum(r.short, r.cur)} ${soon ? "النهارده" : "قبلها"}.`
