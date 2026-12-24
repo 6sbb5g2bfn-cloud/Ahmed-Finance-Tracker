@@ -551,7 +551,8 @@ function FinanceApp({ userId, userEmail }) {
     return n;
   };
   // Match my balances: each difference becomes a correction on its account, kept out of your spending.
-  const handleMatch = async (off, ids) => {
+  const addDifference = (acc, gap) => setTxSheet({ mode: "add", data: { type: gap.diff < 0 ? "expense" : "income", accountId: acc.id, amount: Math.abs(gap.diff), date: todayISO(), notes: "" } });
+  const handleMatch = async (off, ids, stay) => {
     try {
       const cats = {}, rows = off.filter((x) => !x.gap.back), kind = (x) => (x.gap.diff < 0 ? "expense" : "income");
       for (const type of new Set(rows.map(kind))) {
@@ -568,7 +569,7 @@ function FinanceApp({ userId, userEmail }) {
       }
       for (const x of off) if (x.gap.back) await handleAddReturn(x.acc, x.gap.diff);
       handleSaveExtras({ matched: { ...(appState.meta.extras?.matched || {}), ...Object.fromEntries(ids.map((id) => [id, todayISO()])) } }, true);
-      sounds.added(); goBack();
+      sounds.added(); if (!stay) goBack();
       toast(!off.length ? L("Everything matches", "كله مظبوط") : off.length === 1 ? L("1 difference saved", "اتسجّل فرق واحد") : L(`${off.length} differences saved`, `اتسجّل ${off.length} فروق`));
       return true;
     } catch (e) { errorToast(e); return false; }
@@ -1175,7 +1176,7 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "accounts" && <AccountsScreen state={appState} fxRates={fxRates} onAdd={() => setAccSheet({ mode: "add", data: null })} onEdit={(a) => setAccSheet({ mode: "edit", data: a })} onOpen={(a) => navigate("account", { id: a.id, name: a.name })} onRestore={handleRestoreAccount} onMatch={() => navigate("match")} />}
           {activeTab === "account" && <AccountPage state={appState} accountId={route.params?.id}
               onSavePots={(id, list) => handleSaveExtras({ pots: { ...(appState.meta.extras?.pots || {}), [id]: list } }, true)}
-              onAddReturn={handleAddReturn} onOpenPots={(id) => navigate("funds", { open: id })}
+              onMatch={(acc, gap) => handleMatch(gap.diff ? [{ acc, gap }] : [], [acc.id], true)} onAdd={addDifference} onOpenPots={(id) => navigate("funds", { open: id })}
               onUpdateValue={(id, value, ledger) => { handleSaveExtras({ investAccounts: { ...(appState.meta.extras?.investAccounts || {}), [id]: { value, ledger, date: todayISO() } } }); toast("Value updated"); }}
               onEdit={() => { const a = appState.accounts.find((x) => x.id === route.params?.id); if (a) setAccSheet({ mode: "edit", data: a }); }} onOpenTx={openEditTx} />}
           {activeTab === "asset" && <AssetPage state={appState} assetId={route.params?.id} onEdit={(a) => setAssetSheet({ mode: "edit", data: a })} onSell={(a) => setSellAssetTarget(a)} />}
@@ -1209,7 +1210,7 @@ function FinanceApp({ userId, userEmail }) {
             onSave={(p) => handleSaveExtras({ plans: [p, ...savedPlans(appState).filter((x) => x.id !== p.id)] })}
             onDelete={(id) => { handleSaveExtras({ plans: savedPlans(appState).filter((x) => x.id !== id) }); db.saveSketch(userId, id, []).catch(() => { /* a leftover drawing shows nowhere */ }); goBack(); toast(L("Plan deleted", "الخطة اتحذفت")); }} />}
           {activeTab === "match" && <MatchScreen state={appState} fxRates={fxRates} onSave={handleMatch} onThndr={splitAccount(appState) ? pickThndr : null}
-            onAdd={(acc, gap) => setTxSheet({ mode: "add", data: { type: gap.diff < 0 ? "expense" : "income", accountId: acc.id, amount: Math.abs(gap.diff), date: todayISO(), notes: "" } })} />}
+            onAdd={addDifference} />}
           {activeTab === "letter" && <LetterScreen key={route.params?.date || "now"} state={appState} fxRates={fxRates} date={route.params?.date}
             onSeen={(d) => handleSaveExtras({ letterSeen: d }, true)} onOpenTx={openEditTx} onNav={navigate} />}
           {activeTab === "bank" && <BankScreen state={appState} onKey={handleMyKey} onNewKey={handleCreateApiToken} pushOn={!!appState.meta.pushEnabled} onPush={() => handleSetPushEnabled(true)}

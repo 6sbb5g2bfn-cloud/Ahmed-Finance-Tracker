@@ -4,7 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY } from "../lib/constants";
 import { fmtNum } from "../lib/utils";
 import { L } from "../lib/i18n";
-import { feeCategory, instaFee, lastFee, paysByInsta } from "../lib/fees";
+import { feeCategory, feeHint } from "../lib/fees";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { FieldLabel } from "./ui";
 
@@ -15,9 +15,13 @@ const cents = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
    step with it until you type your own. */
 export function FeeBox({ value, onChange, amount, arrives, from, to, quick, follow, startOn, category, move = true }) {
   const t = useTheme();
-  const [open, setOpen] = useState(!!value || !!startOn), [pad, setPad] = useState(false), [auto, setAuto] = useState(!!startOn && !value);
+  const [open, setOpen] = useState(!!value || (!!startOn && !!follow)), [pad, setPad] = useState(false), [auto, setAuto] = useState(!!startOn && !value && !!follow);
   const cur = from.currency, fee = parseFloat(value) || 0, name = move ? L("Transfer fee", "رسوم التحويل") : L("Fee", "الرسوم"), link = { color: t.lux ? t.blue : t.ink };
-  useEffect(() => { if (auto) onChange(quick?.value > 0 ? String(quick.value) : ""); }, [auto, quick?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auto) return;
+    if (follow) onChange(quick?.value > 0 ? String(quick.value) : "");
+    else { setAuto(false); setOpen(false); onChange(""); } // now it's an account InstaPay doesn't work from
+  }, [auto, follow, quick?.value]); // eslint-disable-line react-hooks/exhaustive-deps
   const take = () => { if (follow) setAuto(true); else onChange(String(quick.value)); setOpen(true); };
   const chip = quick?.value > 0 && <button type="button" onClick={take} className="shrink-0 text-[13.5px] active:opacity-60" style={{ minHeight: open ? 40 : 52, ...link }}>{quick.label}<bdi>{fmtNum(quick.value)}</bdi></button>;
   if (!open) return (
@@ -51,8 +55,7 @@ export function FeeBox({ value, onChange, amount, arrives, from, to, quick, foll
 /* The same, on something you pay for. From an Egyptian bank account it offers InstaPay's own fee. */
 export function PayFee({ state, account, amount, value, onChange, categoryId, startOn }) {
   if (!account) return null;
-  const main = state.meta.currency, insta = paysByInsta(account, main), last = insta ? 0 : lastFee(state, account.id), at = categoryId || feeCategory(state);
-  return <FeeBox key={insta ? "i" : "o"} move={false} value={value} onChange={onChange} amount={amount} from={{ name: account.name, currency: account.currency || main }} follow={insta} startOn={startOn && insta}
-    quick={insta ? { label: L("InstaPay, ", "انستا باي، "), value: instaFee(amount) } : last > 0 ? { label: L("Like last time, ", "زي آخر مرة، "), value: last } : null}
+  const main = state.meta.currency, hint = feeHint(state, account, null, amount), at = categoryId || feeCategory(state);
+  return <FeeBox move={false} value={value} onChange={onChange} amount={amount} from={{ name: account.name, currency: account.currency || main }} {...hint} startOn={startOn}
     category={state.categories.find((c) => c.id === at)?.name} />;
 }

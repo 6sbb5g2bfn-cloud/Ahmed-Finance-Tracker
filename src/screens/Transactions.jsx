@@ -14,7 +14,7 @@ import { ConvertBox, useConversion } from "../components/Convert";
 import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
 import { IconBtn, dot, plain } from "../components/Ledger";
 import { alreadyFromBank, plainNote } from "../lib/bank";
-import { feeCategory, feeOf, lastFee } from "../lib/fees";
+import { feeCategory, feeHint, feeOf } from "../lib/fees";
 import { FeeBox, PayFee } from "../components/Fee";
 import { tr } from "../lib/pots";
 import { deposits, isDepositAccount, monthsOn, movedFor, ownerOf, partsIn, usualPot, usualTerm } from "../lib/potmoves";
@@ -482,7 +482,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       )}
       {type === "expense" && !initial?.feeFor && <PayFee state={state} account={account} amount={paidNow} value={fee} onChange={setFee} categoryId={itsFee?.categoryId} />}
       {type === "transfer" && account && <FeeBox value={fee} onChange={setFee} amount={parseFloat(amount) || 0} arrives={isCrossCurrencyTransfer ? conv.got : parseFloat(amount) || 0}
-        from={{ name: account.name, currency: accountCurrency }} to={toAccount && { name: toAccount.name, currency: toAccountCurrency }} quick={{ label: L("Like last time, ", "زي آخر مرة، "), value: toAccountId ? lastFee(state, accountId, toAccountId) : 0 }}
+        from={{ name: account.name, currency: accountCurrency }} to={toAccount && { name: toAccount.name, currency: toAccountCurrency }} {...(toAccount ? feeHint(state, account, toAccount, parseFloat(amount) || 0) : {})}
         category={state.categories.find((c) => c.id === (itsFee ? itsFee.categoryId : feeCategory(state)))?.name} />}
       {outParts.length > 0 && <PotPick label={L("From which pot?", "من أنهي صندوق؟")} parts={outParts} value={outPot} onChange={(id) => setPots({ ...pots, out: id })}
         delta={isNew || !initial?.id ? -((isForeignEntry ? conv.got : parseFloat(amount)) || 0) - (initial?.feeFor ? 0 : parseFloat(fee) || 0) : 0} silent={L("Not said, so it came out of the pot that holds the rest.", "ماتحددش، فاتخصم من الصندوق اللي فيه الباقي.")} />}

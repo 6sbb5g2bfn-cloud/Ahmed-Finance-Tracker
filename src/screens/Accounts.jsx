@@ -2,6 +2,7 @@ import { PotsSection } from "../components/Plan";
 import { computePots, livingParts, setAside, tr, POT_LOOKS } from "../lib/pots";
 import { money, Num } from "../components/Wallet";
 import { IconBtn, Total, dot } from "../components/Ledger";
+import { SetBalance } from "../components/SetBalance";
 import { Box, Item, Sec } from "./Hub";
 import { L } from "../lib/i18n";
 import { useState } from "react";
@@ -225,7 +226,7 @@ export default function AccountsScreen({ state, onAdd, onEdit, onOpen, onRestore
 }
 
 /* One account: its billing cycle (cards) and a monthly statement. */
-export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots, onAddReturn, onOpenPots }) {
+export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue, onSavePots, onMatch, onAdd, onOpenPots }) {
   const t = useTheme();
   const inv = isInvestAccount(state, account.id);
   const [newVal, setNewVal] = useState("");
@@ -269,24 +270,16 @@ export function AccountDetail({ state, account, onEdit, onOpenTx, onUpdateValue,
         );
       })()}
 
+      {!inv && onMatch && account.status === "active" && <SetBalance key={account.id} state={state} account={account} onSave={(gap) => onMatch(account, gap)} onAdd={onAdd} />}
+
       {isYieldAccount(state, account.id) && (() => {
         const bal = accountBalance(state, account.id), r = accountReturns(state, account.id);
-        const v = parseFloat(String(newVal).replace(/,/g, ""));
-        const diff = v - bal;
         return (
           <div className="l-block mt-4 rounded-2xl p-4" style={{ background: t.bgAlt }}>
             <div className="flex items-center gap-1.5 text-[13px] font-semibold"><TrendingUp size={15} /> Return</div>
             <Line k="Balance now" v={`${fmtNum(bal)} ${cur}`} />
             <Line k="Returns this month" v={`+${fmtNum(r.month)}`} tone={t.green} />
             <Line k="Returns so far" v={`+${fmtNum(r.total)}`} strong tone={t.green} />
-            {onAddReturn && (
-              <div className="flex gap-2 mt-3">
-                <TextInput type="number" inputMode="decimal" step="0.01" value={newVal} onChange={setNewVal} placeholder="Value today (from the app)" />
-                <button disabled={!(diff > 0)} onClick={() => { onAddReturn(account, Math.round(diff * 100) / 100); setNewVal(""); }}
-                  className="px-4 rounded-xl text-[14px] font-semibold shrink-0" style={{ background: t.ink, color: "#fff", opacity: diff > 0 ? 1 : 0.5 }}>Update</button>
-              </div>
-            )}
-            <div className="text-[11px] mt-1.5" style={{ color: v > 0 && diff <= 0 ? t.red : t.textFaint }}>{v > 0 && diff <= 0 ? "That's not more than the balance. If you took money out, record it as a transfer or expense." : v > 0 ? `Adds +${fmtNum(diff)} as a return on this account. It stays here, and doesn't count as income in your month.` : "Type the value shown in the fund's app; the growth is added here as a return."}</div>
           </div>
         );
       })()}
