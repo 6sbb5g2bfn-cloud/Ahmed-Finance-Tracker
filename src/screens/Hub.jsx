@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, ChevronLeft, Landmark, Gem, TrendingUp, ShieldCheck, Receipt, Moon, Hourglass, Repeat, CalendarRange, NotebookPen } from "lucide-react";
+import { ChevronRight, ChevronLeft, Landmark, Gem, TrendingUp, ShieldCheck, Receipt, Moon, CalendarRange } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, thisMonthKey, addMonthsISO, daysBetween } from "../lib/utils";
@@ -305,7 +305,7 @@ export function MonthScreen({ state, fxRates, onNav, initialKey }) {
     </>}
   </>;
   if (t.lux) return (
-    <Screen band={{ look: "peach", seal: "days", sealArg: { n: nDays, done: lastDay }, right: <MonthSwitch k={k} setK={setK} />, name, amount: flexSpent,
+    <Screen band={{ look: "peach", seal: "days", sealArg: { n: nDays, done: lastDay }, aside: <span className="shrink-0 flex" style={{ color: POT_LOOKS.peach.ink, marginInlineStart: 2 }}><MonthSwitch k={k} setK={setK} /></span>, name, amount: flexSpent,
       sub: limit > 0 ? L(`${cur} spent, limit ${fr(limit)}`, `${cur} مصروف، والليميت ${fr(limit)}`) : L(`${cur} spent, bills not counted`, `${cur} مصروف، من غير الالتزامات`),
       foot: limit > 0 ? <><Bar look="peach" h={6} parts={over > 0 ? [[(limit / flexSpent) * 100, POT_LOOKS.peach.ink], [(over / flexSpent) * 100, "#B5402F"]] : [[pct * 100, POT_LOOKS.peach.ink]]} />
         <Two look="peach" start={over > 0 ? L(`${fr(over)} over the limit`, `زيادة ${fr(over)} عن الليميت`) : L(`${fr(-over)} left`, `فاضل ${fr(-over)}`)} end={isNow ? L(`Day ${lastDay} of ${nDays}`, `يوم ${lastDay} من ${nDays}`) : ""} /></> : null }}>{body}</Screen>
@@ -442,13 +442,8 @@ export function UpcomingScreen({ state, fxRates, onNav, onOpenOccurrence, onPayd
           </div>
         );
       })}
-      <Sec>{L("Plan ahead", "خطط لقدام")}</Sec>
-      <Box>
-        <Item icon={<NotebookPen size={17} color="#B7791F" />} bg="#E0A52622" title={L("My plans", "خططي")} sub={L("Write down what you’re thinking", "اكتب اللي بتفكر فيه")} onClick={() => onNav("plans")} />
-        {onPayday && <Item icon={<CalendarRange size={17} color={t.green} />} bg={t.green + "1F"} title={L("Payday plan", "خطة المرتب")} sub={L("Split the salary when it lands", "قسّم المرتب لما ينزل")} onClick={onPayday} />}
-        <Item icon={<Hourglass size={17} color={t.ink} />} bg={t.ink + "1A"} title={L("Freedom timeline", "الالتزامات لحد ما تخلص")} sub={L("When each commitment ends", "كل التزام بيخلص إمتى")} onClick={() => onNav("freedom")} />
-        <Item last icon={<Repeat size={17} color="#B7791F" />} bg="#E0A52622" title={L("Recurring & bills", "المتكرر والفواتير")} sub={L("Everything that repeats", "كل اللي بيتكرر")} onClick={() => onNav("recurring")} />
-      </Box>
+      {onPayday && <><Sec>{L("Plan ahead", "خطط لقدام")}</Sec>
+        <Box><Item last icon={<CalendarRange size={17} color={t.green} />} bg={t.green + "1F"} title={L("Payday plan", "خطة المرتب")} sub={L("Split the salary when it lands", "قسّم المرتب لما ينزل")} onClick={onPayday} /></Box></>}
     </Screen>
   );
 }

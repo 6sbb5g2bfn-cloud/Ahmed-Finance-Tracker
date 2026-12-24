@@ -48,6 +48,7 @@ import BankScreen from "./screens/Bank";
 import { fromBank, learnCard } from "./lib/bank";
 import { feeEntry, feeOf, instaFee, withFees } from "./lib/fees";
 import { adjustCategory } from "./lib/match";
+import { tabsFor } from "./lib/places";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
 import { potPatch, deposits, logged, movedFor, returnRows } from "./lib/potmoves";
@@ -1147,7 +1148,8 @@ function FinanceApp({ userId, userEmail }) {
     if (id === "report") return setReportKey(lastMonthKey());
     return navigate(id, params || {});
   };
-  const navValue = { trail: nav.map((r) => (theme.lux && r.id === "wealth" ? L("Net worth", "صافي الثروة") : routeTitle(r))), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)) };
+  const navValue = { trail: nav.map((r) => (theme.lux && r.id === "wealth" ? L("Net worth", "صافي الثروة") : routeTitle(r))), onBack: goBack, onJump: (i) => setNav((n) => n.slice(0, i + 1)),
+    tabs: tabsFor(appState, route.id), at: route.id, onTab: (id) => setNav((n) => [...n.slice(0, -1), { id, params: {} }]) };
 
   return (
     <ThemeCtx.Provider value={theme}>
@@ -1196,7 +1198,7 @@ function FinanceApp({ userId, userEmail }) {
             onAddInstallment={() => setInstSheet({ mode: "add", data: null })} onEditInstallment={(i) => setInstSheet({ mode: "edit", data: i })} onPayInstallment={(i) => setPayInstTarget(i)}
             onAddDebt={() => setDebtSheet({ mode: "add", data: null })} onEditDebt={(d) => setDebtSheet({ mode: "edit", data: d })} onPayDebt={(d) => setPayDebtTarget(d)} />}
           {activeTab === "goals" && <SavingsGoalsScreen state={appState} onAdd={() => setGoalSheet({ mode: "add", data: null })} onEdit={(g) => setGoalSheet({ mode: "edit", data: g })} onContribute={(g) => setContributeTarget(g)} />}
-          {activeTab === "reports" && <ReportsScreen onOpenReport={setReportKey} state={appState} fxRates={fxRates} currency={cur} onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)} onOpenTx={openEditTx} onReviewMonth={setMonthCloseKey} />}
+          {activeTab === "reports" && <ReportsScreen onOpenReport={setReportKey} onRecap={() => openWrapped(false)} state={appState} fxRates={fxRates} currency={cur} onSaveMonthCard={(m) => handleSaveExtras({ monthCard: m }, true)} onOpenTx={openEditTx} onReviewMonth={setMonthCloseKey} />}
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
@@ -1234,7 +1236,7 @@ function FinanceApp({ userId, userEmail }) {
             faceIdEnabled={!!appState.meta.faceIdEnabled} setFaceIdEnabled={handleSetFaceIdEnabled}
             onNotify={(id, on) => handleSaveExtras(switched(appState.meta.extras, id, on), true)}
             expectSalary={salaryExpected(appState)} setExpectSalary={(on) => handleSaveExtras({ expectSalary: on }, true)}
-            onKey={handleMyKey} onCreateApiToken={handleCreateApiToken} onBank={() => navigate("bank")} onReplayTour={replayTour}
+            onKey={handleMyKey} onCreateApiToken={handleCreateApiToken} onBank={() => navigate("bank")} onTool={(id) => navigate(id)} onReplayTour={replayTour}
             shareSection={<ShareSettings state={appState} shared={shared}
               onShare={async (acc, email) => { try { await db.shareAccount(acc, email, appState.meta.extras?.displayName || userEmail.split("@")[0]); await loadShared(); toast("Shared ✓"); return true; } catch (e) { errorToast(e); return false; } }}
               onCanFix={async (id, on) => { try { await db.setShareCanFix(id, on); await loadShared(); } catch (e) { errorToast(e); } }}

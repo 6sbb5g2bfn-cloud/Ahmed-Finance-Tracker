@@ -231,7 +231,7 @@ export default function SettingsScreen({
   remindersEnabled, setRemindersEnabled,
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
-  onKey, onCreateApiToken, onBank, onReplayTour,
+  onKey, onCreateApiToken, onBank, onTool, onReplayTour,
   expectSalary, setExpectSalary, onNotify,
   appearance, onSetAppearance, shareSection,
 }) {
@@ -354,6 +354,12 @@ export default function SettingsScreen({
       </Sheet>
 
       {shareSection && <><SectionTitle>Share an account</SectionTitle><div className="px-4"><Card className="p-4">{shareSection}</Card></div></>}
+
+      <div data-no-tr><SectionTitle>{L("Tools", "أدوات")}</SectionTitle></div>
+      <div className="px-4" data-no-tr><Card>
+        <Row onClick={() => onTool("match")} left={<div className="flex items-center gap-2.5"><ListChecks size={16} color={t.textSoft} /><span className="text-[14px]">{L("Match my balances", "طابق الأرصدة")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+        <Row noBorder onClick={() => onTool("import")} left={<div className="flex items-center gap-2.5"><FileUp size={16} color={t.textSoft} /><span className="text-[14px]">{L("Import a statement", "استيراد كشف حساب")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+      </Card></div>
 
       <SectionTitle>Manage</SectionTitle>
       <div className="px-4"><Card>

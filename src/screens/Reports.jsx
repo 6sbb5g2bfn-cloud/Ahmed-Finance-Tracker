@@ -21,7 +21,7 @@ import { IconBtn, Parts, Strip, dot } from "../components/Ledger";
 import { money } from "../components/Wallet";
 import { ChevronLeft } from "lucide-react";
 
-export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP", onOpenReport }) {
+export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenTx, onReviewMonth, currency = "EGP", onOpenReport, onRecap }) {
   const [flowKey, setFlowKey] = useState(() => defaultFlowMonth(state, fxRates));
   const flow = useMemo(() => salaryFlow(state, flowKey, fxRates), [state, flowKey, fxRates]);
   const [calKey, setCalKey] = useState(thisMonthKey());
@@ -89,7 +89,8 @@ export default function ReportsScreen({ state, fxRates, onSaveMonthCard, onOpenT
 
   return (
     <Screen>
-      <div className="l-head px-4 pt-6 flex items-center justify-between"><div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Reports</div>
+      <div className="l-head px-4 pt-6 flex items-center justify-between gap-3"><div className="l-title text-[20px] font-medium" style={{ fontFamily: FONT_DISPLAY }}>Reports</div>
+        {onRecap && <button data-no-tr onClick={onRecap} className="ms-auto text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.lux ? t.blue : t.ink }}>{L("Recap", "ملخص الشهر")}</button>}
         {onOpenReport && <button onClick={() => onOpenReport(addMonthsISO(`${thisMonthKey()}-01`, -1).slice(0, 7))} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}><FileText size={14} /> Monthly report</button>}
       </div>
 

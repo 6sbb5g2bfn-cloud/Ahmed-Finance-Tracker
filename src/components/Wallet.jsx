@@ -70,12 +70,12 @@ export function Two({ look, start, end, top = 8 }) {
 export const Foot = ({ children, top = 8 }) => <div className="text-[12.5px] font-medium truncate" style={{ lineHeight: "18px", marginTop: top }}>{children}</div>;
 
 /* What's printed on a card and on the top of its page: name, figure, a line under it, and the seal. */
-export function Face({ look, seal, sealArg, name, amount, text, sub, foot, children }) {
+export function Face({ look, seal, sealArg, name, aside, amount, text, sub, foot, children }) {
   const k = POT_LOOKS[look];
   return (
     <div className="relative px-5 pb-6" data-no-tr style={{ color: k.ink }}>
       <div className="absolute" style={{ insetInlineEnd: 20, top: 0 }}><Seal kind={seal} arg={sealArg} color={k.line} size={96} /></div>
-      <h1 className="text-[17px] font-semibold truncate" style={{ lineHeight: "24px", paddingInlineEnd: 112 }}><bdi>{name}</bdi></h1>
+      <div className="flex items-center" style={{ height: 24, paddingInlineEnd: 112 }}><h1 className="text-[17px] font-semibold truncate" style={{ lineHeight: "24px" }}><bdi>{name}</bdi></h1>{aside}</div>
       <div className="truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "50px", letterSpacing: -1.2, marginTop: 2, paddingInlineEnd: 104 }}><Num>{text ?? money(amount)}</Num></div>
       {sub && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 2, color: k.sub, paddingInlineEnd: 112 }}>{sub}</div>}
       {foot && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 14 }}>{foot}</div>}
