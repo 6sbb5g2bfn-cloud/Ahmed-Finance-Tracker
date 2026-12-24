@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from "react";
-import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Smartphone } from "lucide-react";
+import { Languages, ChevronRight, Wallet, Tag, FileDown, FileUp, RotateCcw, Trash2, Check, Pencil, Plus, LogOut, Mail, ScanFace, Bell, Palette, MessageSquareText, Compass, Smartphone, ListChecks, Zap } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { Screen, SectionTitle, Card, Row, Sheet, ConfirmDialog, SelectPills, TextInput, IconBadge, CategoryIcon } from "../components/ui";
@@ -10,6 +10,7 @@ import { L } from "../lib/i18n";
 import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded, themeOf } from "../lib/appearance";
 import { CARD_STYLES, CARD_FAMILIES, cardStyle } from "../lib/cardStyles";
 import { scriptableCode } from "../lib/widget";
+import { KINDS, wants } from "../lib/alerts";
 
 function CategoryRow({ cat, count, onRename, onDelete, parents, onSetParent, indent, onToggleExcluded }) {
   const t = useTheme();
@@ -231,7 +232,7 @@ export default function SettingsScreen({
   pushEnabled, setPushEnabled,
   faceIdEnabled, setFaceIdEnabled,
   onKey, onCreateApiToken, onBank, onReplayTour,
-  expectSalary, setExpectSalary, fridayLetter, setFridayLetter,
+  expectSalary, setExpectSalary, onNotify,
   appearance, onSetAppearance, shareSection,
 }) {
   const t = useTheme();
@@ -243,6 +244,8 @@ export default function SettingsScreen({
   const fileRef = useRef(null);
   const [tapOpen, setTapOpen] = useState(false);
   const [widgetOpen, setWidgetOpen] = useState(false);
+  const [kindsOpen, setKindsOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
 
   return (
@@ -294,17 +297,12 @@ export default function SettingsScreen({
               </button>
             } />
         )}
-        <Row noBorder left={<div className="flex items-center gap-2.5"><Mail size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Friday letter", "جواب الجمعة")}</span></div>}
-          right={
-            <button onClick={() => setFridayLetter(!fridayLetter)} aria-pressed={fridayLetter} aria-label={L("Friday letter", "جواب الجمعة")} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: fridayLetter ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
-              <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: fridayLetter ? 22 : 2 }} />
-            </button>
-          } />
+        <Row noBorder onClick={() => setKindsOpen(true)} left={<div className="flex items-center gap-2.5"><ListChecks size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("What to notify me about", "إشعارات إيه اللي توصلني")}</span></div>}
+          right={<div className="flex items-center gap-1" style={{ color: t.textSoft }} data-no-tr><span className="text-[13px]">{L(`${KINDS.filter((k) => wants(state.meta.extras, k.id)).length} of ${KINDS.length}`, `${KINDS.filter((k) => wants(state.meta.extras, k.id)).length} من ${KINDS.length}`)}</span><ChevronRight size={15} /></div>} />
       </Card></div>
       <div className="px-4 mt-2 text-[11px]" style={{ color: t.textFaint }}>
         A daily email before anything's due: 1 day ahead for monthly bills and installments, 3 days for quarterly and debts, a week for yearly.
-        {pushSupported() && " Push notifications cover the same reminders, plus a nightly spending summary."}
-        <span data-no-tr>{" "}{L("The Friday letter is a few lines about your week, every Friday morning.", "جواب الجمعة كام سطر عن أسبوعك، كل جمعة الصبح.")}</span>
+        {pushSupported() && <span data-no-tr>{" "}{L("What comes as a notification is up to you, one by one.", "واللي يوصلك كإشعار تختاره بنفسك، واحد واحد.")}</span>}
       </div>
 
       {faceIdSupported() && (
@@ -328,13 +326,27 @@ export default function SettingsScreen({
       <div className="px-4"><Card>
         <Row onClick={onBank} left={<div className="flex items-center gap-2.5"><MessageSquareText size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Bank messages", "رسايل البنك")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row onClick={() => setTapOpen(true)} left={<div className="flex items-center gap-2.5"><Plus size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
-        <Row onClick={() => setWidgetOpen(true)} left={<div className="flex items-center gap-2.5"><Smartphone size={16} color={t.textSoft} /><span className="text-[14px]">iPhone home-screen widget</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+        <Row onClick={() => setQuickOpen(true)} left={<div className="flex items-center gap-2.5"><Zap size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Add without opening the app", "سجّل من غير ما تفتح التطبيق")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
+        <Row onClick={() => setWidgetOpen(true)} left={<div className="flex items-center gap-2.5"><Smartphone size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("iPhone widgets", "الـ widgets على الآيفون")}</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
         <Row noBorder onClick={onReplayTour} left={<div className="flex items-center gap-2.5"><Compass size={16} color={t.textSoft} /><span className="text-[14px]">Take the app tour again</span></div>} right={<ChevronRight size={15} color={t.textSoft} />} />
       </Card></div>
       <Sheet open={lookOpen} onClose={() => setLookOpen(false)} title="Theme and font">
         {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
       </Sheet>
-      <Sheet open={widgetOpen} onClose={() => setWidgetOpen(false)} title="iPhone home-screen widget">
+      <Sheet open={kindsOpen} onClose={() => setKindsOpen(false)} title={L("What to notify me about", "إشعارات إيه اللي توصلني")}>
+        <div className="pb-2" data-no-tr>
+          {!pushEnabled && <div className="mb-3 text-[13.5px]" style={{ color: t.gold, lineHeight: "20px" }}>{L("Push notifications are off, so none of these reach this phone yet.", "الإشعارات مقفولة، فمفيش حاجة من دي هتوصلك دلوقتي.")}</div>}
+          {KINDS.map((k, i) => { const on = wants(state.meta.extras, k.id); return (
+            <button key={k.id} onClick={() => onNotify(k.id, !on)} role="switch" aria-checked={on} className="w-full flex items-center justify-between gap-4 text-start" style={{ padding: "13px 0", borderTop: i ? `1px solid ${t.line}` : "none" }}>
+              <span className="min-w-0"><span className="block text-[15px]" style={{ color: t.text }}>{L(...k.name)}</span><span className="block text-[13px]" style={{ color: t.textSoft, marginTop: 2, lineHeight: "19px" }}>{L(...k.when)}</span></span>
+              <span className="w-11 h-6 rounded-full relative shrink-0" dir="ltr" style={{ background: on ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}><span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: on ? 22 : 2 }} /></span>
+            </button>); })}
+        </div>
+      </Sheet>
+      <Sheet open={quickOpen} onClose={() => setQuickOpen(false)} title={L("Add without opening the app", "سجّل من غير ما تفتح التطبيق")}>
+        {quickOpen && <QuickSetup onKey={onKey} onNewKey={onCreateApiToken} />}
+      </Sheet>
+      <Sheet open={widgetOpen} onClose={() => setWidgetOpen(false)} title={L("iPhone widgets", "الـ widgets على الآيفون")}>
         {widgetOpen && <WidgetSetup onKey={onKey} onNewKey={onCreateApiToken} />}
       </Sheet>
       <Sheet open={tapOpen} onClose={() => setTapOpen(false)} title={L("Add with a tap on the back", "سجّل بضغطة على ضهر الموبايل")}>
@@ -423,22 +435,45 @@ function HomeCardPicker({ value, onPick }) {
   );
 }
 
-/* The iPhone widget runs in Scriptable (free), with your personal key already in its script. */
-function WidgetSetup({ onKey, onNewKey }) {
-  const t = useTheme();
-  const [key, setKey] = useState("");
-  const [copied, setCopied] = useState(false);
+// Your personal key, and a button that copies something made with it.
+function useKey(onKey, onNewKey) {
+  const t = useTheme(), [key, setKey] = useState(""), [done, setDone] = useState(false);
   useEffect(() => { onKey().then((k) => setKey(k || "")).catch(() => { /* offline */ }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const code = scriptableCode(`${window.location.origin}/api/widget`, key);
-  const copy = async () => { try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
-  const button = (go, label) => <button onClick={go} className="px-3 py-1.5 rounded-full text-[12.5px] font-semibold" style={{ background: t.ink, color: "#fff" }}>{label}</button>;
+  const btn = (go, label) => <button onClick={go} className="px-4 rounded-full text-[13.5px] font-semibold active:opacity-70" style={{ minHeight: 40, background: t.ink, color: t.dark ? t.bg : "#fff" }}>{label}</button>;
+  const copy = (make, label) => (key ? btn(async () => { try { await navigator.clipboard.writeText(make(key)); setDone(true); setTimeout(() => setDone(false), 1800); } catch { /* not allowed */ } }, done ? L("Copied", "اتنسخ") : label)
+    : btn(async () => setKey((await onNewKey()) || ""), L("Make my key", "اعمل مفتاحي")));
+  return copy;
+}
+const Bar = ({ children }) => <b style={{ fontWeight: 600 }}><bdi>{children}</bdi></b>;
+
+/* The iPhone widgets run in Scriptable (free), with your personal key already in their script. */
+function WidgetSetup({ onKey, onNewKey }) {
+  const t = useTheme(), copy = useKey(onKey, onNewKey), soft = { color: t.textSoft, lineHeight: "21px" };
   return (
-    <div className="pb-2">
-      <div className="text-[13px]" style={{ color: t.textSoft }}>Shows what you can spend today, what's left of your limit and the next payments on your home screen. It updates every time you open Mega Ledger.</div>
-      <Step n="1">Install <b>Scriptable</b> from the App Store (free).</Step>
-      <Step n="2">{key ? <>{button(copy, copied ? "Copied" : "Copy the widget script")} then in Scriptable tap <b>+</b>, paste, and name it <b>Mega Ledger</b>.</> : button(async () => setKey(await onNewKey() || ""), "Make my key")}</Step>
-      <Step n="3">Long-press your home screen → <b>+</b> → <b>Scriptable</b> → pick a size → tap the widget → Script: <b>Mega Ledger</b>.</Step>
-      <div className="mt-4 text-[11px]" style={{ color: t.textFaint }}>Your personal key is inside the script, so don't share it. If you make a new address in Bank messages, copy the script again.</div>
+    <div className="pb-2" data-no-tr>
+      <div className="text-[14px]" style={soft}>{L("Small shows what’s left for today, medium shows the payments coming up, and on the Lock Screen there’s a circle for the limit and a box for the next payment. They update by themselves.", "الصغير فيه باقي كام النهارده، والمتوسط فيه الدفعات الجاية، وعلى شاشة القفل دايرة لليميت ومربع للدفعة الجاية. وبيتحدّثوا لوحدهم.")}</div>
+      <Step n="1">{L(<>Install <Bar>Scriptable</Bar> from the App Store. It’s free.</>, <>نزّل <Bar>Scriptable</Bar> من الـ App Store، وهو مجاني.</>)}</Step>
+      <Step n="2">{L("Copy the script.", "انسخ السكريبت.")}<div className="mt-2">{copy((k) => scriptableCode(`${window.location.origin}/api/widget`, k), L("Copy the script", "انسخ السكريبت"))}</div></Step>
+      <Step n="3">{L(<>In Scriptable tap <Bar>+</Bar>, paste it, tap the name on top and call it <Bar>Mega Ledger</Bar>. If you had an older one, paste over it.</>, <>في Scriptable اضغط <Bar>+</Bar> والصقه، واضغط الاسم اللي فوق وسمّيه <Bar>Mega Ledger</Bar>. لو عندك واحد قديم، الصق مكانه.</>)}</Step>
+      <Step n="4">{L(<>Hold your Home Screen, <Bar>Edit</Bar>, <Bar>Add Widget</Bar>, <Bar>Scriptable</Bar>, and pick small or medium. Then hold the widget, <Bar>Edit Widget</Bar>, and choose <Bar>Mega Ledger</Bar> as its script.</>, <>اضغط مطوّل على الشاشة الرئيسية، <Bar>Edit</Bar>، <Bar>Add Widget</Bar>، <Bar>Scriptable</Bar>، واختار الصغير أو المتوسط. بعدها اضغط مطوّل عليه، <Bar>Edit Widget</Bar>، واختار <Bar>Mega Ledger</Bar> في الـ Script.</>)}</Step>
+      <Step n="5">{L(<>For the Lock Screen: hold it, <Bar>Customize</Bar>, <Bar>Lock Screen</Bar>, tap under the clock, <Bar>Scriptable</Bar>. Add the circle and the box, and tap each to choose <Bar>Mega Ledger</Bar>.</>, <>ولشاشة القفل: اضغط مطوّل عليها، <Bar>Customize</Bar>، <Bar>Lock Screen</Bar>، اضغط تحت الساعة، <Bar>Scriptable</Bar>. ضيف الدايرة والمربع، واضغط على كل واحد واختار <Bar>Mega Ledger</Bar>.</>)}</Step>
+      <div className="mt-5 text-[13px]" style={soft}>{L("Your personal key is inside the script, so don’t share it. The Lock Screen ones show amounts to anyone who sees your phone.", "مفتاحك الشخصي جوه السكريبت، فماتبعتوش لحد. وبتوع شاشة القفل بيبيّنوا مبالغ لأي حد يشوف موبايلك.")}</div>
+    </div>
+  );
+}
+
+/* A shortcut that asks what you spent and sends it: "taxi 25, lunch 40". */
+function QuickSetup({ onKey, onNewKey }) {
+  const t = useTheme(), copy = useKey(onKey, onNewKey), soft = { color: t.textSoft, lineHeight: "21px" };
+  return (
+    <div className="pb-2" data-no-tr>
+      <div className="text-[14px]" style={soft}>{L("Tap it, write “taxi 25, lunch 40”, and it’s saved. A notification tells you how, and a tap on it lets you change it.", "تضغط عليه، تكتب “تاكسي 25، غدا 40”، ويتسجل. وهيجيلك إشعار باللي اتسجل، والضغطة عليه تعدّله.")}</div>
+      <Step n="1">{L(<>Open <Bar>Shortcuts</Bar> and tap <Bar>+</Bar>. Add the action <Bar>Ask for Input</Bar>. If you’d rather speak, add <Bar>Dictate Text</Bar> instead.</>, <>افتح <Bar>Shortcuts</Bar> (الاختصارات) واضغط <Bar>+</Bar>. ضيف أمر <Bar>Ask for Input</Bar>. ولو عايز تتكلم بدل ما تكتب، ضيف <Bar>Dictate Text</Bar>.</>)}</Step>
+      <Step n="2">{L(<>Add the action <Bar>Get Contents of URL</Bar> and paste your address in it.</>, <>ضيف أمر <Bar>Get Contents of URL</Bar> والصق فيه عنوانك.</>)}<div className="mt-2">{copy((k) => `${window.location.origin}/api/quick-add?key=${k}`, L("Copy my address", "انسخ عنواني"))}</div></Step>
+      <Step n="3">{L(<>Tap the small arrow next to it. <Bar>Method</Bar>: <Bar>POST</Bar>. <Bar>Request Body</Bar>: <Bar>JSON</Bar>.</>, <>اضغط السهم الصغير جنبه. <Bar>Method</Bar>: <Bar>POST</Bar>. <Bar>Request Body</Bar>: <Bar>JSON</Bar>.</>)}</Step>
+      <Step n="4">{L(<>Tap <Bar>Add new field</Bar>, then <Bar>Text</Bar>. Its key is <Bar>say</Bar>, and its value is what you typed: pick <Bar>Ask for Input</Bar> (or <Bar>Dictated Text</Bar>) from the row above the keyboard.</>, <>اضغط <Bar>Add new field</Bar> وبعدها <Bar>Text</Bar>. في الـ Key اكتب <Bar>say</Bar>، وفي القيمة اختار <Bar>Ask for Input</Bar> (أو <Bar>Dictated Text</Bar>) من الصف اللي فوق الكيبورد.</>)}</Step>
+      <Step n="5">{L(<>Name it <Bar>Quick add</Bar>, then put it on your Home Screen from its menu: <Bar>Add to Home Screen</Bar>. It also works from the Back Tap, the Action button, and “Siri, Quick add”.</>, <>سمّيه <Bar>Quick add</Bar>، ومن قايمته اختار <Bar>Add to Home Screen</Bar>. وينفع كمان مع ضغطة ضهر الموبايل، وزرار الـ Action، و“Siri, Quick add”.</>)}</Step>
+      <div className="mt-5 text-[13px]" style={soft}>{L("Your personal key is inside the address, so don’t share the shortcut.", "مفتاحك الشخصي جوه العنوان، فماتشاركش الاختصار مع حد.")}</div>
     </div>
   );
 }

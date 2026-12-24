@@ -1,4 +1,4 @@
-import { dateLocale } from "./i18n";
+import { dateLocale } from "./i18n.js";
 // Client-side id for optimistic UI before the Supabase round-trip resolves.
 // Real rows use Postgres-generated uuids; this just needs to be unique
 // enough locally and is only ever used transiently.

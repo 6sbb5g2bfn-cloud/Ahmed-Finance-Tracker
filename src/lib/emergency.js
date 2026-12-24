@@ -1,6 +1,6 @@
-import { todayISO, addMonthsISO, monthKeyOf, generateOccurrences } from "./utils";
-import { accountBalance, accountValue } from "./calculations";
-import { safetyPot } from "./pots";
+import { todayISO, addMonthsISO, monthKeyOf, generateOccurrences } from "./utils.js";
+import { accountBalance, accountValue } from "./calculations.js";
+import { safetyPot } from "./pots.js";
 
 /* =========================================================================
    EMERGENCY FUND — everything here is derived from `state` plus one small

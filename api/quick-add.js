@@ -2,15 +2,18 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { every } from "./_rows.js";
 import { changeExtras } from "./_extras.js";
-import { pushReady, pushTo } from "./_push.js";
+import { pushReady, pushTo, rtl } from "./_push.js";
 import { fetchRate } from "./_rates.js";
 import { generateOccurrences, postedAmountForDate } from "./_bills.js";
+import { quickSay } from "./_quick.js";
 
 /* =========================================================================
    QUICK ADD: a text message from the bank becomes an entry.
    The iPhone's Shortcuts app sends each one here as it arrives:
      POST /api/quick-add?key=<personal key>    { "text": "<the message>" }
    (Plain text works too, and so does the first version's { token, text }.)
+   The Quick add shortcut sends { "say": "taxi 25, lunch 40" } to the same address: what the person
+   typed or said themselves, saved at once (api/_quick.js).
    Claude reads it and picks the amount, account and category from the person's own
    lists. Codes, offers and declined payments are skipped, a payment that's already
    in the app isn't added again, and a bill it pays is marked paid. Then the phone
@@ -207,9 +210,17 @@ export default async function handler(req, res) {
     const tell = async (title, line, url, tag) => {
       if (!pushReady()) return;
       const { data: phones } = await supabase.from("push_subscriptions").select("endpoint, p256dh, auth").eq("user_id", userId);
-      await pushTo(supabase, phones, { title, body: line, url, tag });
+      await pushTo(supabase, phones, { title: rtl(title, ar), body: rtl(line, ar), url, tag });
     };
     if (req.method !== "POST") return res.status(405).json({ ok: false, message: "Your address works. In the shortcut, set Method to POST" });
+    if (typeof body.say === "string") {
+      const say = body.say.trim().slice(0, 1500);
+      const r = say ? await quickSay(supabase, me, say, dayIn(me.extras?.tz)).catch((e) => { console.error("quick say:", e); return null; }) : null;
+      if (say && !r) { await tell(ar ? "ماتسجلتش" : "It wasn’t saved", ar ? "جرّب كمان دقيقة، أو اضغط وسجّلها بنفسك." : "Try again in a minute, or tap to add it yourself.", "/?add=expense", "quick"); return res.status(502).json({ ok: false, message: "Couldn't save it right now" }); }
+      if (!say) return res.status(400).json({ ok: false, message: ar ? "اكتب حاجة الأول" : "Type something first" });
+      if (!r.again) await tell(r.title, r.line, r.url);
+      return res.status(200).json({ ok: r.saved.length > 0 || !!r.again, message: [r.title, r.line].filter(Boolean).join(". ") });
+    }
     if (!text) { // the shortcut runs, but it doesn't pass the message on: say so, or nobody would know
       await tell(ar ? "الرسالة وصلت فاضية" : "The message came empty", ar ? "الاختصار شغال، بس لازم خانة اسمها text وفيها الرسالة نفسها." : "Your shortcut runs, but it needs a field named text with the message in it.", "/?open=bank", "bank-empty");
       return res.status(400).json({ ok: false, message: "Your address works, but no message came with it. Add a field named text" });

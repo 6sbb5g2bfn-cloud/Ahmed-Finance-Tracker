@@ -1,8 +1,8 @@
 import {
   todayISO, addDaysISO, addMonthsISO, monthKeyOf, thisMonthKey, daysBetween, fmtNum,
   occurrencesInRange, nextUnpostedOccurrence, nextOccurrenceAmountDue,
-} from "./utils";
-import { ASSET_TYPES } from "./constants";
+} from "./utils.js";
+import { ASSET_KINDS } from "./kinds.js";
 
 /* =========================================================================
    Everything here is computed from the raw records in `state`
@@ -115,7 +115,7 @@ export function assetsByType(state, fxRates = {}) {
   }
   const inv = investValueTotal(state, fxRates);
   if (inv) byType.stocks = (byType.stocks || 0) + inv;
-  return ASSET_TYPES.map((tp) => ({ type: tp.id, label: tp.label, value: byType[tp.id] || 0 })).filter((r) => r.value > 0);
+  return ASSET_KINDS.map((tp) => ({ type: tp.id, label: tp.label, value: byType[tp.id] || 0 })).filter((r) => r.value > 0);
 }
 
 export function txInMonth(state, key) {

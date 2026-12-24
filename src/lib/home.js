@@ -1,8 +1,8 @@
-import { monthExpense, categorySpend, upcomingPayments, financialInsights, accountBalance, isNotSpending } from "./calculations";
-import { rollUp } from "./categories";
-import { addDaysISO, addMonthsISO, todayISO, thisMonthKey, daysBetween, generateOccurrences, fmtNum } from "./utils";
-import { cardCycle } from "./statements";
-import { spendIncludingChildren } from "./categories";
+import { monthExpense, categorySpend, upcomingPayments, financialInsights, accountBalance, isNotSpending } from "./calculations.js";
+import { rollUp } from "./categories.js";
+import { addDaysISO, addMonthsISO, todayISO, thisMonthKey, daysBetween, generateOccurrences, fmtNum } from "./utils.js";
+import { cardCycle } from "./statements.js";
+import { spendIncludingChildren } from "./categories.js";
 
 /* Figures for the home page: the month card, payday, and the alert strip. */
 
@@ -60,23 +60,27 @@ export function monthCardConfig(state) {
   return { limit: Number(c.limit) > 0 ? Number(c.limit) : 0, exclude: Array.isArray(c.exclude) ? c.exclude : committedCategories(state), custom: Array.isArray(c.exclude) };
 }
 
-export function monthCard(state, fxRates = {}) {
-  const today = todayISO();
-  const cfg = monthCardConfig(state);
-  const out = new Set(cfg.exclude);
-  const spendMap = categorySpend(state, thisMonthKey(), fxRates);
+// What a month's limit counts: its spending without the categories left out above.
+export function flexSpent(state, key, fxRates = {}) {
+  const out = new Set(monthCardConfig(state).exclude);
   let spent = 0, skipped = 0;
-  for (const [cid, v] of Object.entries(spendMap)) {
+  for (const [cid, v] of Object.entries(categorySpend(state, key, fxRates))) {
     const c = state.categories.find((x) => x.id === cid);
     if (out.has(cid) || (c?.parentId && out.has(c.parentId))) skipped += v; else spent += v;
   }
-  const plan = cfg.limit;
+  return { spent, skipped };
+}
+
+export function monthCard(state, fxRates = {}) {
+  const today = todayISO();
+  const { spent, skipped } = flexSpent(state, thisMonthKey(), fxRates);
+  const plan = monthCardConfig(state).limit;
   const payday = nextPayday(state, today);
   const monthEnd = addDaysISO(addMonthsISO(`${thisMonthKey()}-01`, 1), -1);
   const until = payday && payday <= addDaysISO(today, 40) ? payday : monthEnd;
   const daysLeft = Math.max(1, daysBetween(today, until));
   const left = Math.max(0, plan - spent);
-  return { spent, skipped, plan, over: plan > 0 && spent > plan ? spent - plan : 0, pct: plan > 0 ? spent / plan : 0, left, perDay: left / daysLeft, payday, daysToPayday: payday ? daysBetween(today, payday) : null };
+  return { spent, skipped, plan, over: plan > 0 && spent > plan ? spent - plan : 0, pct: plan > 0 ? spent / plan : 0, left, daysLeft, perDay: left / daysLeft, payday, daysToPayday: payday ? daysBetween(today, payday) : null };
 }
 
 export function topGroups(state, fxRates = {}, n = 4) {

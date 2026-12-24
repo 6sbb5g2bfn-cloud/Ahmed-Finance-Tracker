@@ -1,4 +1,4 @@
-import { addDaysISO, todayISO, uid } from "./utils";
+import { addDaysISO, todayISO, uid } from "./utils.js";
 
 /* A whole day in one sentence: what the reader understood (api/parse-text) → entries
    ready to check and save, in the same shape as a transaction. Whatever wasn't said is

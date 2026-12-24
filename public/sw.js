@@ -24,6 +24,8 @@ self.addEventListener("push", (event) => {
   const jobs = [self.registration.showNotification(title, options)];
   // about an entry that was just saved: if the app is open, it brings it in now
   if (/[?&]tx=/.test(options.data.url)) jobs.push(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => windows.forEach((w) => w.postMessage({ changed: true }))));
+  // the number on the app's icon; a notification that doesn't carry one leaves it alone
+  if (typeof data.badge === "number" && self.navigator.setAppBadge) jobs.push((data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {}));
   event.waitUntil(Promise.all(jobs));
 });
 
