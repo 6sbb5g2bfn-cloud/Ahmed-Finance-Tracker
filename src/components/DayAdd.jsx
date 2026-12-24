@@ -64,7 +64,7 @@ export default function DayAdd({ state, fxRates, userId, first, onSave }) {
       </div>
       {list.map((d, i) => {
         const move = d.type === "transfer", foreign = d.originalAmount != null;
-        const sub = [move ? null : acc(d.accountId)?.name, day ? null : dayWord(d.date), move && d.fee > 0 ? L(`fee ${fmtNum(d.fee)}`, `رسوم ${fmtNum(d.fee)}`) : null, d.notes].filter(Boolean).join(L(", ", "، ")).replace(/^[a-z]/, (c) => c.toUpperCase());
+        const sub = [move ? null : acc(d.accountId)?.name, day ? null : dayWord(d.date), d.fee > 0 ? L(`fee ${fmtNum(d.fee)}`, `رسوم ${fmtNum(d.fee)}`) : null, d.notes].filter(Boolean).join(L(", ", "، ")).replace(/^[a-z]/, (c) => c.toUpperCase());
         const gap = missing(d), check = gap === "account" ? L("Tap to pick the account", "اضغط واختار الحساب") : gap === "rate" ? L("Tap to set the rate", "اضغط واكتب السعر") : !move && !d.categoryId ? L("Tap to pick a category", "اضغط واختار الفئة") : twin(state, d) ? L("You already have one like it", "عندك واحدة زيها") : "";
         return (
           <button key={d.id} onClick={() => setEditing(d.id)} className="w-full flex items-center justify-between gap-3 text-start active:opacity-60 py-2" style={{ minHeight: 64, borderBottom: i === list.length - 1 ? "none" : `1px solid ${t.line}` }}>

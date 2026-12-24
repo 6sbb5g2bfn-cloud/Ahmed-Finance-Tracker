@@ -7,6 +7,7 @@ import { FONT_DISPLAY, CURRENCIES } from "../lib/constants";
 import { uid, todayISO, fmtDate, fmtNum } from "../lib/utils";
 import { debtRemaining as _debtRemaining } from "../lib/calculations";
 import { installmentRemaining, debtRemaining } from "../lib/calculations";
+import { PayFee } from "../components/Fee";
 import { Screen, Card, Amount, ProgressBar, EmptyState, IconBadge, FieldLabel, TextInput, SelectPills, PrimaryButton } from "../components/ui";
 
 export function InstallmentForm({ state, initial, onSave, onCancel, onDelete }) {
@@ -97,7 +98,7 @@ export function DebtForm({ state, initial, onSave, onCancel, onDelete }) {
   );
 }
 
-export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defaultDate, label, accountLabel, forceCurrency, onSave, onCancel, offsetOption }) {
+export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defaultDate, label, accountLabel, forceCurrency, onSave, onCancel, offsetOption, withFee }) {
   const [amount, setAmount] = useState(defaultAmount ? String(defaultAmount) : "");
   const [date, setDate] = useState(defaultDate || todayISO());
   const activeAccounts = state.accounts.filter((a) => a.status === "active");
@@ -108,6 +109,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
   );
   const selectedAccount = state.accounts.find((a) => a.id === accountId);
   const currency = forceCurrency || selectedAccount?.currency || state.meta.currency;
+  const [fee, setFee] = useState("");
   const [offset, setOffset] = useState(false);   // settled without money moving (e.g. taken off an allowance)
   const canSave = parseFloat(amount) > 0 && (accountId || offset);
   return (
@@ -132,7 +134,8 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
           <div className="mt-1.5 text-[11px]" style={{ color: "#8A9289" }}>No {forceCurrency} account yet. Picking one below records this in that account's own currency.</div>
         )}
       </div>}
-      <div className="mt-6"><PrimaryButton full disabled={!canSave} onClick={() => onSave(parseFloat(amount), date, offset ? null : accountId, { offset })}>Confirm</PrimaryButton></div>
+      {withFee && !offset && <PayFee state={state} account={selectedAccount} amount={parseFloat(amount) || 0} value={fee} onChange={setFee} />}
+      <div className="mt-6"><PrimaryButton full disabled={!canSave} onClick={() => onSave(parseFloat(amount), date, offset ? null : accountId, { offset, fee: withFee && !offset ? Math.round((parseFloat(fee) || 0) * 100) / 100 : 0 })}>Confirm</PrimaryButton></div>
     </div>
   );
 }
@@ -193,11 +196,11 @@ export function RecurringPayForm({ state, fxRates = {}, item, occurrenceDate, du
           {takenOff > 0 && <div className="mt-2 text-[12px]" style={{ color: "#8A9289" }}>{fmtNum(due)} − {fmtNum(takenOff)} taken off = {fmtNum(net)} to pay. What you take off comes off those debts; anything left stays owed.</div>}
         </div>
       )}
-      <RecordPaymentForm key={net} state={state} defaultAmount={net} defaultAccountId={item.accountId} defaultDate={occurrenceDate} label="Amount paid"
-        onSave={(amount, date, accountId) => {
+      <RecordPaymentForm key={net} state={state} defaultAmount={net} defaultAccountId={item.accountId} defaultDate={occurrenceDate} label="Amount paid" withFee
+        onSave={(amount, date, accountId, { fee }) => {
           const persons = chosen.map((d) => d.person);
           try { localStorage.setItem(key, JSON.stringify([...new Set(persons)])); } catch { /* ignore */ }
-          onSave(amount, date, accountId, { takenOff, debts: chosen.filter((d) => takeOf(d) > 0).map((d) => ({ debt: d, amount: takeOf(d) })) });
+          onSave(amount, date, accountId, { fee, takenOff, debts: chosen.filter((d) => takeOf(d) > 0).map((d) => ({ debt: d, amount: takeOf(d) })) });
         }} />
     </div>
   );

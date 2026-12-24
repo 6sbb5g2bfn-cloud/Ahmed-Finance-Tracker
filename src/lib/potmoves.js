@@ -104,7 +104,7 @@ export function historyOf(state, pot) {
       const into = (x.type === "transfer" && x.toAccountId === it.acc.id) || (x.type === "income" && x.accountId === it.acc.id), from = x.type !== "income" && x.accountId === it.acc.id;
       if (!into && !from) continue;
       if (it.part) {
-        const said = moves[x.id]?.[into ? "in" : "out"]?.[0];
+        const said = moves[x.feeFor || x.id]?.[into ? "in" : "out"]?.[0]; // a fee came out of the pot its payment did
         if (said ? said !== pot.id : !it.rest) continue;
         if (it.rest && x.type === "income" && x.notes === "Return") continue; // every pot in the account has its part of it, in the log
       }

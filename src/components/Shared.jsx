@@ -6,6 +6,7 @@ import { fmtNum, fmtDate, thisMonthKey, addMonthsISO, todayISO } from "../lib/ut
 import { categoryPath, childrenOf, rootOf, topLevel } from "../lib/categories";
 import { Screen, Card, FieldLabel, PrimaryButton, SelectPills, Sheet } from "./ui";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
+import { PayFee } from "./Fee";
 import { L, dateLocale } from "../lib/i18n";
 import { Bar, Two, money } from "./Wallet";
 import { Dot, IconBtn, Parts, Strip, Total } from "./Ledger";
@@ -159,6 +160,7 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
   const [amt, setAmt] = useState("");
   const [fromAmt, setFromAmt] = useState("");
   const [note, setNote] = useState("");
+  const [fee, setFee] = useState("");
   const [busy, setBusy] = useState(false);
   const [pad, setPad] = useState(null); // which field has its calculator open
   const toCur = accs.find((a) => a.id === to)?.currency || myState.meta.currency;
@@ -190,9 +192,10 @@ function SendMoney({ myState, fxRates, accs, onSend, onDone }) {
           {cats.map((c) => <option key={c.id} value={c.id}>{categoryPath(myState.categories, c.id)}</option>)}
         </select></label>
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("Note (optional)", "ملاحظة (اختياري)")} className="mt-2 w-full px-3 py-2 rounded-xl text-[13px] outline-none" style={field} />
+      <PayFee state={myState} account={mine.find((a) => a.id === from)} amount={fv} value={fee} onChange={setFee} startOn={!!last.insta && last.from === from} />
       <div className="flex gap-2 mt-3">
         <button onClick={onDone} className="flex-1 py-2.5 rounded-xl text-[14px]" style={{ background: t.bgAlt }}>{L("Cancel", "إلغاء")}</button>
-        <button disabled={!v || !cat || !from || !to || busy} onClick={async () => { setBusy(true); const ok = await onSend({ to, from, amount: v, fromAmount: fv, categoryId: cat, note: note.trim(), date: todayISO() }); setBusy(false); if (ok) onDone(); }}
+        <button disabled={!v || !cat || !from || !to || busy} onClick={async () => { setBusy(true); const ok = await onSend({ to, from, amount: v, fromAmount: fv, categoryId: cat, note: note.trim(), date: todayISO(), fee: Math.round((parseFloat(fee) || 0) * 100) / 100 }); setBusy(false); if (ok) onDone(); }}
           className="flex-[2] py-2.5 rounded-xl text-[14px] font-bold" style={{ background: t.ink, color: "#fff", opacity: !v || !cat || busy ? 0.5 : 1 }}>{busy ? "…" : `${L("Send", "ابعت")} ${v ? fr(v) : ""}`}</button>
       </div>
       <div className="text-[11px] mt-2" style={{ color: t.textFaint }}>{L("Shows on her side as money in, and on yours as an expense in the category you pick.", "بيظهر عندها فلوس داخلة للحساب، وعندك مصروف في الكاتيجوري اللي اخترتها.")}</div>
