@@ -9,7 +9,7 @@ import { POT_LOOKS } from "../lib/pots";
 import { Screen, EmptyState, ConfirmDialog } from "../components/ui";
 import { AmountInput } from "../components/Calc";
 import { cardBg, money, Num } from "../components/Wallet";
-import { More } from "../places/ideas";
+import { More } from "../places/Statement";
 import SketchBoard, { SketchView } from "../components/Sketch";
 
 /* خططي — a place to think out loud: write freely, add what may come in and go
@@ -58,7 +58,7 @@ export default function PlansScreen({ state, fxRates, onOpen, onWhatIf }) {
           <div className="flex gap-2.5"><button onClick={add} className="flex-1 flex items-center justify-center gap-2 rounded-[18px] text-[15px] font-semibold active:opacity-80" style={{ minHeight: 52, background: t.ink, color: "#fff" }}><Plus size={18} /> {L("New plan", "خطة جديدة")}</button>{drawBtn}</div>
         </div>
       )}
-      {t.lux && <More p={{ more: [{ id: "whatif", label: L("What if I spent less?", "ماذا لو صرفت أقل؟"), on: onWhatIf }] }} />}
+      {t.lux && <More list={[{ id: "whatif", label: L("What if I spent less?", "ماذا لو صرفت أقل؟"), on: onWhatIf }]} />}
     </Screen>
   );
 }

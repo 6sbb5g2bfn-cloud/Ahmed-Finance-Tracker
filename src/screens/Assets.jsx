@@ -89,7 +89,7 @@ export function AssetForm({ state, initial, onSave, onCancel, onDelete }) {
       {isGold ? (
         <>
           <div className="mt-5">
-            <FieldLabel>Weight (grams)</FieldLabel>
+            <FieldLabel><span data-no-tr>{L("Weight, in grams", "الوزن بالجرام")}</span></FieldLabel>
             <TextInput type="number" inputMode="decimal" step="0.01" value={weightGrams} onChange={setWeightGrams} placeholder="0.00" />
           </div>
           <div className="mt-5">

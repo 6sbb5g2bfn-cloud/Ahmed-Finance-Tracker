@@ -9,6 +9,7 @@ import { potsOn, livingParts, setAside, POT_LOOKS } from "../lib/pots";
 import { houseMonth, sharedOwners } from "./Shared";
 import { L, isAr } from "../lib/i18n";
 import { Bar, Two, Foot, Num, money } from "./Wallet";
+import { moneyPlace } from "../places/data";
 
 /* What the wallet on the home page holds: accounts, this month, home money,
    net worth, gold and zakat — plus the emergency fund for anyone who has no
@@ -66,9 +67,10 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
   const cur = state.meta.currency, today = todayISO(), out = [];
   const ink = (k) => POT_LOOKS[k].ink;
 
-  // An account split between pots shows here as the pot you live on; the others keep their share aside.
+  // What you can spend, the same figure as in My money: without the cards, and without what the pots keep
+  // aside. An account split between pots shows here as the pot you live on.
   const live = livingParts(state), aside = setAside(state, fxRates, live);
-  out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "Accounts", name: L("Accounts", "الحسابات"), amount: bal - aside,
+  out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "To spend", name: L("To spend", "في إيدك"), amount: moneyPlace(state, fxRates, () => {}).groups.find((g) => g.id === "spend")?.total || 0,
     sub: aside >= 1 ? L(`${cur}, without what’s set aside`, `${cur} من غير اللي متشال`) : investAccountsList(state).length ? L(`${cur}, not counting your stocks`, `${cur} من غير الأسهم`) : L(`${cur} in all`, `${cur} في الإجمالي`),
     body: !cardAccounts.length ? <Foot top={0}>{L("Tap to add your first account", "دوس وضيف أول حساب")}</Foot> : <Cells look="sky" items={cardAccounts.map((a) => ({ name: live[a.id]?.name || a.name, v: live[a.id] ? live[a.id].value : accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }))} /> });
 
@@ -102,7 +104,7 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, ca
 
   {
     const other = assetsVal - gold, all = Math.max(1, Math.max(0, bal) + gold + Math.max(0, other));
-    out.push({ id: "worth", nav: "wealth", look: "teal", seal: "moire", label: "Net worth", name: L("Net worth", "صافي الثروة"), amount: bal + assetsVal - owed,
+    out.push({ id: "worth", nav: "wealth", look: "teal", seal: "moire", label: "My money", name: L("My money", "فلوسي"), amount: bal + assetsVal - owed,
       sub: owed > 0 ? L(`${cur}, after ${money(owed)} you owe`, `${cur} بعد ${money(owed)} عليك`) : L(`${cur} in all`, `${cur} في الإجمالي`),
       body: (<>
         <Bar look="teal" parts={[[(Math.max(0, bal) / all) * 100, ink("teal")], [(gold / all) * 100, "#C79A2B"], [(Math.max(0, other) / all) * 100, "#6FA99E"]]} />

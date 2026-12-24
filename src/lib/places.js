@@ -14,6 +14,6 @@ export const placesOf = () => [
   { id: "settings", name: L("Settings", "الإعدادات"), look: "sky", seal: "mark", about: L("Look, notifications, tools", "الشكل، الإشعارات، الأدوات"), open: ["settings", {}] },
 ];
 // Pages that now live inside a place: opening one from anywhere opens the place, at that part of it.
-const INSIDE = { wealth: ["money"], accounts: ["money", "spend"], investments: ["money", "inv"], month: ["spent"], upcoming: ["bills"], recurring: ["bills"], freedom: ["bills", "ends"] };
+const INSIDE = { wealth: ["money"], accounts: ["money", "spend"], investments: ["money", "inv"], month: ["spent"], upcoming: ["bills"], recurring: ["bills"] };
 export const placeFor = (id, params = {}) => { const p = INSIDE[id]; return p ? ["place", { id: p[0], ...(p[1] ? { start: p[1] } : {}), ...(params.key ? { month: params.key } : {}), name: placesOf().find((x) => x.id === p[0]).name }] : [id, params]; };
 export const placeOf = (id) => INSIDE[id]?.[0] || placesOf().find((x) => x.open[0] === id)?.id;

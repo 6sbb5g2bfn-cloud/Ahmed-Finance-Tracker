@@ -3,14 +3,14 @@ import { Moon, ChevronRight, Plus, Trash2, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, FREQUENCIES } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
-import { zakatConfig, zakatDate, zakatGold, computeZakat, defaultAssetMode, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
+import { zakatConfig, zakatDate, zakatGold, computeZakat, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
 import { L } from "../lib/i18n";
 import { fmtDate } from "../lib/utils";
 import { Moons, hijri } from "../components/HomeWallet";
 import { Num, Two, money } from "../components/Wallet";
 import { dot, plain } from "../components/Ledger";
 import ZakatPlace from "../places/zakat";
-import { Screen, SectionTitle, Card, Amount, IconBadge, FieldLabel, TextInput, PrimaryButton, GhostButton, CountUp } from "../components/ui";
+import { Screen, SectionTitle, Card, Amount, FieldLabel, TextInput, PrimaryButton, CountUp } from "../components/ui";
 
 function Toggle({ on, onChange }) {
   const t = useTheme();
@@ -146,7 +146,7 @@ export function ZakatCard({ state, fxRates, onOpen }) {
 }
 
 /* ---------- screen ---------- */
-export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay, group, onGroup }) {
+export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
   const t = useTheme();
   const cur = state.meta.currency;
   const cfg = zakatConfig(state);
@@ -225,8 +225,8 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay, group
       {line && <div className="flex justify-between" style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${t.line}`, fontSize: 15 }}><span>{line.amount < 0 ? L("Taken off", "بيتخصم") : L("Counts for you", "بيتحسب ليك")}</span><span style={{ fontWeight: 500 }}>{money(Math.abs(line.amount))}</span></div>}
       {r && line?.status?.needsEnd && <div style={{ fontSize: 13, color: t.red, marginTop: 8 }}>{L("Set its end date in Bills first.", "حدد نهايتها من الفواتير الأول.")}</div>}</div>;
   };
-  if (t.lux) return <ZakatPlace state={state} cfg={cfg} res={res} band={band} gold={gold} save={save} toggleIn={toggleIn} setRole={setRole} paid={paid} RoleBox={RoleBox} group={group} onGroup={onGroup}
-    pay={{ remaining, box: <PaymentsBox paid={paid} due={due} remaining={remaining} liveZakat={res.zakat} cur={cur} onRecord={recordPayment} onRemove={removePayment} onRecalc={() => savePaid({ ...paid, due: res.zakat, done: paid.total >= res.zakat - 0.5 })} /> }} />;
+  if (t.lux) return <ZakatPlace state={state} cfg={cfg} res={res} band={band} gold={gold} save={save} toggleIn={toggleIn} paid={paid} RoleBox={RoleBox}
+    pay={{ box: <PaymentsBox paid={paid} due={due} remaining={remaining} liveZakat={res.zakat} cur={cur} onRecord={recordPayment} onRemove={removePayment} onRecalc={() => savePaid({ ...paid, due: res.zakat, done: paid.total >= res.zakat - 0.5 })} /> }} />;
   return (
     <Screen band={band}>
       {!t.lux && <>
