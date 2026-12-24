@@ -50,7 +50,8 @@ import { feeEntry, feeOf, withFees } from "./lib/fees";
 import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
-import { addToPart, patchItem, potsOn, safetyPot, savedPots, setLooks, shareReturn, splitAccount, tr } from "./lib/pots";
+import { potPatch, deposits, logged, returnRows } from "./lib/potmoves";
+import { patchItem, potsOn, safetyPot, savedPots, setLooks, shareReturn, splitAccount, tr } from "./lib/pots";
 import { salaryExpected } from "./lib/home";
 import WrappedStory from "./components/WrappedStory";
 import Tour from "./components/Tour";
@@ -236,7 +237,7 @@ function FinanceApp({ userId, userEmail }) {
     setLink("");
     if (p.get("add")) setTxSheet({ mode: "add", data: null });
     if (p.get("open") === "wrapped") { setTxSheet(null); goTab("dashboard"); openWrapped(false); }
-    if (["letter", "bank", "upcoming", "month", "transactions"].includes(p.get("open"))) { setTxSheet(null); setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]); }
+    if (["letter", "bank", "upcoming", "month", "transactions", "funds"].includes(p.get("open"))) { setTxSheet(null); setNav([{ id: "dashboard" }, { id: p.get("open"), params: {} }]); }
     if (id) (async () => {
       const find = (st) => st.transactions.find((x) => x.id === id);
       const tx = find(appState) || find(await reload().catch(() => appState));
@@ -379,12 +380,7 @@ function FinanceApp({ userId, userEmail }) {
           if (tx.owed?.length || linked) await syncOwed(saved, (tx.owed || []).map((o) => ({ ...o, what: [saved.notes, ...clean.filter((it) => it.owedBy === o.person).map((it) => it.name)].filter(Boolean).join(L(", ", "، ")).slice(0, 160) })), linked);
         } catch (e) { errorToast(e); }
       }
-      // opened from a pot's "Add money" / "Take out": the pot moves by what really entered or left its account
-      if (!isEdit && txSheet?.pot) {
-        const { key, accId } = txSheet.pot;
-        const d = saved.toAccountId === accId ? saved.toAmount ?? saved.amount : saved.accountId === accId ? (saved.type === "income" ? saved.amount : -saved.amount - (itsFee?.amount || 0)) : 0;
-        if (d) handleSaveExtras({ funds: addToPart(savedPots(appState), key, d) }, true);
-      }
+      followPots([{ was: isEdit ? appState.transactions.find((x) => x.id === tx.id) : null, now: saved, pick: tx.pots, fee: tx.fee || 0, back: tx.back }]);
       // how far under (or over) the market it really was: the next one like it starts from there
       if (!isEdit && tx.learn && Math.abs(tx.learn.gap) <= 0.08) {
         const old = appState.meta.extras?.fxGap || {};
@@ -392,8 +388,27 @@ function FinanceApp({ userId, userEmail }) {
       }
       setTxSheet(null);
       if (!isEdit) { sounds.added(); notifyShared(saved); }
-      toast(isEdit ? "Transaction updated" : "Transaction added");
-    } catch (e) { errorToast(e); }
+      toast(tx.say || (isEdit ? "Transaction updated" : "Transaction added"));
+      return true;
+    } catch (e) { errorToast(e); return false; }
+  };
+  // Added to a pot on its own page: saved right there. New money goes under "Other" income.
+  const handlePotEntry = (tx) => {
+    const other = tx.type === "income" && appState.categories.find((c) => c.type === "income" && /^(أخرى|اخرى|دخل تاني|دخل آخر|others?( income)?)$/i.test(c.name.trim()));
+    return handleSaveTransaction(tx.type === "income" ? { ...tx, categoryId: other?.id || null } : tx);
+  };
+  // The pots follow what was recorded, changed or deleted; a deposit keeps the day it comes back.
+  const followPots = (changes) => {
+    const patch = potPatch(appState, changes) || {}, days = { ...deposits(appState) };
+    let dated = false;
+    for (const { was, now, back } of changes) {
+      const id = (now || was).id, next = !now ? null : back === undefined ? (was && days[id] ? null : undefined) : back;
+      if (next === undefined || (next || undefined) === days[id]) continue;
+      if (next) days[id] = next; else delete days[id];
+      dated = true;
+    }
+    if (dated) patch.deposits = days;
+    if (Object.keys(patch).length) handleSaveExtras(patch, true);
   };
   // A transfer was changed: its fee follows it, or goes.
   const syncFee = async (tx) => {
@@ -457,7 +472,7 @@ function FinanceApp({ userId, userEmail }) {
     try {
       await recordReturn(acc, amount);
       const pots = savedPots(appState), shares = shareReturn(appState, pots, acc.id, amount); // every pot in that account earned its part
-      if (shares !== pots) handleSaveExtras({ funds: shares }, true);
+      if (shares !== pots) handleSaveExtras({ funds: shares, potLog: logged(appState, returnRows(appState, acc.id, amount)) }, true);
       sounds.added(); toast(`+${fmtNum(amount)} return added`);
     } catch (e) { errorToast(e); }
   };
@@ -470,7 +485,7 @@ function FinanceApp({ userId, userEmail }) {
       for (const x of fresh) funds = [{ id: uid(), kind: "goal", name: [x.name, x.name], items: [{ name: [acc.name, acc.name], accountId: acc.id, account: acc.name, amount: x.value, thndr: x.name }] }, ...funds];
       const patch = { funds };
       if (stock) patch.investAccounts = { ...(appState.meta.extras?.investAccounts || {}), [stock.id]: { value: stock.value, ledger: accountBalance(appState, stock.id), date } };
-      if (as === "return") await recordReturn(acc, diff);
+      if (as === "return") { await recordReturn(acc, diff); patch.potLog = logged(appState, returnRows(appState, acc.id, diff)); }
       await handleSaveExtras(patch);
       setThndr(null); sounds.added();
       if (as === "out") setTxSheet({ mode: "add", data: { type: "expense", accountId: acc.id, amount: -diff, date, notes: "" } });
@@ -482,6 +497,8 @@ function FinanceApp({ userId, userEmail }) {
     try {
       for (const d of (appState.debts || []).filter((x) => x.transactionId === id && !x.payments.length)) { await db.deleteDebt(userId, d.id); removeFrom("debts", d.id); } // it was for this purchase
       await db.deleteTransaction(userId, id);
+      const gone = appState.transactions.find((x) => x.id === id);
+      if (gone) followPots([{ was: gone, now: null }]);
       setAppState((p) => ({ ...p, transactions: p.transactions.filter((x) => x.id !== id && x.feeFor !== id) })); // a transfer takes its fee with it
       setAppState((p) => ({ ...p, receiptItems: (p.receiptItems || []).filter((it) => it.transactionId !== id) }));
       setTxSheet(null);
@@ -507,6 +524,7 @@ function FinanceApp({ userId, userEmail }) {
       const rows = await db.createTransactions(userId, list);
       setAppState((p) => ({ ...p, transactions: [...p.transactions, ...rows] }));
       setTxSheet(null); sounds.added(); rows.forEach(notifyShared);
+      followPots(list.map((tx, i) => ({ now: rows[i], pick: tx.pots, fee: tx.fee || 0, back: tx.back || undefined })));
       for (const [i, tx] of list.entries()) if (tx.receiptItems?.length && rows[i]) { // a receipt scanned while changing one of them
         const items = await db.replaceReceiptItems(userId, rows[i].id, tx.receiptItems.filter((it) => it.name && Number.isFinite(Number(it.amount))).map((it) => ({ ...it, amount: Number(it.amount) })));
         setAppState((p) => ({ ...p, receiptItems: [...(p.receiptItems || []), ...items] }));
@@ -941,9 +959,13 @@ function FinanceApp({ userId, userEmail }) {
   const openPotForm = ({ item, dir, amount, spent, pot }) => {
     const acc = item.acc, name = tr(pot.name), other = partnerOf(acc, dir);
     const base = { amount, date: todayISO() };
-    setTxSheet({ mode: "add", pot: item.part ? { key: item.key, accId: acc.id } : null, data: spent ? { ...base, type: "expense", accountId: acc.id, notes: "" }
+    if (item.part) base.pots = { [dir]: pot.id };
+    setTxSheet({ mode: "add", data: spent ? { ...base, type: "expense", accountId: acc.id, notes: "" }
       : { ...base, type: "transfer", accountId: dir === "in" ? other : acc.id, toAccountId: dir === "in" ? acc.id : other, notes: dir === "in" ? L(`To ${name}`, `لصندوق ${name}`) : L(`From ${name}`, `من صندوق ${name}`) } });
   };
+
+  // Two pots that don't share an account: the money really moves, so it's a transfer.
+  const openPotTransfer = ({ from, to, amount }) => setTxSheet({ mode: "add", data: { type: "transfer", amount, date: todayISO(), accountId: from.acc.id, toAccountId: to.acc.id, notes: "", pots: { ...(from.part ? { out: from.potId } : {}), ...(to.part ? { in: to.potId } : {}) } } });
 
   /* ---- categories ---- */
   const handleAddCategory = async (name, type, parentId = null) => {
@@ -1166,8 +1188,8 @@ function FinanceApp({ userId, userEmail }) {
           {activeTab === "emergency" && <EmergencyFundScreen state={appState} fxRates={fxRates}
             onEditSetup={() => setEfSetupOpen(true)} onAddMoney={openEmergencyTopUp}
             onSaveConfig={(cfg) => handleSaveEmergency(cfg)} onOpenTx={openEditTx} />}
-          {activeTab === "funds" && <PotsScreen key={route.params?.open || "all"} openId={route.params?.open} state={appState} fxRates={fxRates} onForm={openPotForm}
-            onSave={(f, msg) => { handleSaveExtras({ funds: f }); toast(msg); }} onSaveBills={(b) => handleSaveExtras({ potBills: b }, true)}
+          {activeTab === "funds" && <PotsScreen key={route.params?.open || "all"} openId={route.params?.open} state={appState} fxRates={fxRates} onForm={openPotForm} onBetween={openPotTransfer} onOpenTx={openEditTx} onEntry={handlePotEntry} onOpen={(id) => navigate("funds", { open: id, name: tr(savedPots(appState).find((x) => x.id === id)?.name) })}
+            onSave={(f, msg, log) => { handleSaveExtras({ funds: f, ...(log ? { potLog: log } : {}) }); toast(msg); }} onSaveBills={(b) => handleSaveExtras({ potBills: b }, true)}
             onThndr={pickThndr} onTypeThndr={() => setThndr({ file: null })} />}
           {activeTab === "plans" && <PlansScreen state={appState} fxRates={fxRates} onOpen={(id, name, draw) => navigate("plan", { id, ...(name ? { name } : {}), ...(draw ? { draw: true } : {}) })} />}
           {activeTab === "plan" && <PlanPage key={route.params?.id} state={appState} fxRates={fxRates} id={route.params?.id} draw={!!route.params?.draw}
@@ -1231,7 +1253,7 @@ function FinanceApp({ userId, userEmail }) {
           </Sheet>
           <Sheet open={!!txSheet} onClose={() => setTxSheet(null)} title={txSheet?.mode === "day" ? L("Add the whole day", "ضيف اليوم كله") : txSheet?.mode === "edit" ? "Edit transaction" : "Add transaction"}>
             {txSheet?.mode === "day" && <DayAdd state={appState} fxRates={fxRates} userId={userId} first={txSheet.day} onSave={handleSaveDay} />}
-            {txSheet && txSheet.mode !== "day" && <TransactionForm onMany={txSheet.pot ? null : (entries, said) => setTxSheet({ mode: "day", day: { entries, said } })} state={appState} fxRates={fxRates} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
+            {txSheet && txSheet.mode !== "day" && <TransactionForm onMany={txSheet.data?.pots ? null : (entries, said) => setTxSheet({ mode: "day", day: { entries, said } })} state={appState} fxRates={fxRates} userId={userId} initial={txSheet.data} isNew={txSheet.mode === "add"} onSave={handleSaveTransaction} onDelete={handleDeleteTransaction} onCancel={() => setTxSheet(null)} />}
           </Sheet>
 
           <Sheet open={!!accSheet} onClose={() => setAccSheet(null)} title={accSheet?.mode === "edit" ? "Edit account" : "Add account"}>

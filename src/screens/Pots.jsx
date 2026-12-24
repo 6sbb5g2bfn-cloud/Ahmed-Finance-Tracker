@@ -1,19 +1,21 @@
-import { useMemo, useState } from "react";
-import { Check, Pencil, Plus, ScanLine, Trash2, GalleryVerticalEnd } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Check, Plus, ScanLine, Trash2, GalleryVerticalEnd } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, uid } from "../lib/utils";
 import { L, isAr } from "../lib/i18n";
-import { computePots, savedPots, addToPart, patchItem, goalPlan, livingPlan, nextBills, billIds, tr, POT_LOOKS } from "../lib/pots";
+import { computePots, savedPots, addToPart, goalPlan, livingPlan, nextBills, billIds, tr, POT_LOOKS } from "../lib/pots";
 import { Screen, Sheet, EmptyState, FieldLabel, TextInput, SelectPills, PrimaryButton, ConfirmDialog } from "../components/ui";
-import { Seal, Bar, Two, Num, money, ltr, cardBg, CARD_EDGE, EASE } from "../components/Wallet";
+import { logged, tiles } from "../lib/potmoves";
+import PotPage from "../components/PotPage";
+import { AmountInput } from "../components/Calc";
+import { Bar, Two, Num, money, ltr, cardBg, EASE } from "../components/Wallet";
 
-/* الصناديق — what your money is for, as a wallet you open one card at a time.
+/* الصناديق — what your money is for, as tiles: the bigger the tile, the more it holds.
    Moving money between two pots of the same account only changes the split;
    anything that enters or leaves the account opens the normal add form, and
    the pot follows once it's saved. The figures come from lib/pots.js. */
 
-const HEAD = 62, LAP = 30; // what shows of a closed card, and how far the next one covers it
 const monthYear = (key) => fmtDate(`${key}-01`, { month: "short", year: "numeric" });
 const num = (v) => { const n = parseFloat(String(v).replace(/,/g, "")); return Number.isFinite(n) && n >= 0 ? n : 0; };
 const withCur = (v, c, main) => `${fmtNum(v)}${c === main ? "" : ` ${c}`}`;
@@ -24,12 +26,6 @@ const inUse = (pot) => { const full = pot.items.filter((it) => it.main > 0); ret
 const PAYERS = { jamiya: ["the jam’iya payout", "قبض الجمعية"], salary: ["the salary", "المرتب"] };
 const payerName = (by, pots) => (PAYERS[by] ? tr(PAYERS[by]) : tr(pots.find((p) => `pot:${p.id}` === by)?.name) || "");
 
-function statOf(pot) {
-  if (pot.kind === "living") return L("to live on", "للمعيشة");
-  if (pot.kind === "invest") return inUse(pot);
-  if (pot.pct == null) return "";
-  return pot.pct >= 1 ? L("full", "كامل") : `${Math.min(99, Math.round(pot.pct * 100))}%`;
-}
 function subOf(pot, cur) {
   const note = pot.note ? ` ${tr(pot.note)}` : "";
   if (pot.kind === "living") return L(`${cur} to live on`, `${cur} للمعيشة`);
@@ -46,7 +42,6 @@ function GoalBody({ pot, state, fxRates }) {
   const cur = state.meta.currency, k = POT_LOOKS[pot.look], p = goalPlan(pot, state, fxRates);
   const each = both(p.monthly.map((m) => `${fmtNum(m.amount)} ${m.currency}`));
   const goal = money(pot.goal);
-  const places = pot.items.filter((it) => it.main > 0);
   return (
     <>
       {p.dots.count > 1
@@ -61,26 +56,7 @@ function GoalBody({ pot, state, fxRates }) {
           : L(`At ${each} a month it reaches ${goal} in ${monthYear(p.reach)}.${p.need ? ` To get there by ${monthYear(pot.by)} it needs ${money(p.need)} ${cur} a month.` : ""}`,
               `بـ ${each} في الشهر هيوصل ${goal} في ${monthYear(p.reach)}.${p.need ? ` علشان يلحق ${monthYear(pot.by)} محتاج ${money(p.need)} ${cur} في الشهر.` : ""}`)}
       </Text>
-      {places.length > 1 && <div className="text-[12px] leading-4 mt-2" style={{ color: k.sub }}>{places.map((it) => `${withCur(Math.round(it.value), it.currency, cur)} ${L("in", "في")} ${tr(it.name)}`).join(t.lux ? L(", ", "، ") : " · ")}</div>}
     </>
-  );
-}
-
-function RowsBody({ pot, cur }) {
-  const k = POT_LOOKS[pot.look], n = pot.items.length;
-  return (
-    <div className="grid text-[13px]" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto", columnGap: 0 }}>
-      {pot.items.map((it, i) => {
-        const cell = { minHeight: 34, display: "flex", alignItems: "center", borderBottom: i === n - 1 ? "none" : `1px solid ${k.ink}1F` };
-        const note = pot.kind === "safety" || !(it.monthly > 0) ? (it.target > 0 ? L(`of ${withCur(it.target, it.currency, cur)}`, `من ${withCur(it.target, it.currency, cur)}`) : "")
-          : L(`+${withCur(it.monthly, it.currency, cur)} a month`, `${ltr(`+${withCur(it.monthly, it.currency, cur)}`)} في الشهر`);
-        return [
-          <span key={it.key + "n"} style={cell}><bdi className="truncate">{tr(it.name)}</bdi></span>,
-          <span key={it.key + "v"} className="font-semibold justify-end" style={{ ...cell, paddingInlineStart: 12 }}><Num>{money(it.value)}</Num></span>,
-          <span key={it.key + "t"} className="justify-end text-end gap-1.5" style={{ ...cell, paddingInlineStart: 16, color: k.sub }}>{note}{pot.byParts && it.target > 0 && it.value >= it.target && <Check size={14} strokeWidth={2.6} color={k.ink} aria-label={L("reached", "وصل")} />}</span>,
-        ];
-      })}
-    </div>
   );
 }
 
@@ -103,88 +79,95 @@ function LivingBody({ pot, state }) {
   );
 }
 
-function PotCard({ pot, open, first, last, onToggle, state, fxRates, onMove, onEdit }) {
-  const cur = state.meta.currency, k = POT_LOOKS[pot.look];
-  const fade = (on) => ({ opacity: on ? 1 : 0, transition: "opacity .3s" });
-  const btn = "h-11 rounded-[14px] text-[14px] font-semibold active:opacity-70";
+/* ---------- the pots, each as big as what it holds ---------- */
+function lineOf(pot, state) { // what a tile says under its name
+  if (pot.kind === "living") { const p = livingPlan(state, pot.held); return pot.held < 0 ? L("short", "ناقص") : p.until ? L(`until ${fmtDate(p.until)}`, `تكفي لـ ${fmtDate(p.until)}`) : L("to live on", "للمعيشة"); }
+  if (pot.pct == null || pot.kind === "invest") return "";
+  return pot.pct >= 1 ? L("full", "كامل") : pot.kind === "safety" ? L(`${Math.min(99, Math.round(pot.pct * 100))}% ready`, `جاهز ${ltr(`${Math.min(99, Math.round(pot.pct * 100))}%`)}`) : L(`${Math.round(pot.pct * 100)}% of ${money(pot.goal)}`, `${ltr(`${Math.round(pot.pct * 100)}%`)} من ${money(pot.goal)}`);
+}
+
+/* Tap one to open it. Hold one, drag it onto another, and the money moves between them. */
+function TileBoard({ list, state, onOpen, onDrop }) {
+  const t = useTheme(), box = useRef(null), press = useRef(null), dragged = useRef(false);
+  const [w, setW] = useState(361), [drag, setDrag] = useState(null); // drag: { id, x, y, over }
+  useLayoutEffect(() => {
+    const el = box.current, see = () => el && setW(el.clientWidth);
+    see();
+    const ro = window.ResizeObserver && new ResizeObserver(see); ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+  const n = list.length, h = n < 3 ? 210 : n < 5 ? 340 : n < 7 ? 460 : 600;
+  const order = [...list].sort((a, b) => b.held - a.held), at = useMemo(() => tiles(order.map((p) => ({ id: p.id, size: p.held })), w, h), [w, h, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spot = (e) => { const r = box.current.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const under = (q, id) => list.find((p) => p.id !== id && at[p.id] && q.x >= at[p.id].x && q.x <= at[p.id].x + at[p.id].w && q.y >= at[p.id].y && q.y <= at[p.id].y + at[p.id].h)?.id || null;
+  // While a tile is held the page must not scroll under it (iPhone only listens to a non-passive one).
+  const live = useRef(null); live.current = drag;
+  useEffect(() => { const el = box.current, stop = (e) => { if (live.current) e.preventDefault(); }; el.addEventListener("touchmove", stop, { passive: false }); return () => el.removeEventListener("touchmove", stop); }, []);
+  const letGo = () => { clearTimeout(press.current?.timer); press.current = null; };
+  useEffect(() => letGo, []);
+  const down = (id) => (e) => {
+    if (n < 2 || (e.pointerType === "mouse" && e.button)) return;
+    dragged.current = false;
+    const el = e.currentTarget, pid = e.pointerId, q = spot(e);
+    press.current = { q, timer: setTimeout(() => { dragged.current = true; try { el.setPointerCapture(pid); } catch { /* let go already */ } navigator.vibrate?.(12); setDrag({ id, ...q, over: null }); }, 260) };
+  };
+  const move = (e) => {
+    const q = spot(e);
+    if (drag) setDrag({ ...drag, ...q, over: under(q, drag.id) });
+    else if (press.current && Math.hypot(q.x - press.current.q.x, q.y - press.current.q.y) > 9) letGo(); // a scroll, not a hold
+  };
+  const up = () => { letGo(); if (drag) { if (drag.over) onDrop(drag.id, drag.over); setDrag(null); } };
+  const held = drag && list.find((p) => p.id === drag.id), over = drag?.over && list.find((p) => p.id === drag.over);
   return (
-    <section className="relative rounded-[24px]" style={{ marginTop: first ? 0 : -LAP, paddingBottom: last ? 0 : LAP, background: cardBg(pot.look), color: k.ink, boxShadow: CARD_EDGE }}>
-      <div className="absolute pointer-events-none" style={{ insetInlineEnd: 16, top: 16, ...fade(open) }}><Seal kind={pot.medal} color={k.line} size={88} /></div>
-      <button onClick={onToggle} aria-expanded={open} className="relative w-full flex items-center justify-between gap-3 text-start" style={{ height: HEAD, padding: "0 18px" }}>
-        <span className="flex-1 min-w-0 flex items-baseline gap-2"><span className="shrink-0 max-w-full truncate text-[16px] font-semibold"><bdi>{tr(pot.name)}</bdi></span>
-          <span className="min-w-0 truncate text-[12.5px] font-medium" style={{ color: k.sub, ...fade(!open) }}>{statOf(pot)}</span></span>
-        <Num className="text-[17px] font-bold shrink-0" style={fade(!open)}>{money(pot.held)}</Num>
-      </button>
-      <div className="grid motion-reduce:!transition-none" style={{ gridTemplateRows: open ? "1fr" : "0fr", marginTop: open ? -11 : 0, transition: `grid-template-rows .45s ${EASE}, margin-top .45s ${EASE}` }}>
-        <div className="overflow-hidden min-h-0" style={{ visibility: open ? "visible" : "hidden", opacity: open ? 1 : 0, transition: `opacity .3s, visibility 0s ${open ? "0s" : ".45s"}` }}>
-          <div style={{ padding: "0 18px 20px" }}>
-            <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 36, lineHeight: "40px", letterSpacing: -1 }}><Num>{money(pot.held)}</Num></div>
-            <div className="text-[13px]" style={{ lineHeight: "18px", marginTop: 2, color: k.sub, maxWidth: "calc(100% - 100px)" }}>{subOf(pot, cur)}</div>
-            <div style={{ marginTop: 20 }}>
-              {pot.kind === "living" ? <LivingBody pot={pot} state={state} /> : pot.kind === "goal" ? <GoalBody pot={pot} state={state} fxRates={fxRates} /> : <RowsBody pot={pot} cur={cur} />}
-            </div>
-            <div className="flex gap-2" style={{ marginTop: 20 }}>
-              <button onClick={() => onMove("in")} className={`flex-1 ${btn}`} style={{ background: k.ink, color: "#fff" }}>{L("Add money", "حط فلوس")}</button>
-              <button onClick={() => onMove("out")} className={`flex-1 ${btn}`} style={{ background: "rgba(255,255,255,.6)", color: k.ink }}>{L("Take out", "اسحب")}</button>
-              <button onClick={onEdit} aria-label={L(`Edit ${tr(pot.name)}`, `عدّل ${tr(pot.name)}`)} className={`flex items-center justify-center ${btn}`} style={{ width: 44, background: "rgba(255,255,255,.6)", color: k.ink }}><Pencil size={16} /></button>
-            </div>
-          </div>
-        </div>
+    <>
+      <div ref={box} className="relative" style={{ height: h, touchAction: "pan-y" }}>
+        {list.map((p) => {
+          const r = at[p.id], k = POT_LOOKS[p.look], big = r.w > 168 && r.h > 120, mid = r.w > 104, low = r.h < 106, line = low ? "" : lineOf(p, state), hot = drag?.over === p.id;
+          return (
+            <button key={p.id} onClick={() => { if (!dragged.current) onOpen(p.id); dragged.current = false; }} onPointerDown={down(p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { letGo(); setDrag(null); }} onContextMenu={(e) => e.preventDefault()}
+              className="absolute flex flex-col justify-between text-start select-none motion-reduce:!transition-none" aria-label={`${tr(p.name)}, ${money(p.held)}`}
+              style={{ left: r.x, top: r.y, width: r.w, height: r.h, padding: mid ? 14 : 11, borderRadius: 20, background: cardBg(p.look), color: k.ink, WebkitTouchCallout: "none", touchAction: "pan-y",
+                boxShadow: hot ? `0 0 0 3px ${k.ink}` : "inset 0 1px 0 rgba(255,255,255,.75)", opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
+                transition: `left .5s ${EASE}, top .5s ${EASE}, width .5s ${EASE}, height .5s ${EASE}, opacity .2s, transform .2s, box-shadow .2s` }}>
+              <span className="block min-w-0 w-full">
+                <span className="block font-semibold" style={{ fontSize: mid ? 14.5 : 13.5, lineHeight: "19px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}><bdi>{tr(p.name)}</bdi></span>
+                {line && <span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: k.sub }}>{line}</span>}
+              </span>
+              <span className="block w-full">
+                <Num className="block truncate" style={{ textAlign: isAr() ? "right" : "left", fontFamily: FONT_NUM, fontWeight: big || r.w > 130 ? NUM_WEIGHT : 500, fontSize: low ? 18 : big ? 30 : r.w > 130 ? 25 : mid ? 18.5 : 16, lineHeight: 1.25, letterSpacing: big ? -0.8 : -0.2 }}>{money(p.held)}</Num>
+                {!low && p.kind !== "invest" && p.kind !== "living" && p.pct != null && <span className="block rounded-full overflow-hidden" style={{ height: 4, marginTop: 8, background: k.ink + "26" }}><span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, p.pct * 100))}%`, background: k.ink, transition: "width .6s" }} /></span>}
+              </span>
+            </button>
+          );
+        })}
+        {held && <div className="absolute pointer-events-none px-4 rounded-full flex items-center text-[14px] font-semibold" style={{ zIndex: 2, height: 44, left: Math.min(Math.max(drag.x, 60), w - 60), top: drag.y - 64, transform: "translateX(-50%)", background: t.ink, color: t.dark ? t.bg : "#fff", boxShadow: "0 10px 24px -8px rgba(15,25,40,.5)", whiteSpace: "nowrap" }}><bdi>{tr(held.name)}</bdi></div>}
       </div>
-    </section>
+      {n > 1 && <div className="mt-3 text-center text-[13px]" style={{ color: t.textSoft, lineHeight: "19px", minHeight: 38 }}>
+        {!drag ? L("Tap a pot to add to it and see its details. To move money, hold it and drag it onto another.", "اضغط على صندوق تضيف فيه وتشوف تفاصيله. ولو عايز تنقل، امسكه واسحبه على صندوق تاني.")
+          : over ? L(<>Let go to move money to <b style={{ color: t.text }}><bdi>{tr(over.name)}</bdi></b>.</>, <>سيبه تنقل فلوس لـ <b style={{ color: t.text }}><bdi>{tr(over.name)}</bdi></b>.</>) : L("Drag it onto the pot the money goes to.", "اسحبه على الصندوق اللي الفلوس رايحاله.")}</div>}
+    </>
   );
 }
 
-/* ---------- add money / take out ---------- */
-function MoveMoney({ pot, dir, pots, state, onSave, onForm }) {
-  const t = useTheme();
-  const main = state.meta.currency, into = dir === "in";
-  const items = pot.items.filter((it) => !it.missing);
-  const [key, setKey] = useState((items.find((it) => it.part) || items[0])?.key);
-  const it = items.find((x) => x.key === key);
-  const mates = it?.part ? pots.filter((p) => p.id !== pot.id).flatMap((p) => p.items.filter((x) => x.part && x.acc.id === it.acc.id).map((x) => ({ ...x, pot: p }))) : [];
-  const first = () => mates.find((m) => m.rest)?.key || mates[0]?.key || "account";
-  const [picked, setPicked] = useState(null);
-  const other = picked && (mates.some((m) => m.key === picked) || ["account", "spent"].includes(picked)) ? picked : first();
-  const [amt, setAmt] = useState(into && it?.monthly > 0 ? String(it.monthly) : "");
-  if (!it) return <div className="text-[13px] py-4" style={{ color: t.textSoft }}>{L("Link this pot to an account first (the pencil on its card).", "اربط الصندوق بحساب الأول (القلم اللي على الكارت).")}</div>;
-  const v = num(amt), loose = !it.acc, mate = mates.find((m) => m.key === other);
-  const source = into ? mate : it; // where the money comes out of, when that's a pot
-  const short = source && v > Math.max(0, source.value) + 0.005;
-  const label = loose ? (into ? L("Add", "ضيف") : L("Take out", "اسحب")) : mate ? L("Move", "انقل") : L("Continue", "كمّل");
-  const go = () => {
-    const funds = savedPots(state), d = into ? v : -v;
-    if (loose) return onSave(patchItem(funds, it.key, (x) => ({ ...x, fixed: Math.max(0, num(x.fixed) + d) })));
-    if (mate) return onSave(addToPart(addToPart(funds, it.key, d), mate.key, -d));
-    return onForm({ item: it, dir, amount: v, spent: other === "spent", pot });
-  };
-  const option = (id, name, value) => (
-    <button key={id} onClick={() => setPicked(id)} aria-pressed={other === id} className="l-option w-full flex items-center justify-between gap-3 px-3.5 text-start active:opacity-70" style={{ minHeight: 46, borderRadius: 14, border: `1.5px solid ${other === id ? t.ink : t.line}`, background: t.card }}>
-      <span className="text-[14px] font-medium truncate"><bdi>{name}</bdi></span>
-      <span className="flex items-center gap-2 shrink-0 text-[13px]" style={{ color: t.textSoft }}>{value != null && <Num>{money(value)}</Num>}{other === id && <Check size={16} color={t.ink} strokeWidth={2.6} />}</span>
-    </button>
-  );
+/* ---------- dropped one pot on another: how much? ---------- */
+function DropMove({ from: a, to: b, state, onSave, onBetween }) {
+  const t = useTheme(), main = state.meta.currency, [amt, setAmt] = useState(""), v = num(amt);
+  const pair = a.items.flatMap((x) => b.items.filter((y) => x.part && y.part && x.acc.id === y.acc.id).map((y) => [x, y]))[0];
+  const x = pair ? pair[0] : a.items.find((it) => it.acc && it.value > 0) || a.items.find((it) => it.acc), y = pair ? pair[1] : b.items.find((it) => it.acc);
+  if (!x || !y) return <div data-no-tr className="text-[14px] pb-4" style={{ color: t.textSoft, lineHeight: "21px" }}>{L(`${tr((x ? b : a).name)} isn’t linked to an account. Open it, then Edit, to link it.`, `${tr((x ? b : a).name)} مش مربوط بحساب. افتحه وبعدين عدّل عشان تربطه.`)}</div>;
+  const cur = x.currency, short = v > Math.max(0, x.value) + 0.005, inMain = (it, d) => d * (it.currency === main ? 1 : it.value ? it.main / it.value : 0);
+  const change = (p, it, d) => <div className="flex items-center justify-between gap-3 text-[14.5px]" style={{ minHeight: 34 }}><span className="flex items-center gap-2 min-w-0"><span className="rounded-[4px] shrink-0" style={{ width: 13, height: 13, background: POT_LOOKS[p.look].line }} /><bdi className="truncate">{tr(p.name)}</bdi></span>
+    <span className="shrink-0" style={{ color: t.textSoft }}><Num>{money(p.held)}</Num>{v > 0 && (pair || it === x) && <> {isAr() ? "←" : "→"} <Num style={{ color: t.text, fontWeight: 500 }}>{money(p.held + inMain(it, d))}</Num></>}</span></div>;
   return (
     <div data-no-tr>
-      {items.length > 1 && <div className="mb-4"><FieldLabel>{L("Which part", "أنهي جزء")}</FieldLabel>
-        <SelectPills options={items.map((x) => ({ id: x.key, label: tr(x.name) }))} value={key} onChange={(k) => { const n = items.find((x) => x.key === k); setKey(k); setPicked(null); setAmt(into && n.monthly > 0 ? String(n.monthly) : ""); }} /></div>}
-      <FieldLabel>{L(`Amount (${it.currency})`, `المبلغ (${it.currency})`)}</FieldLabel>
-      <TextInput type="text" inputMode="decimal" value={amt} onChange={setAmt} placeholder="0" calc />
-      <div className="mt-1.5 text-[12px]" style={{ color: short ? t.red : t.textSoft }}>
-        {short ? L(`There’s only ${money(Math.max(0, source.value))} in ${tr(source.pot ? source.pot.name : it.name)}`, `فيه بس ${money(Math.max(0, source.value))} في ${tr(source.pot ? source.pot.name : it.name)}`)
-          : L(`${withCur(Math.round(it.value), it.currency, main)} in it now${v > 0 ? `, ${money(it.value + (into ? v : -v))} after` : ""}`, `فيه دلوقتي ${withCur(Math.round(it.value), it.currency, main)}${v > 0 ? `، وبعدها ${money(it.value + (into ? v : -v))}` : ""}`)}
+      <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${short ? t.red : t.lineStrong}` }}>
+        <AmountInput autoFocus value={amt} onChange={setAmt} placeholder="0" aria-label={L("Amount", "المبلغ")} className="flex-1 min-w-0 bg-transparent outline-none py-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 38, lineHeight: "48px", color: t.text }} />
+        <span className="text-[14px]" style={{ color: t.textSoft }}>{cur}</span>
       </div>
-      {!loose && (
-        <div className="mt-4"><FieldLabel>{into ? L("Where from", "منين") : L("Where to", "على فين")}</FieldLabel>
-          <div className="l-options flex flex-col gap-2">
-            {mates.map((m) => option(m.key, tr(m.pot.name), m.value))}
-            {option("account", L("Another account", "حساب تاني"))}
-            {!into && option("spent", L("I spent it", "صرفتهم"))}
-          </div>
-          <div className="mt-2 text-[11.5px]" style={{ color: t.textFaint }}>{mate ? L(`Both pots are in ${it.acc.name}, so no money leaves it.`, `الصندوقين في ${it.acc.name}، فمفيش فلوس بتخرج منه.`) : L("Opens the add form, filled in. The pot changes once you save it.", "هيفتح شاشة الإضافة جاهزة، والصندوق يتغيّر لما تحفظ.")}</div>
-        </div>
-      )}
-      <div className="mt-5"><PrimaryButton full disabled={!(v > 0) || !!short} onClick={go}>{label}{v > 0 && (mate || loose) ? <Num>{fmtNum(v)}</Num> : null}</PrimaryButton></div>
+      <div className="mt-3">{change(a, x, -v)}{change(b, y, v)}</div>
+      <div className="mt-1 text-[13px]" style={{ minHeight: 19, lineHeight: "19px", color: short ? t.red : t.textSoft }}>{short ? L(`There’s only ${withCur(Math.round(Math.max(0, x.value)), cur, main)} there.`, `فيه ${withCur(Math.round(Math.max(0, x.value)), cur, main)} بس.`)
+        : pair ? L(`Both are in ${x.acc.name}, so no money leaves it.`, `الاتنين في ${x.acc.name}، فمفيش فلوس بتخرج منه.`) : L("They’re kept in different accounts, so next you record the transfer.", "كل واحد في حساب مختلف، فالخطوة الجاية تسجّل التحويل.")}</div>
+      <div className="mt-4"><PrimaryButton full disabled={!(v > 0) || short} onClick={() => (pair ? onSave(addToPart(addToPart(savedPots(state), x.key, -v), y.key, v), { id: uid(), from: a.id, to: b.id, amount: v, cur, acc: x.acc.id }) : onBetween({ from: { ...x, potId: a.id }, to: { ...y, potId: b.id }, amount: v }))}>{pair ? L("Move", "انقل") : L("Continue", "كمّل")}{pair && v > 0 ? <Num> {fmtNum(v)}</Num> : null}</PrimaryButton></div>
     </div>
   );
 }
@@ -329,15 +312,14 @@ function BillForm({ bill, bills, pots, state, onSave, onOpen }) {
   );
 }
 
-export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm, onThndr, onTypeThndr, openId }) {
+export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm, onBetween, onEntry, onOpen, onOpenTx, onThndr, onTypeThndr, openId }) {
   const t = useTheme();
   const { list, splits, total } = useMemo(() => computePots(state, fxRates), [state, fxRates]);
   const bills = useMemo(() => nextBills(state), [state]);
   const cur = state.meta.currency, split = splits[0];
-  const [open, setOpen] = useState(() => openId || (list.find((p) => p.kind === "goal") || list[0])?.id || null);
   const [sheet, setSheet] = useState(null); // { type: "move"|"edit"|"new"|"bill", … }
   const close = () => setSheet(null);
-  const at = list.find((p) => p.id === sheet?.id);
+  const at = list.find((p) => p.id === sheet?.id), potName = (id) => tr(list.find((p) => p.id === id)?.name);
   const raw = savedPots(state);
 
   // Saving a pot: if it now takes "what's left" of an account, the pot that did keeps today's amount.
@@ -349,7 +331,7 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
       return { ...x, amount: Math.max(0, now.value) };
     }) });
     const funds = raw.some((p) => p.id === next.id) ? raw.map(settle) : [next, ...raw.map(settle)];
-    onSave(funds, L("Pot saved", "الصندوق اتحفظ")); setOpen(next.id); close();
+    onSave(funds, L("Pot saved", "الصندوق اتحفظ")); close();
   };
   const blank = (rest) => {
     const acc = split?.acc || state.accounts.find((a) => a.status === "active");
@@ -367,6 +349,22 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
     </Screen>
   );
 
+  const editSheet = (
+      <Sheet open={sheet?.type === "edit" && !!at} onClose={close} title={at ? L(`Edit ${tr(at.name)}`, `عدّل ${tr(at.name)}`) : ""}>
+        {sheet?.type === "edit" && at && <PotForm key={at.id} pot={{ ...at, raw: raw.find((p) => p.id === at.id) }} pots={list} state={state} onSave={savePot} onDelete={() => { onSave(raw.filter((p) => p.id !== at.id), L("Pot deleted", "الصندوق اتحذف")); close(); }} />}
+      </Sheet>
+  );
+  const opened = openId && list.find((p) => p.id === openId);
+  if (opened) return (
+    <Screen>
+      <PotPage pot={opened} pots={list} state={state} fxRates={fxRates} sub={subOf(opened, cur)} onEdit={() => setSheet({ type: "edit", id: opened.id })} onOpenTx={onOpenTx} onEntry={onEntry}
+        onFunds={(f, log, msg) => onSave(f, msg, log)} onSpend={({ item, amount, pot }) => onForm({ item, dir: "out", amount, spent: true, pot })}>
+        {opened.kind === "living" ? <LivingBody pot={opened} state={state} /> : opened.kind === "goal" ? <GoalBody pot={opened} state={state} fxRates={fxRates} /> : opened.pct != null && opened.kind === "safety" ? <Bar look={opened.look} parts={[[Math.min(1, opened.pct) * 100, POT_LOOKS[opened.look].ink]]} /> : null}
+      </PotPage>
+      {editSheet}
+    </Screen>
+  );
+
   return (
     <Screen>
       <div className="px-4 pt-2 flex items-center justify-between gap-3" data-no-tr style={{ minHeight: 54 }}>
@@ -378,11 +376,10 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
       </div>
 
       <div className="px-4 mt-3.5" data-no-tr>
-        {list.map((p, i) => <PotCard key={p.id} pot={p} open={open === p.id} first={i === 0} last={i === list.length - 1} state={state} fxRates={fxRates}
-          onToggle={() => setOpen(open === p.id ? null : p.id)} onMove={(dir) => setSheet({ type: "move", id: p.id, dir })} onEdit={() => setSheet({ type: "edit", id: p.id })} />)}
+        <TileBoard list={list} state={state} onOpen={onOpen} onDrop={(from, to) => setSheet({ type: "move", from, to })} />
 
         {splits.filter((s) => Math.abs(s.free) >= 1).map((s) => (
-          <button key={s.acc.id} onClick={() => (s.free > 0 ? setSheet({ type: "new", rest: s.free }) : setSheet({ type: "edit", id: open || list[0].id }))} className="mt-4 w-full rounded-[22px] px-[18px] py-3 flex items-center justify-between gap-3 text-start active:opacity-70" style={{ border: `1.5px dashed ${t.lineStrong}` }}>
+          <button key={s.acc.id} onClick={() => (s.free > 0 ? setSheet({ type: "new", rest: s.free }) : setSheet({ type: "edit", id: (list.find((p) => p.items.some((it) => it.part && !it.rest && it.acc?.id === s.acc.id)) || list[0]).id }))} className="mt-4 w-full rounded-[22px] px-[18px] py-3 flex items-center justify-between gap-3 text-start active:opacity-70" style={{ border: `1.5px dashed ${t.lineStrong}` }}>
             <span className="text-[13px]">{s.free > 0 ? L(`${money(s.free)} in ${s.acc.name} isn’t in any pot`, `${money(s.free)} في ${s.acc.name} مش في أي صندوق`) : L(`The pots hold ${money(-s.free)} more than ${s.acc.name} has`, `الصناديق فيها ${money(-s.free)} أكتر من اللي في ${s.acc.name}`)}</span>
             <span className="text-[13px] font-semibold shrink-0" style={{ color: t.ink }}>{s.free > 0 ? L("Make a pot", "اعمل صندوق") : L("Fix", "صلّح")}</span>
           </button>
@@ -411,12 +408,10 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
         </div>
       </div>
 
-      <Sheet open={sheet?.type === "move" && !!at} onClose={close} title={at ? (sheet.dir === "in" ? L(`Add money to ${tr(at.name)}`, `حط فلوس في ${tr(at.name)}`) : L(`Take out of ${tr(at.name)}`, `اسحب من ${tr(at.name)}`)) : ""}>
-        {sheet?.type === "move" && at && <MoveMoney pot={at} dir={sheet.dir} pots={list} state={state} onSave={(f) => { onSave(f, L("Moved ✓", "اتنقلت ✓")); close(); }} onForm={(x) => { close(); onForm(x); }} />}
+      <Sheet open={sheet?.type === "move"} onClose={close} title={sheet?.type === "move" ? L(`${potName(sheet.from)} to ${potName(sheet.to)}`, `من ${potName(sheet.from)} لـ ${potName(sheet.to)}`) : ""}>
+        {sheet?.type === "move" && <DropMove from={list.find((p) => p.id === sheet.from)} to={list.find((p) => p.id === sheet.to)} state={state} onSave={(f, row) => { onSave(f, L("Moved ✓", "اتنقلت ✓"), logged(state, [row])); close(); }} onBetween={(x) => { close(); onBetween(x); }} />}
       </Sheet>
-      <Sheet open={sheet?.type === "edit" && !!at} onClose={close} title={at ? L(`Edit ${tr(at.name)}`, `عدّل ${tr(at.name)}`) : ""}>
-        {sheet?.type === "edit" && at && <PotForm key={at.id} pot={{ ...at, raw: raw.find((p) => p.id === at.id) }} pots={list} state={state} onSave={savePot} onDelete={() => { onSave(raw.filter((p) => p.id !== at.id), L("Pot deleted", "الصندوق اتحذف")); setOpen(null); close(); }} />}
-      </Sheet>
+      {editSheet}
       <Sheet open={sheet?.type === "new"} onClose={close} title={L("New pot", "صندوق جديد")}>
         {sheet?.type === "new" && <PotForm pot={blank(sheet.rest)} pots={list} state={state} onSave={savePot} />}
       </Sheet>
