@@ -6,8 +6,8 @@ import { fmtNum, clamp } from "../lib/utils";
 import { L } from "../lib/i18n";
 import { statusColor } from "../lib/opening";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
-import { Face, cardBg } from "./Wallet";
-import { POT_LOOKS } from "../lib/pots";
+import { Face, cardTop, skin } from "./Wallet";
+import { CARD_LOOKS } from "../lib/pots";
 
 /* Where the last tap happened: a sheet opened right after it grows out of
    that card or row instead of just appearing. Anything with data-grow counts. */
@@ -42,10 +42,10 @@ export function NavTrail({ look, right }) {
   const t = useTheme();
   const nav = useContext(NavCtx);
   const deep = !!nav && nav.trail.length > 1;
-  if (t.lux) {
+  if (t.lux || look) {
     // The page's own name is printed right under this, so the trail stops at the page before it.
     if (!deep && !right) return <div style={{ height: 14 }} />;
-    const ink = look ? POT_LOOKS[look].ink : t.text, soft = look ? POT_LOOKS[look].sub : t.textSoft;
+    const ink = look ? CARD_LOOKS[look].ink : t.text, soft = look ? CARD_LOOKS[look].sub : t.textSoft;
     return (
       <div className="px-5 flex items-center justify-between gap-3" data-no-tr style={{ minHeight: 52, color: ink }}>
         <div className="flex items-center min-w-0">
@@ -86,11 +86,11 @@ export function Screen({ children, band }) {
   const t = useTheme();
   const top = band && (t.lux || band.every);
   useEffect(() => { // the phone's status bar carries on the colour of the page's top
-    statusColor(top ? POT_LOOKS[band.look].from : t.top || (t.lux ? t.bg : "#F4F5FA"));
+    statusColor(top ? cardTop(band.look) : t.top || (t.lux ? t.bg : "#F4F5FA"));
   }, [top ? band.look : "", t.bg]); // eslint-disable-line react-hooks/exhaustive-deps
   if (top) return (
     <div className="min-h-full pb-28" style={{ background: t.mist ? "transparent" : t.bg, color: t.text, fontFamily: FONT_UI }}>
-      <header style={{ background: cardBg(band.look), "--c-ink": POT_LOOKS[band.look].ink, "--c-sub": POT_LOOKS[band.look].sub, "--c-line": POT_LOOKS[band.look].line, "--c-bad": "#B5402F", paddingTop: "env(safe-area-inset-top)", borderRadius: "0 0 24px 24px" }}>
+      <header style={{ ...skin(band.look, { band: true }), paddingTop: "env(safe-area-inset-top)" }}>
         <NavTrail look={band.look} right={band.right} />
         <Face {...band} />
       </header>

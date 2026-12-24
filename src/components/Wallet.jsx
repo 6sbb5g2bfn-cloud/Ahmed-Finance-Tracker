@@ -1,6 +1,8 @@
 import { memo, useId, useRef, useState } from "react";
 import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
-import { POT_LOOKS } from "../lib/pots";
+import { CARD_LOOKS, POT_LOOKS } from "../lib/pots";
+import { CARD_R } from "../lib/scenes";
+import { mix } from "../lib/color";
 import { isMoneyHidden, fmtNum } from "../lib/utils";
 import { L, isAr } from "../lib/i18n";
 import { useTheme } from "../context/ThemeContext";
@@ -8,8 +10,33 @@ import { useTheme } from "../context/ThemeContext";
 /* The wallet look: soft banknote-coloured cards, one behind the other, each
    with its own engraved seal. Used by the home page and by the Pots page. */
 
-export const cardBg = (look) => `linear-gradient(115deg, ${POT_LOOKS[look].from}, ${POT_LOOKS[look].to})`;
-export const CARD_EDGE = "0 -10px 22px -16px rgba(27,39,66,.45), inset 0 1px 0 rgba(255,255,255,.75)";
+export const cardBg = (look) => CARD_LOOKS[look].bg;
+// The colour at a card's top corner, for the phone's status bar above it.
+export const cardTop = (look) => { const c = CARD_LOOKS[look]; return c.kind === "glass" ? mix(c.from, "#FFFFFF", 0.62) : c.from; };
+const half = (side, cut) => `radial-gradient(circle 9px at ${side} ${cut}, transparent 8.6px, #000 9.2px)`;
+const EDGES = {
+  soft: () => "inset 0 1px 0 rgba(255,255,255,.75)", ticket: () => "inset 0 1px 0 rgba(255,255,255,.6)",
+  glass: (c) => `inset 0 0 0 1px rgba(255,255,255,.6), inset 0 1.5px 0 rgba(255,255,255,.95), 0 12px 20px -18px ${c.ink}`,
+  deep: () => "inset 0 1px 0 rgba(255,255,255,.24), inset 0 0 0 1px rgba(255,255,255,.07)",
+  frame: (c) => `inset 0 0 0 1.25px ${c.line}, inset 0 0 0 4.25px ${c.from}, inset 0 0 0 5px ${c.line}73`,
+  note: (c) => `inset 0 0 0 1px ${c.line}A6, inset 0 0 0 5px ${c.from}, inset 0 0 0 5.75px ${c.line}8C`,
+};
+/* A coloured card, made the way that's picked in Settings. Everything printed on it takes its inks
+   from here (--c-ink and the rest), so a card can be light or deep without its contents knowing.
+   band: it's the top of a page. cut: where a ticket is notched. lift: it lies over the card behind it. */
+export const skin = (look, o) => skinOf(CARD_LOOKS[look], o);
+export function skinOf(c, { band, r, cut = "50%", lift } = {}) {
+  const R = r ?? CARD_R[c.kind], ticket = c.kind === "ticket";
+  const s = { background: c.bg, color: c.ink, "--c-ink": c.ink, "--c-sub": c.sub, "--c-line": c.line, "--c-bad": c.bad };
+  if (band) {
+    const teeth = "radial-gradient(circle 5px at 50% 100%, transparent 4.6px, #000 5.2px) 50% 100% / 14px 100% repeat-x";
+    return ticket ? { ...s, WebkitMask: teeth, mask: teeth } : { ...s, borderRadius: `0 0 ${R}px ${R}px`, ...(c.kind === "frame" || c.kind === "note" ? { boxShadow: `inset 0 -1.25px 0 ${c.line}` } : {}) };
+  }
+  const edge = `${lift ? "0 -10px 22px -16px rgba(27,39,66,.45), " : ""}${EDGES[c.kind](c)}`;
+  if (!ticket) return { ...s, borderRadius: R, boxShadow: edge };
+  const mask = `${half("0", cut)} 0 0 / 51% 100% no-repeat, ${half("100%", cut)} 100% 0 / 51% 100% no-repeat`;
+  return { ...s, background: `repeating-linear-gradient(90deg, ${c.line}99 0 4px, transparent 4px 9px) 50% ${cut} / calc(100% - 36px) 1px no-repeat, ${c.bg}`, borderRadius: R, boxShadow: edge, WebkitMask: mask, mask };
+}
 export const EASE = "cubic-bezier(.2,.8,.2,1)";
 
 const whole = (n) => Math.round(n || 0) + 0; // + 0: never "-0"
@@ -59,25 +86,24 @@ export const Seal = memo(function Seal({ kind, arg, color, size = 84 }) {
 /* ---------- small pieces that go inside a card ---------- */
 export function Bar({ parts, look, h = 8 }) {
   return (
-    <div className="flex overflow-hidden" style={{ gap: 2, height: h, borderRadius: h, background: POT_LOOKS[look].ink + "24" }}>
+    <div className="flex overflow-hidden" style={{ gap: 2, height: h, borderRadius: h, background: `color-mix(in srgb, var(--c-ink, ${POT_LOOKS[look].ink}) 15%, transparent)` }}>
       {parts.map(([w, c], i) => w > 0 && <div key={i} style={{ width: `${Math.min(100, w)}%`, background: c, transition: "width .6s" }} />)}
     </div>
   );
 }
 export function Two({ look, start, end, top = 8 }) {
-  return <div className="flex justify-between gap-3 text-[12px] leading-4" style={{ marginTop: top, color: POT_LOOKS[look].sub }}><span className="truncate">{start}</span><span className="shrink-0">{end}</span></div>;
+  return <div className="flex justify-between gap-3 text-[12px] leading-4" style={{ marginTop: top, color: `var(--c-sub, ${POT_LOOKS[look].sub})` }}><span className="truncate">{start}</span><span className="shrink-0">{end}</span></div>;
 }
 export const Foot = ({ children, top = 8 }) => <div className="text-[12.5px] font-medium truncate" style={{ lineHeight: "18px", marginTop: top }}>{children}</div>;
 
 /* What's printed on a card and on the top of its page: name, figure, a line under it, and the seal. */
-export function Face({ look, seal, sealArg, name, aside, amount, text, sub, foot, children }) {
-  const k = POT_LOOKS[look];
+export function Face({ seal, sealArg, name, aside, amount, text, sub, foot, children }) {
   return (
-    <div className="relative px-5 pb-6" data-no-tr style={{ color: k.ink }}>
-      <div className="absolute" style={{ insetInlineEnd: 20, top: 0 }}><Seal kind={seal} arg={sealArg} color={k.line} size={96} /></div>
+    <div className="relative px-5 pb-6" data-no-tr>
+      <div className="absolute" style={{ insetInlineEnd: 20, top: 0 }}><Seal kind={seal} arg={sealArg} color="var(--c-line)" size={96} /></div>
       <div className="flex items-center" style={{ height: 24, paddingInlineEnd: 112 }}><h1 className="text-[17px] font-semibold truncate" style={{ lineHeight: "24px" }}><bdi>{name}</bdi></h1>{aside}</div>
       <div className="truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "50px", letterSpacing: -1.2, marginTop: 2, paddingInlineEnd: 104 }}><Num>{text ?? money(amount)}</Num></div>
-      {sub && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 2, color: k.sub, paddingInlineEnd: 112 }}>{sub}</div>}
+      {sub && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 2, color: "var(--c-sub)", paddingInlineEnd: 112 }}>{sub}</div>}
       {foot && <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 14 }}>{foot}</div>}
       {children}
     </div>
@@ -85,14 +111,14 @@ export function Face({ look, seal, sealArg, name, aside, amount, text, sub, foot
 }
 
 /* The ledger look: a tapped card slides up and becomes the top of its page. */
-function Opening({ c, bg, from, on, paper }) {
+function Opening({ c, from, on, paper }) {
   const move = (what) => what.split(" ").map((p) => `${p} .34s ${EASE}`).join(", "), small = 0.87; // the card's print is a little smaller than the page's
   return (
     <div className="fixed inset-0 z-30" aria-hidden="true">
       <div className="absolute inset-0" style={{ background: paper, opacity: on ? 1 : 0, transition: "opacity .26s" }} />
-      <div className="absolute overflow-hidden" style={{ background: bg, left: on ? 0 : from.left, top: on ? 0 : from.top, width: on ? "100vw" : from.width, height: on ? "calc(env(safe-area-inset-top) + 214px)" : from.height, borderRadius: on ? "0 0 24px 24px" : "24px", transition: move("left top width height border-radius") }}>
+      <div className="absolute overflow-hidden" style={{ ...skin(c.look, { band: true }), left: on ? 0 : from.left, top: on ? 0 : from.top, width: on ? "100vw" : from.width, height: on ? "calc(env(safe-area-inset-top) + 214px)" : from.height, borderRadius: on ? "0 0 var(--ml-cr) var(--ml-cr)" : "var(--ml-cr)", transition: move("left top width height border-radius") }}>
         <div className="absolute top-0" style={{ insetInlineStart: 0, width: on ? "100vw" : from.width / small, transformOrigin: isAr() ? "top right" : "top left", transform: on ? "translateY(calc(env(safe-area-inset-top) + 52px))" : `translateY(12px) scale(${small})`, transition: move("transform width") }}>
-          <Face look={c.look} seal={c.seal} sealArg={c.sealArg} name={c.name} amount={c.amount} sub={c.sub} />
+          <Face seal={c.seal} sealArg={c.sealArg} name={c.name} amount={c.amount} sub={c.sub} />
         </div>
       </div>
     </div>
@@ -125,23 +151,23 @@ export function WalletStack({ cards, onOpen }) {
   return (
     <div className="relative" data-tour="wallet" data-no-tr style={{ height: (n - 1) * STEP + FRONT }}>
       {cards.map((c) => {
-        const i = order.indexOf(c.id), front = i === 0, k = POT_LOOKS[c.look];
+        const i = order.indexOf(c.id), front = i === 0;
         const fade = (on) => ({ opacity: on ? 1 : 0, transition: "opacity .3s" });
         return (
           <section key={c.id} ref={(el) => { refs.current[c.id] = el; }} onClick={front ? () => open(c) : undefined}
-            className="absolute inset-x-0 top-0 rounded-[24px] motion-reduce:!transition-none"
-            style={{ height: FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, background: cardBg(c.look), color: k.ink, boxShadow: CARD_EDGE, transition: `transform .45s ${EASE}`, cursor: "pointer", visibility: t.lux && grow?.c.id === c.id ? "hidden" : undefined }}>
-            <div className="absolute" style={{ insetInlineEnd: 16, top: 13, ...fade(front) }}><Seal kind={c.seal} arg={c.sealArg} color={k.line} /></div>
+            className="absolute inset-x-0 top-0 motion-reduce:!transition-none"
+            style={{ ...skin(c.look, { lift: true, cut: "105px" }), height: FRONT, transform: `translateY(${(n - 1 - i) * STEP}px)`, zIndex: n - i, transition: `transform .45s ${EASE}`, cursor: "pointer", visibility: t.lux && grow?.c.id === c.id ? "hidden" : undefined }}>
+            <div className="absolute" style={{ insetInlineEnd: 16, top: 13, ...fade(front) }}><Seal kind={c.seal} arg={c.sealArg} color="var(--c-line)" /></div>
             <button onClick={(e) => { if (front) return; e.stopPropagation(); setPicked((p) => [c.id, ...p.filter((x) => x !== c.id)]); }}
               aria-label={front ? L(`Open ${c.name}`, `افتح ${c.name}`) : L(`Bring ${c.name} to the front`, `هات ${c.name} قدام`)}
               className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 text-start" style={{ height: STEP, padding: "0 18px" }}>
               <span className="flex-1 min-w-0 flex items-baseline gap-2"><span className="shrink-0 max-w-full truncate text-[15px] font-semibold">{c.name}</span>
-                {c.stat && <span className="min-w-0 truncate text-[12px] font-medium" style={{ color: k.sub, ...fade(!front) }}>{c.stat}</span>}</span>
+                {c.stat && <span className="min-w-0 truncate text-[12px] font-medium" style={{ color: "var(--c-sub)", ...fade(!front) }}>{c.stat}</span>}</span>
               <Num className="text-[16px] font-bold shrink-0" style={fade(!front)}>{money(c.amount)}</Num>
             </button>
             <div className="absolute" aria-hidden={!front} style={{ insetInline: 18, top: 41, pointerEvents: "none", ...fade(front) }}>
               <div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 34, lineHeight: "38px", letterSpacing: -1 }}><Num>{money(c.amount)}</Num></div>
-              <div className="text-[13px] truncate" style={{ lineHeight: "18px", marginTop: 2, color: k.sub, maxWidth: "calc(100% - 92px)" }}>{c.sub}</div>
+              <div className="text-[13px] truncate" style={{ lineHeight: "18px", marginTop: 2, color: "var(--c-sub)", maxWidth: "calc(100% - 92px)" }}>{c.sub}</div>
               <div style={{ marginTop: 11 }}>{c.body}</div>
             </div>
           </section>

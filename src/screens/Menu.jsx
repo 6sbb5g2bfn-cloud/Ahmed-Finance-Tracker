@@ -7,8 +7,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { daysBetween, fmtNum, todayISO } from "../lib/utils";
 import { placeOf, placesOf } from "../lib/places";
-import { POT_LOOKS } from "../lib/pots";
-import { Num, Seal, cardBg, money } from "../components/Wallet";
+import { Num, Seal, money, skin } from "../components/Wallet";
 import { houseMonth, sharedOwners } from "../components/Shared";
 import { savedPlans } from "../lib/plans";
 import { computeZakat, paidInfo, zakatConfig, zakatDate } from "../lib/zakat";
@@ -81,12 +80,12 @@ function figuresOf(state, fx, shared) {
 }
 function Places({ state, fxRates, shared, onOpen }) {
   const day = Number(todayISO().slice(8, 10)), fig = useMemo(() => figuresOf(state, fxRates, shared), [state, fxRates, shared]);
-  return <><div data-no-tr className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{placesOf().map((p) => { const k = POT_LOOKS[p.look], wide = p.id === "settings", f = fig[p.id], seal = <Seal kind={p.seal} arg={p.seal === "days" ? { n: 31, done: day } : undefined} color={k.line} size={wide ? 48 : f ? 45 : 60} />; return (
-    <button key={p.id} data-id={p.id} onClick={() => onOpen(p.open[0], { ...p.open[1], name: p.name })} className={`relative text-start flex active:opacity-80 ${wide ? "col-span-2 items-center gap-4" : "flex-col justify-between"}`} style={{ minHeight: wide ? 76 : 152, padding: wide ? "12px 16px" : 15, borderRadius: 20, background: cardBg(p.look), color: k.ink, boxShadow: "inset 0 1px 0 rgba(255,255,255,.75)" }}>
+  return <><div data-no-tr className="grid grid-cols-2 px-4 mt-4" style={{ gap: 11 }}>{placesOf().map((p) => { const wide = p.id === "settings", f = fig[p.id], seal = <Seal kind={p.seal} arg={p.seal === "days" ? { n: 31, done: day } : undefined} color="var(--c-line)" size={wide ? 48 : f ? 45 : 60} />; return (
+    <button key={p.id} data-id={p.id} onClick={() => onOpen(p.open[0], { ...p.open[1], name: p.name })} className={`relative text-start flex active:opacity-80 ${wide ? "col-span-2 items-center gap-4" : "flex-col justify-between"}`} style={{ minHeight: wide ? 76 : 152, padding: wide ? "12px 18px" : 15, ...skin(p.look, wide ? {} : { cut: "66px" }) }}>
       {f ? <><span className="flex items-start justify-between w-full" style={{ gap: 4 }}><span className="text-[16px] font-semibold min-w-0" style={{ lineHeight: "22px" }}>{p.name}</span><span className="shrink-0" style={{ margin: "-4px -4px 0 0" }}>{seal}</span></span>
-        <span className="block w-full min-w-0"><span className="block truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: f[2] ? 19 : 25, lineHeight: "32px", letterSpacing: f[2] ? 0 : -0.6 }}>{f[2] ? f[0] : <Num>{f[0]}</Num>}</span><span className="block truncate text-[12.5px]" style={{ lineHeight: "17px", color: k.sub }}>{f[1]}</span></span></>
+        <span className="block w-full min-w-0"><span className="block truncate" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: f[2] ? 19 : 25, lineHeight: "32px", letterSpacing: f[2] ? 0 : -0.6 }}>{f[2] ? f[0] : <Num>{f[0]}</Num>}</span><span className="block truncate text-[12.5px]" style={{ lineHeight: "17px", color: "var(--c-sub)" }}>{f[1]}</span></span></>
       : <><span className="block">{seal}</span>
-        <span className="block min-w-0"><span className="block text-[16.5px] font-semibold" style={{ lineHeight: "22px" }}>{p.name}</span><span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: k.sub }}>{p.about}</span></span></>}
+        <span className="block min-w-0"><span className="block text-[16.5px] font-semibold" style={{ lineHeight: "22px" }}>{p.name}</span><span className="block text-[12.5px]" style={{ lineHeight: "17px", marginTop: 2, color: "var(--c-sub)" }}>{p.about}</span></span></>}
     </button>); })}</div>
   </>;
 }

@@ -8,7 +8,8 @@ import { plain } from "../components/Ledger";
 import { faceIdSupported } from "../lib/webauthn";
 import { pushSupported } from "../lib/push";
 import { L } from "../lib/i18n";
-import { FONTS, THEMES, NUMBER_STYLES, ensureFontLoaded, themeOf } from "../lib/appearance";
+import { FONTS, themeOf } from "../lib/appearance";
+import LookPicker from "../components/LookPicker";
 import { CARD_STYLES, CARD_FAMILIES, cardStyle } from "../lib/cardStyles";
 import { scriptableCode } from "../lib/widget";
 import { KINDS, wants } from "../lib/alerts";
@@ -114,100 +115,6 @@ export function CategoriesManager({ state, onAddCategory, onRenameCategory, onDe
   );
 }
 
-/* Theme and font: everything changes live behind the sheet. */
-function AppearancePicker({ appearance, onSet, darkMode, setDarkMode }) {
-  const t = useTheme();
-  useState(() => { FONTS.forEach(ensureFontLoaded); return 0; });
-  const a = appearance || {};
-  return (
-    <div className="pb-2">
-      <div className="rounded-[22px] p-4" style={{ background: t.hero, color: t.heroText }}>
-        <div className="text-[12px] opacity-80">Net worth · صافي الثروة</div>
-        <div className="text-[30px] mt-0.5" style={{ fontFamily: "var(--ml-font-num)", fontWeight: "var(--ml-num-weight, 700)", letterSpacing: -0.5 }}>1,234,567 <span className="text-[13px] opacity-80">EGP</span></div>
-        <div className="text-[13px] mt-1 opacity-90">البيت › سوبر ماركت وتموين · 594.41</div>
-      </div>
-
-      {[["motion", "Cards move with your phone", "Tilt and a soft light on the home cards"], ["sounds", "Sounds", "A soft sound when you add something or close a month"]].filter(([k]) => k !== "motion" || !(t.lux || a.cards === "wallet")).map(([k, l, d]) => {
-        const on = a[k] !== false;
-        return (
-          <button key={k} onClick={() => onSet({ [k]: !on })} className="l-option mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
-            <span><span className="block text-[14px] font-medium">{l}</span><span className="block text-[11px]" style={{ color: t.textSoft }}>{d}</span></span>
-            <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} /></span>
-          </button>
-        );
-      })}
-
-      {(() => {
-        const on = a.shake === true;
-        const toggle = async () => {
-          if (!on) {
-            const req = window.DeviceMotionEvent?.requestPermission;
-            if (req) { try { if ((await req.call(window.DeviceMotionEvent)) !== "granted") return; } catch { return; } }
-          }
-          onSet({ shake: !on });
-        };
-        return (
-          <button onClick={toggle} className="l-option mt-3 w-full flex items-center justify-between rounded-xl px-3 py-3 text-start" style={{ background: t.bgAlt }}>
-            <span><span className="block text-[14px] font-medium">Shake to hide amounts</span><span className="block text-[11px]" style={{ color: t.textSoft }}>Shake the phone and every number hides; shake again to show</span></span>
-            <span className="shrink-0 ms-3 rounded-full relative" style={{ width: 42, height: 24, background: on ? t.ink : t.line }}><span className="absolute top-[3px] rounded-full bg-white" style={{ width: 18, height: 18, left: on ? 21 : 3, transition: "left .2s" }} /></span>
-          </button>
-        );
-      })()}
-
-      <div className="mt-5 text-[13px] font-semibold">Theme</div>
-      <div className="grid grid-cols-4 gap-2 mt-2">
-        {THEMES.map((th) => {
-          const on = themeOf(a).id === th.id;
-          return (
-            <button key={th.id} onClick={() => onSet({ theme: th.id })} className="flex flex-col items-center gap-1.5 py-2.5 rounded-2xl"
-              style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent" }}>
-              <span className="rounded-full flex items-center justify-center" style={{ width: 30, height: 30, background: th.swatch, boxShadow: th.forceDark ? "inset 0 0 0 3px #141B33" : "none" }}>{on && <Check size={15} color="#fff" />}</span>
-              <span className="text-[11px]" style={{ color: on ? t.text : t.textSoft }}>{th.label}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-center justify-between mt-3 px-1">
-        <span className="text-[13px]">Dark mode</span>
-        <button onClick={() => setDarkMode(!darkMode)} className="w-11 h-6 rounded-full relative shrink-0" style={{ background: darkMode ? (t.lux ? t.ink : t.green) : t.lux ? t.lineStrong : t.line }}>
-          <span className="absolute top-0.5 rounded-full bg-white transition-all" style={{ width: 20, height: 20, left: darkMode ? 22 : 2 }} />
-        </button>
-      </div>
-
-      {!t.lux && <HomeCardPicker value={a.cards} onPick={(id) => onSet({ cards: id })} />}
-
-      <div className="mt-5 text-[13px] font-semibold">Font</div>
-      <div className="grid grid-cols-3 gap-2 mt-2">
-        {FONTS.map((f) => {
-          const on = (a.font || "classic") === f.id;
-          return (
-            <button key={f.id} onClick={() => onSet({ font: f.id })} className="py-2.5 px-2 rounded-2xl text-center"
-              style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent", fontFamily: `${f.family}, 'IBM Plex Sans Arabic', sans-serif` }}>
-              <div className="text-[15px] font-bold">أحمد 123</div>
-              <div className="text-[11px] mt-0.5" style={{ color: t.textSoft }}>{f.label}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-5 text-[13px] font-semibold">Big numbers</div>
-      <div className="grid grid-cols-2 gap-2 mt-2">
-        {NUMBER_STYLES.map((n) => {
-          const on = (a.numbers || "same") === n.id;
-          return (
-            <button key={n.id} onClick={() => onSet({ numbers: n.id })} className="py-3 rounded-2xl"
-              style={{ border: `1.5px solid ${on ? t.ink : t.line}`, background: on ? t.bgAlt : "transparent" }}>
-              <div style={{ fontFamily: n.id === "serif" ? "'Instrument Serif', serif" : "var(--ml-font)", fontWeight: n.id === "serif" ? 400 : t.lux ? 300 : 700, fontSize: 22 }}>4,039</div>
-              <div className="text-[11px]" style={{ color: t.textSoft }}>{n.label}</div>
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-3 text-[11px]" style={{ color: t.textFaint }}>Saved on your account, so it looks the same on every device.</div>
-    </div>
-  );
-}
-
 // A numbered step of the short iPhone guides.
 function Step({ n, children }) {
   const t = useTheme();
@@ -247,12 +154,12 @@ export default function SettingsScreen({
   const [widgetOpen, setWidgetOpen] = useState(false);
   const [kindsOpen, setKindsOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
-  const [lookOpen, setLookOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(open === "look" ? "scene" : false); // false, or the part of the look it opens on
   const [shareOpen, setShareOpen] = useState(open === "share");
 
   const pops = <>
-      <Sheet open={lookOpen} onClose={() => setLookOpen(false)} title="Theme and font">
-        {lookOpen && <AppearancePicker appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} />}
+      <Sheet open={!!lookOpen} onClose={() => setLookOpen(false)} title={L("Look", "الشكل")}>
+        {lookOpen && <LookPicker start={lookOpen} appearance={appearance} onSet={onSetAppearance} darkMode={darkMode} setDarkMode={setDarkMode} oldCards={<HomeCardPicker value={appearance?.cards} onPick={(id) => onSetAppearance({ cards: id })} />} />}
       </Sheet>
       <Sheet open={kindsOpen} onClose={() => setKindsOpen(false)} title={L("What to notify me about", "إشعارات إيه اللي توصلني")}>
         <div className="pb-2" data-no-tr>
@@ -296,14 +203,22 @@ export default function SettingsScreen({
   </>;
   const kinds = KINDS.filter((k) => wants(state.meta.extras, k.id)).length, cats = state.categories.length, accs = state.accounts.filter((x) => x.status === "active").length;
   const lang = appearance?.lang === "ar" ? "ar" : "en", flip = (on, set, label) => <Switch on={on} onChange={set} label={label} />;
+  const shake = async (on) => { // the phone asks for its motion once
+    const ask = on && window.DeviceMotionEvent?.requestPermission;
+    if (ask) { try { if ((await ask.call(window.DeviceMotionEvent)) !== "granted") return; } catch { return; } }
+    onSetAppearance({ shake: on });
+  };
   if (t.lux) {
     const langs = <span data-no-tr className="shrink-0 flex" style={{ borderRadius: 12, padding: 3, background: t.bgAlt }}>{[["en", "English"], ["ar", "العربية"]].map(([k, l]) => <button key={k} onClick={() => onSetAppearance({ lang: k })} aria-pressed={lang === k} style={{ minHeight: 34, padding: "0 12px", borderRadius: 9, fontSize: 13.5, background: lang === k ? t.card : "transparent", color: lang === k ? t.text : t.textSoft, fontWeight: lang === k ? 500 : 400 }}>{l}</button>)}</span>;
     const groups = [
       { id: "look", name: L("Look and language", "الشكل واللغة"), look: "iris", side: "", rows: [
         { id: "lang", title: L("Language", "اللغة"), right: langs },
-        { id: "theme", title: L("Theme and font", "الثيم والخط"), mini: themeOf(appearance).label, on: () => setLookOpen(true) },
-        { id: "dark", title: L("Dark mode", "الوضع الليلي"), right: flip(darkMode, setDarkMode, L("Dark mode", "الوضع الليلي")) },
-        { id: "cur", title: L("Main currency", "العملة الأساسية"), mini: state.meta.currency, on: () => setCurrencyOpen(true) }] },
+        { id: "theme", title: L("Background and cards", "الخلفية والكروت"), mini: themeOf(appearance).name ? L(...themeOf(appearance).name) : themeOf(appearance).label, on: () => setLookOpen("scene") },
+        { id: "font", title: L("Letters", "الخط"), mini: (FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label, on: () => setLookOpen("font") },
+        !themeOf(appearance).forceDark && { id: "dark", title: L("Dark mode", "الوضع الليلي"), right: flip(darkMode, setDarkMode, L("Dark mode", "الوضع الليلي")) },
+        { id: "cur", title: L("Main currency", "العملة الأساسية"), mini: state.meta.currency, on: () => setCurrencyOpen(true) },
+        { id: "sound", title: L("Sounds", "الأصوات"), right: flip(appearance?.sounds !== false, (on) => onSetAppearance({ sounds: on }), L("Sounds", "الأصوات")) },
+        { id: "shake", title: L("Shake to hide amounts", "هز الموبايل يخفي الأرقام"), right: flip(appearance?.shake === true, shake, L("Shake to hide amounts", "هز الموبايل يخفي الأرقام")) }].filter(Boolean) },
       { id: "notif", name: L("Notifications", "الإشعارات"), look: "peach", side: "", rows: [
         pushSupported() && { id: "push", title: L("On this phone", "على الموبايل ده"), right: flip(pushEnabled, setPushEnabled, L("On this phone", "على الموبايل ده")) },
         { id: "kinds", title: L("What to notify me about", "إشعارات إيه اللي توصلني"), mini: L(`${kinds} of ${KINDS.length}`, `${kinds} من ${KINDS.length}`), on: () => setKindsOpen(true) },
@@ -340,7 +255,7 @@ export default function SettingsScreen({
               })}
             </div>
           } />
-        <Row onClick={() => setLookOpen(true)} left={<div className="flex items-center gap-2.5"><Palette size={16} color={t.textSoft} /><span className="text-[14px]">Theme and font</span></div>}
+        <Row onClick={() => setLookOpen("scene")} left={<div className="flex items-center gap-2.5"><Palette size={16} color={t.textSoft} /><span className="text-[14px]" data-no-tr>{L("Background and cards", "الخلفية والكروت")}</span></div>}
           right={<div className="flex items-center gap-1.5" style={{ color: t.textSoft }}><span className="rounded-full" style={{ width: 12, height: 12, background: themeOf(appearance).swatch }} /><span className="text-[13px]">{(FONTS.find((f) => f.id === appearance?.font) || FONTS[0]).label}</span><ChevronRight size={15} /></div>} />
         <Row left={<span className="text-[14px]">Currency</span>} onClick={() => setCurrencyOpen(true)}
           right={<div className="flex items-center gap-1" style={{ color: t.textSoft }}><span className="text-[13px]">{state.meta.currency}</span><ChevronRight size={15} /></div>} />

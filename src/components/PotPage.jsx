@@ -5,7 +5,7 @@ import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, thisMonthKey, uid } from "../lib/utils";
 import { L } from "../lib/i18n";
 import { accountValue } from "../lib/calculations";
-import { addToPart, goalPlan, patchItem, savedPots, tr, POT_LOOKS } from "../lib/pots";
+import { addToPart, goalPlan, patchItem, savedPots, tr } from "../lib/pots";
 import { depositsIn, historyOf, isDepositAccount, logged, monthsOn, partnersOf, usualTerm } from "../lib/potmoves";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
 import { ConfirmDialog, FieldLabel, PrimaryButton } from "./ui";
@@ -13,7 +13,7 @@ import { ComesBack } from "../screens/Transactions";
 import { FeeBox } from "./Fee";
 import { feeHint } from "../lib/fees";
 import { Num, money } from "./Wallet";
-import { Dial, Door, doorOf } from "./PotTile";
+import { Dial, Door, doorInk, doorOf } from "./PotTile";
 
 /* One pot, opened: what it holds, adding to it or taking out without leaving the page, and its
    details: where the money is, how the plan goes, and everything that went in and out. */
@@ -123,7 +123,7 @@ function Part({ title, end, children }) {
 }
 
 export default function PotPage({ pot, pots, state, fxRates, sub, children, onEdit, onFunds, onEntry, onSpend, onOpenTx }) {
-  const t = useTheme(), main = state.meta.currency, k = POT_LOOKS[pot.look];
+  const t = useTheme(), main = state.meta.currency, k = doorInk(pot.look);
   const [place, setPlace] = useState(() => (pot.items.find((it) => it.part) || pot.items[0])?.key), [more, setMore] = useState(false), [undo, setUndo] = useState(null);
   const rows = useMemo(() => historyOf(state, pot), [state, pot]), rate = (c) => (c === main ? 1 : fxRates[c] || 0), plan = pot.kind === "goal" && pot.goal > 0 ? goalPlan(pot, state, fxRates) : null;
   const month = thisMonthKey(), inNow = rows.filter((r) => r.date.startsWith(month) && r.amount > 0).reduce((s, r) => s + r.amount * rate(r.cur), 0), outNow = rows.filter((r) => r.date.startsWith(month) && r.amount < 0).reduce((s, r) => s - r.amount * rate(r.cur), 0);

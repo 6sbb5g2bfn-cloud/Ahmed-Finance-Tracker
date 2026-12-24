@@ -5,10 +5,10 @@ import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtDate, uid } from "../lib/utils";
 import { L, WORDS, count, isAr } from "../lib/i18n";
 import { savedPlans, blankPlan, newLine, isBlank, planTotals, dueLines } from "../lib/plans";
-import { POT_LOOKS } from "../lib/pots";
+import { CARD_LOOKS } from "../lib/pots";
 import { Screen, EmptyState, ConfirmDialog } from "../components/ui";
 import { AmountInput } from "../components/Calc";
-import { cardBg, money, Num } from "../components/Wallet";
+import { money, Num, skin } from "../components/Wallet";
 import { More } from "../places/Statement";
 import SketchBoard, { SketchView } from "../components/Sketch";
 
@@ -41,10 +41,10 @@ export default function PlansScreen({ state, fxRates, onOpen, onWhatIf }) {
       </> : (
         <div className="px-4 mt-4 flex flex-col gap-3" data-no-tr>
           {plans.map((p) => {
-            const T = planTotals(p, main, fxRates), k = POT_LOOKS[lookOf(p.id)];
+            const T = planTotals(p, main, fxRates), k = CARD_LOOKS[lookOf(p.id)];
             const words = p.note.trim() || p.lines.filter((l) => l.text.trim()).map((l) => l.text.trim()).join(L(", ", "، ")) || (p.drawn ? L("A drawing", "رسمة") : "");
             return (
-              <button key={p.id} onClick={() => onOpen(p.id, p.title.trim())} className="w-full rounded-[22px] text-start active:opacity-80" style={{ background: cardBg(lookOf(p.id)), color: k.ink, padding: "16px 18px" }}>
+              <button key={p.id} onClick={() => onOpen(p.id, p.title.trim())} className="w-full text-start active:opacity-80" style={{ ...skin(lookOf(p.id)), padding: "16px 18px" }}>
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="text-[16px] font-semibold truncate"><bdi>{p.title.trim() || L("Untitled", "من غير اسم")}</bdi></span>
                   <span className="shrink-0 flex items-center gap-1.5 text-[12px]" style={{ color: k.sub }}>{p.drawn && <PenLine size={14} aria-label={L("Has a drawing", "فيها رسمة")} />}{fmtDate(p.at.slice(0, 10))}</span>
@@ -111,7 +111,7 @@ export function PlanPage({ state, fxRates, id, onSave, onDelete, draw, loadSketc
     setNote("");
     change({ ...plan, lines: [...plan.lines.filter((l) => l.in || l.text.trim() || l.amount), ...more] });
   };
-  const T = planTotals(plan, main, fxRates), look = lookOf(id), k = POT_LOOKS[look];
+  const T = planTotals(plan, main, fxRates), look = lookOf(id), k = CARD_LOOKS[look];
   const rows = (isIn) => plan.lines.filter((l) => l.in === isIn);
   const Line = (l) => (
     <div key={l.id} className="flex items-center gap-2" style={{ minHeight: 48, borderBottom: `1px solid ${t.line}` }}>
@@ -152,7 +152,7 @@ export function PlanPage({ state, fxRates, id, onSave, onDelete, draw, loadSketc
         {note && <div className="text-[12.5px]" style={{ color: t.textSoft }}>{note}</div>}
 
         {T.any && (
-          <div className="mt-4 rounded-[22px]" style={{ background: cardBg(look), color: k.ink, padding: "16px 18px" }}>
+          <div className="mt-4" style={{ ...skin(look), padding: "16px 18px" }}>
             {T.in > 0 && <div className="flex justify-between text-[13px]" style={{ color: k.sub }}><span>{L("Coming in", "داخل")}</span><Num>{money(T.in)}</Num></div>}
             {T.in > 0 && <div className="flex justify-between text-[13px] mt-1.5" style={{ color: k.sub }}><span>{L("Going out", "خارج")}</span><Num>{T.out > 0 ? "−" : ""}{money(T.out)}</Num></div>}
             <div className="flex items-end justify-between gap-3" style={T.in > 0 ? { marginTop: 12, paddingTop: 12, borderTop: `1px solid ${k.ink}1F` } : undefined}>

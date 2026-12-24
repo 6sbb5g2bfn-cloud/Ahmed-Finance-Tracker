@@ -7,7 +7,8 @@ import { todayISO, postedAmountForDate, isMoneyHidden, setMoneyHidden, fmtNum, u
 import * as db from "./lib/db";
 import { ThemeCtx } from "./context/ThemeContext";
 import { Sheet, Toast, HomeSkeleton, NavCtx } from "./components/ui";
-import { Backdrop, SealLoader } from "./components/Ledger";
+import { SealLoader } from "./components/Ledger";
+import { Backdrop } from "./components/Backdrop";
 import BottomNav from "./components/BottomNav";
 import MenuScreen from "./screens/Menu";
 import { MonthListScreen, CategoryScreen } from "./screens/Hub";
@@ -94,7 +95,7 @@ export default function App() {
 
   if (session === undefined) {
     const mine = loadAppearance();
-    if (isLux(mine)) return <SealLoader t={themeTokens(LIGHT, mine, false)} />;
+    if (isLux(mine)) return <SealLoader t={themeTokens(themeForcesDark(mine) ? DARK : LIGHT, mine, themeForcesDark(mine))} />;
     return (
       <div className="flex items-center justify-center" style={{ minHeight: "100vh", background: LIGHT.bg, fontFamily: FONT_UI }}>
         <Loader2 size={22} className="animate-spin" color={LIGHT.textSoft} />
@@ -319,10 +320,10 @@ function FinanceApp({ userId, userEmail }) {
     const saved = appState?.meta?.extras?.appearance;
     if (saved) { const a = loadAppearance(saved); setAppearance(a); saveAppearanceLocal(a); }
   }, [!!appState]); // eslint-disable-line
-  useLayoutEffect(() => { applyFonts(appearance); }, [appearance.font, appearance.numbers, appearance.theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { applyFonts(appearance); }, [appearance.font, appearance.numbers, appearance.theme, appearance.card]); // eslint-disable-line react-hooks/exhaustive-deps
   const darkMode = appState?.meta?.theme === "dark" || themeForcesDark(appearance);
   setHues(isLux(appearance), darkMode);
-  setLooks(!!themeOf(appearance).mist);
+  setLooks(themeOf(appearance), darkMode, appearance.card);
   const [moneyHidden, setMoneyHiddenState] = useState(isMoneyHidden());
   const toggleMoneyHidden = () => { setMoneyHidden(!moneyHidden); setMoneyHiddenState(!moneyHidden); };
   const toggleRef = useRef(null);

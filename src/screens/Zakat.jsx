@@ -211,7 +211,7 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
   const band = { look: "iris", seal: "moon", name: L("Zakat", "الزكاة"), amount: part ? remaining : paid?.done ? paid.total : res.zakat,
       sub: paid?.done ? L(`${cur}, paid in full`, `${cur}، اتدفعت كلها`) : part ? L(`${cur} left, ${money(paid.total)} paid`, `${cur} باقي، اتدفع ${money(paid.total)}`)
         : L(`${cur}, 2.5% of ${money(Math.max(0, res.base))}${res.stocks ? ` and ${fmtNum(res.stocks)} on stocks` : ""}`, `\u2068${cur}\u2069، 2.5% من ${money(Math.max(0, res.base))}${res.stocks ? ` و${fmtNum(res.stocks)} على الأسهم` : ""}`),
-      foot: paid?.done ? null : <>{days > 0 && days <= 60 && <Moons from={todayISO()} to={Z.iso} color="#26285C" />}
+      foot: paid?.done ? null : <>{days > 0 && days <= 60 && <Moons from={todayISO()} to={Z.iso} color="var(--c-ink)" />}
         <Two look="iris" start={L(`Due ${on}, ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`, `ميعادها ${on}، ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`)} end={days > 1 ? L(`${days} days left`, `فاضل ${days} يوم`) : days === 1 ? L("1 day left", "فاضل يوم") : days === 0 ? L("Due today", "مستحقة النهارده") : L("Past due", "عدّى ميعادها")} /></> };
   // what a bill counts as: a savings circle, a loan, or nothing
   const RoleBox = ({ id }) => {

@@ -48,19 +48,6 @@ export function IconBtn({ label, onClick, disabled, children, ...rest }) {
   return <button onClick={onClick} disabled={disabled} aria-label={label} className="l-icon flex items-center justify-center active:opacity-60" style={{ width: 44, height: 44, opacity: disabled ? 0.3 : 1 }} {...rest}>{children}</button>;
 }
 
-/* The Mist theme's background: ten long ellipses turned round one centre, like the app's own seal drawn
-   as large as the screen. It stays put while the page scrolls over it. */
-const WEB = Array.from({ length: 10 }, (_, i) => i * 18);
-export function Backdrop({ t }) {
-  return (
-    <div className="fixed inset-0 pointer-events-none" aria-hidden="true" style={{ background: t.sky }}>
-      <svg width="100%" height="100%" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" fill="none" stroke={t.web} strokeWidth="1.1">
-        {WEB.map((a) => <ellipse key={a} cx="195" cy="430" rx="470" ry="138" transform={`rotate(${a} 195 430)`} />)}
-      </svg>
-    </div>
-  );
-}
-
 /* While your numbers load, the seal engraves itself. */
 export function SealLoader({ t }) {
   return (

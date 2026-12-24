@@ -77,7 +77,7 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .lux .l-field, .lux :is(input, select, textarea):is(.rounded-xl, .rounded-2xl) { background-color: transparent !important; border: 0 !important; border-bottom: 1px solid var(--ml-line-strong) !important; border-radius: 0 !important; padding-left: 0; padding-right: 0; font-size: 16px; }
 .lux .l-field:focus-within, .lux .l-field:focus, .lux :is(input, select, textarea):is(.rounded-xl, .rounded-2xl):focus { border-bottom-color: var(--ml-text) !important; }
 .lux :is(input, textarea)::placeholder { color: var(--ml-soft); opacity: .65; }
-.lux .l-sheet { border-radius: 20px 20px 0 0; }
+.lux .l-sheet { border-radius: var(--ml-r, 20px) var(--ml-r, 20px) 0 0; }
 .lux .l-sheet-head { border-bottom: 0 !important; padding-top: 18px; padding-bottom: 6px; }
 .lux .l-sheet-head > div { font-size: 20px; font-weight: 400 !important; }
 .lux :focus-visible { outline: 2px solid var(--ml-ink); outline-offset: 2px; }
@@ -105,14 +105,14 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 
 /* ---- Mist: the same look on frosted sheets, over the drawn background (Backdrop in Ledger.jsx) ---- */
 .mist .l-tile { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); }
-.mist :is(.l-card, .l-block, .l-rows, .l-panel) { background: var(--ml-glass) !important; border: 1px solid var(--ml-glass-edge) !important; border-radius: 20px !important; padding-inline: 16px; }
+.mist :is(.l-card, .l-block, .l-rows, .l-panel) { background: var(--ml-glass) !important; border: 1px solid var(--ml-glass-edge) !important; border-radius: var(--ml-r, 20px) !important; padding-inline: 16px; }
 .mist .l-card:is(.p-4, .p-3\.5, .p-3, .p-2\.5, .p-5), .mist .l-block { padding: 16px; }
 .mist .l-card.mt-3, .mist .l-block { margin-top: 14px; }
 .mist .l-card .l-card, .mist .l-sheet :is(.l-card, .l-block) { background: transparent !important; border-color: var(--ml-line) !important; }
 .mist .l-panel { padding-block: 16px; }
 .mist .l-list { gap: 10px; }
 .mist .l-list > .l-card { padding: 16px; }
-.mist .l-quick { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: 20px; }
+.mist .l-quick { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: var(--ml-r, 20px); }
 .mist .l-sum { border-top: 1px solid var(--ml-line); padding-bottom: 14px; }
-.mist .l-strip { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: 20px; padding-inline: 16px; }
+.mist .l-strip { background: var(--ml-glass); border: 1px solid var(--ml-glass-edge); border-radius: var(--ml-r, 20px); padding-inline: 16px; }
 .mist .l-sec { margin-top: 26px; margin-bottom: 10px; }

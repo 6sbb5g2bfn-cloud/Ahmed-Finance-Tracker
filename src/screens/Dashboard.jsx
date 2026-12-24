@@ -602,8 +602,9 @@ export default function Dashboard({ state, onNav, onOpenOccurrence, onRepeat, cu
       </div>
 
       <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Edit home">
+        <button data-no-tr onClick={() => { setEditOpen(false); onNav("settings", { open: "look" }); }} className="w-full flex items-center justify-between text-start active:opacity-60" style={{ minHeight: 50, fontSize: 15, marginBottom: 14, borderBottom: `1px solid ${t.line}` }}>{L("Background and cards", "الخلفية والكروت")}<ChevronRight size={17} color={t.textSoft} /></button>
         <div className="text-[12px] mb-1" style={{ color: t.textSoft }}>{t.lux ? L("Your name, for the monthly report", "اسمك، علشان الريبورت الشهري") : "Your name (for the greeting)"}</div>
-        <input defaultValue={state.meta.extras?.displayName || ""} placeholder={L("Ahmed", "أحمد")} onBlur={(e) => onSaveName(e.target.value.trim())}
+        <input defaultValue={state.meta.extras?.displayName || ""} placeholder={L("Your name", "اسمك")} onBlur={(e) => onSaveName(e.target.value.trim())}
           className="w-full px-3 py-2.5 rounded-xl text-[14px] outline-none mb-4" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
         <div className="text-[12px] mb-2" style={{ color: t.textSoft }}>Show, hide and reorder what's on your home page.</div>
         {layout.map((s, i) => {

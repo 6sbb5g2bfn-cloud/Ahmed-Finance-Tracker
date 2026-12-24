@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { addMonthsISO, fmtNum, thisMonthKey } from "../lib/utils";
-import { POT_LOOKS } from "../lib/pots";
+import { CARD_LOOKS, POT_LOOKS } from "../lib/pots";
 import { L, isAr } from "../lib/i18n";
 import { Screen, Sheet } from "../components/ui";
 import { Bar, Num, Two, money } from "../components/Wallet";
@@ -131,19 +131,19 @@ export function Empty({ title, text, act, on, also, onAlso }) {
 
 /* p: { id, look, seal, sealArg, name, amount | text, sub, foot | parts | ends, groups, empty, more, add } */
 export function Place({ p, k, setK, action, start }) {
-  const [shown, setShown] = useState(null), box = useRef(null);
+  const t = useTheme(), [shown, setShown] = useState(null), box = useRef(null);
   useEffect(() => { // opened at one of its parts
     if (!start || p.groups[0]?.id === start) return undefined;
     const id = setTimeout(() => { const el = box.current?.querySelector(`[data-sec="${start}"]`); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 6, behavior: "smooth" }); }, 120);
     return () => clearTimeout(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const foot = p.foot || (p.parts ? <Bar look={p.look} h={6} parts={p.parts.map(([w, look]) => [w, POT_LOOKS[look].line])} />
+  const foot = p.foot || (p.parts ? <Bar look={p.look} h={6} parts={p.parts.map(([w, look]) => [w, CARD_LOOKS[look].line])} />
     : p.ends ? <>{p.limit > 0 && <Bar look={p.look} h={6} parts={p.over > 0 ? [[(p.limit / p.spent) * 100, "var(--c-ink)"], [(p.over / p.spent) * 100, "var(--c-bad)"]] : [[(p.spent / p.limit) * 100, "var(--c-ink)"]]} />}<Two look={p.look} start={p.ends[0]} end={p.ends[1]} /></> : null);
   return (
     <Screen band={{ every: true, look: p.look, seal: p.seal, sealArg: p.sealArg, name: p.name, aside: k ? <MonthArrows k={k} setK={setK} /> : null, amount: p.amount, text: p.text, sub: p.sub, foot, right: p.add ? <AddBtn add={p.add} /> : null }}>
       <div style={{ height: 20 }} />{action}
       {p.empty && !p.groups.length && <Empty {...p.empty} />}
-      {p.groups.length > 0 && <div ref={box}><Box><div data-no-tr style={{ paddingBottom: 18, marginTop: -4 }}>{p.groups.map((g) => <Part key={`${g.id}${k || ""}`} id={`${p.id}:${g.id}`} g={g} onTap={setShown} />)}</div></Box></div>}
+      {p.groups.length > 0 && <div ref={box}><Box><div data-no-tr style={{ paddingBottom: 18, marginTop: -4, paddingInline: t.lux ? 0 : 16 }}>{p.groups.map((g) => <Part key={`${g.id}${k || ""}`} id={`${p.id}:${g.id}`} g={g} onTap={setShown} />)}</div></Box></div>}
       <More list={p.more} /><div style={{ height: 56 }} />
       <Sheet open={!!shown} onClose={() => setShown(null)} title={shown?.title || ""}>{shown && <Detail r={shown} onClose={() => setShown(null)} />}</Sheet>
     </Screen>);
