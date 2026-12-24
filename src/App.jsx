@@ -45,6 +45,7 @@ import MatchScreen from "./screens/Match";
 import LetterScreen from "./screens/Letter";
 import BankScreen from "./screens/Bank";
 import { fromBank, learnCard } from "./lib/bank";
+import { feeEntry, feeOf, withFees } from "./lib/fees";
 import { adjustCategory } from "./lib/match";
 import { savedPlans } from "./lib/plans";
 import ThndrUpdate from "./components/ThndrUpdate";
@@ -359,7 +360,9 @@ function FinanceApp({ userId, userEmail }) {
   const handleSaveTransaction = async (tx) => {
     const isEdit = appState.transactions.some((t) => t.id === tx.id);
     try {
-      const saved = isEdit ? await db.updateTransaction(userId, tx) : await db.createTransaction(userId, tx);
+      const [saved, itsFee] = isEdit ? [await db.updateTransaction(userId, tx)] : tx.fee > 0 ? await db.createTransactions(userId, withFees(appState, [tx])) : [await db.createTransaction(userId, tx)];
+      if (itsFee) replaceIn("transactions", itsFee);
+      if (isEdit) await syncFee(tx);
       const learned = isEdit && learnCard(appState, appState.transactions.find((x) => x.id === tx.id), saved);
       if (learned) handleSaveExtras(learned, true);
       replaceIn("transactions", saved);
@@ -377,7 +380,7 @@ function FinanceApp({ userId, userEmail }) {
       // opened from a pot's "Add money" / "Take out": the pot moves by what really entered or left its account
       if (!isEdit && txSheet?.pot) {
         const { key, accId } = txSheet.pot;
-        const d = saved.toAccountId === accId ? saved.toAmount ?? saved.amount : saved.accountId === accId ? (saved.type === "income" ? saved.amount : -saved.amount) : 0;
+        const d = saved.toAccountId === accId ? saved.toAmount ?? saved.amount : saved.accountId === accId ? (saved.type === "income" ? saved.amount : -saved.amount - (itsFee?.amount || 0)) : 0;
         if (d) handleSaveExtras({ funds: addToPart(savedPots(appState), key, d) }, true);
       }
       // how far under (or over) the market it really was: the next one like it starts from there
@@ -389,6 +392,12 @@ function FinanceApp({ userId, userEmail }) {
       if (!isEdit) { sounds.added(); notifyShared(saved); }
       toast(isEdit ? "Transaction updated" : "Transaction added");
     } catch (e) { errorToast(e); }
+  };
+  // A transfer was changed: its fee follows it, or goes.
+  const syncFee = async (tx) => {
+    const was = feeOf(appState, tx.id);
+    if (tx.fee > 0) { const f = feeEntry(appState, tx, was); replaceIn("transactions", was ? await db.updateTransaction(userId, f) : await db.createTransaction(userId, { ...f, feeFor: tx.id })); }
+    else if (was) { await db.deleteTransaction(userId, was.id); removeFrom("transactions", was.id); }
   };
   // Tell whoever you share this account with (push on their phone). Never blocks anything.
   const notifyShared = async (tx) => {
@@ -471,7 +480,7 @@ function FinanceApp({ userId, userEmail }) {
     try {
       for (const d of (appState.debts || []).filter((x) => x.transactionId === id && !x.payments.length)) { await db.deleteDebt(userId, d.id); removeFrom("debts", d.id); } // it was for this purchase
       await db.deleteTransaction(userId, id);
-      removeFrom("transactions", id);
+      setAppState((p) => ({ ...p, transactions: p.transactions.filter((x) => x.id !== id && x.feeFor !== id) })); // a transfer takes its fee with it
       setAppState((p) => ({ ...p, receiptItems: (p.receiptItems || []).filter((it) => it.transactionId !== id) }));
       setTxSheet(null);
       toast("Transaction deleted");
@@ -490,8 +499,9 @@ function FinanceApp({ userId, userEmail }) {
   };
 
   // A whole day said in one sentence: checked in a list, saved together.
-  const handleSaveDay = async (list) => {
+  const handleSaveDay = async (said) => {
     try {
+      const list = withFees(appState, said);
       const rows = await db.createTransactions(userId, list);
       setAppState((p) => ({ ...p, transactions: [...p.transactions, ...rows] }));
       setTxSheet(null); sounds.added(); rows.forEach(notifyShared);

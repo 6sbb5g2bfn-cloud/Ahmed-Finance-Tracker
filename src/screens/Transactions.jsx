@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { HandCoins, Search, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { HandCoins, Search, Plus, SlidersHorizontal, Receipt, ArrowLeftRight, Trash2, ScanLine, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { topLevel, childrenOf, rootOf, categoryPath, categoryHue, ownIcon } from "../lib/categories";
 import { txCategoryParts } from "../lib/calculations";
 import { prepareReceiptFile, blobToBase64, scanReceipt, MAX_RECEIPT_FILES, MAX_TOTAL_BYTES } from "../lib/receipts";
@@ -14,6 +14,7 @@ import { ConvertBox, useConversion } from "../components/Convert";
 import { AmountInput, CalcPad, CalcToggle } from "../components/Calc";
 import { IconBtn, dot, plain } from "../components/Ledger";
 import { alreadyFromBank, plainNote } from "../lib/bank";
+import { feeCategory, feeOf, lastFee } from "../lib/fees";
 import { dateLocale, L } from "../lib/i18n";
 import {
   Screen, Card, Row, Amount, EmptyState, IconBadge, CategoryIcon, Sheet, FieldLabel, SelectPills,
@@ -64,6 +65,38 @@ function OwedAsk({ people, max, currency, onAdd, onClose }) {
   );
 }
 
+/* What the bank took to move the money. It goes on top of the amount. */
+function TransferFee({ value, onChange, amount, arrives, from, to, last, category }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(!!value), [pad, setPad] = useState(false);
+  const cur = from.currency, fee = parseFloat(value) || 0;
+  const line = { borderBlock: `1px solid ${t.line}` };
+  if (!open) return (
+    <div data-no-tr className="mt-5 flex items-center justify-between gap-3" style={line}>
+      <button type="button" onClick={() => setOpen(true)} className="flex-1 flex items-center gap-2.5 text-start text-[14px] font-semibold active:opacity-60" style={{ minHeight: 52, color: t.text }}><Plus size={19} color={t.text} />{L("Add a transfer fee", "ضيف رسوم التحويل")}</button>
+      {last > 0 && <button type="button" onClick={() => { onChange(String(last)); setOpen(true); }} className="shrink-0 text-[13.5px] active:opacity-60" style={{ minHeight: 52, color: t.lux ? t.blue : t.ink }}>{L("Like last time, ", "زي آخر مرة، ")}<bdi>{fmtNum(last)}</bdi></button>}
+    </div>
+  );
+  return (
+    <div data-no-tr className="mt-5">
+      <FieldLabel>{L("Transfer fee", "رسوم التحويل")}</FieldLabel>
+      <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}>
+        <AmountInput autoFocus={!value} placeholder="0" value={value} onChange={onChange} aria-label={L("Transfer fee", "رسوم التحويل")} className="flex-1 min-w-0 bg-transparent outline-none py-1"
+          style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: t.lux ? 300 : 600, color: t.text }} />
+        <span className="text-[13px]" style={{ color: t.textSoft }}>{cur}</span>
+        <CalcToggle open={pad} onClick={() => setPad(!pad)} />
+        <button type="button" onClick={() => { onChange(""); setOpen(false); }} aria-label={L("No fee", "من غير رسوم")} className="shrink-0 flex items-center justify-center active:opacity-60" style={{ width: 40, height: 44, marginInlineEnd: -8 }}><X size={20} color={t.textSoft} /></button>
+      </div>
+      {pad && <CalcPad value={value} onChange={onChange} onDone={() => setPad(false)} />}
+      {fee > 0 && amount > 0 && <div className="mt-2 text-[13px]" style={{ color: t.textSoft, lineHeight: "20px" }}>
+        <div>{L(<><bdi>{from.name}</bdi> goes down by <b style={{ color: t.text }}><bdi>{fmtNum(cents(amount + fee))} {cur}</bdi></b></>, <>هينقص من <bdi>{from.name}</bdi> <b style={{ color: t.text }}><bdi>{fmtNum(cents(amount + fee))} {cur}</bdi></b></>)}
+          {arrives > 0 && to && L(<>, and <bdi>{to.name}</bdi> gets <bdi>{fmtNum(arrives)} {to.currency}</bdi></>, <>، وهيوصل <bdi>{to.name}</bdi> <bdi>{fmtNum(arrives)} {to.currency}</bdi></>)}.</div>
+        <div>{L(<>Only the fee counts as spending{category && <>, under <bdi>{category}</bdi></>}.</>, <>الرسوم بس هي اللي تتحسب مصروف{category && <>، في <bdi>{category}</bdi></>}.</>)}</div>
+      </div>}
+    </div>
+  );
+}
+
 export function TransactionForm({ state, userId, initial, isNew, onSave, onDelete, onCancel, onMany, fxRates = {} }) {
   const t = useTheme();
   const [type, setType] = useState(initial?.type || "expense");
@@ -85,6 +118,9 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
 
   const [askOwed, setAskOwed] = useState(false);
   const [owedTyped, setOwedTyped] = useState({}); // person → what they owe, when typed by hand
+
+  const itsFee = feeOf(state, initial?.id);
+  const [fee, setFee] = useState(() => { const v = initial?.fee ?? itsFee?.amount; return v > 0 ? String(v) : ""; });
 
   const account = state.accounts.find((a) => a.id === accountId);
   const accountCurrency = account?.currency || state.meta.currency;
@@ -157,6 +193,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       originalCurrency: isForeignEntry ? txCurrency : null,
       exchangeRate: needsRate ? Number(conv.rate.toPrecision(10)) : null,
       toAmount: isCrossCurrencyTransfer ? conv.got : null,
+      fee: type === "transfer" ? cents(parseFloat(fee) || 0) : 0,
       learn: needsRate && isNew && conv.market && date >= addDaysISO(todayISO(), -2) ? { pair: conv.pair, gap: 1 - conv.rate / conv.market } : null,
       receiptPath: type === "expense" ? receiptPath : null,
       receiptItems: type === "expense" ? items : [],
@@ -418,6 +455,9 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
           <SelectPills rank={(id) => used.acc[id]} options={activeAccounts.filter((a) => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} getLabel={(a) => a.name} />
         </div>
       )}
+      {type === "transfer" && account && <TransferFee value={fee} onChange={setFee} amount={parseFloat(amount) || 0} arrives={isCrossCurrencyTransfer ? conv.got : parseFloat(amount) || 0}
+        from={{ name: account.name, currency: accountCurrency }} to={toAccount && { name: toAccount.name, currency: toAccountCurrency }} last={lastFee(state, accountId, toAccountId)}
+        category={state.categories.find((c) => c.id === (itsFee ? itsFee.categoryId : feeCategory(state)))?.name} />}
 
       <div className="mt-5">
         <FieldLabel>Date</FieldLabel>
@@ -446,7 +486,7 @@ export function TransactionForm({ state, userId, initial, isNew, onSave, onDelet
       </div>
 
       <ConfirmDialog
-        open={confirmDel} title="Delete transaction?" message="This will remove it and update every total that depends on it."
+        open={confirmDel} title="Delete transaction?" message={itsFee ? L("This will remove it with its fee, and update every total that depends on them.", "هيتمسح هو ورسومه، وكل الأرقام اللي معتمدة عليهم هتتحدّث.") : "This will remove it and update every total that depends on it."}
         onCancel={() => setConfirmDel(false)} onConfirm={() => { setConfirmDel(false); onDelete(initial.id); }}
       />
     </div>
@@ -469,6 +509,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
   const catName = (id) => state.categories.find((c) => c.id === id)?.name || "";
   const accName = (id) => state.accounts.find((a) => a.id === id)?.name || "";
   const uses = useMemo(() => usesOf(state).acc, [state.transactions, state.categories]);
+  const fees = useMemo(() => new Map(state.transactions.filter((x) => x.feeFor).map((x) => [x.feeFor, x.amount])), [state.transactions]);
   const closed = new Set(state.accounts.filter((a) => a.status === "archived").map((a) => a.id));
 
   const filtered = useMemo(() => {
@@ -619,7 +660,7 @@ export default function TransactionsScreen({ state, onEdit, onAdd, onDelete, onR
                           </IconBadge>)}
                           <div className="min-w-0">
                             <div dir={t.lux ? "auto" : undefined} className={`l-cut ${t.lux ? "text-[15px]" : "text-[14px]"} font-medium truncate`}>{isTransfer ? (t.lux ? <bdi>{L(`${accName(r.accountId)} to ${accName(r.toAccountId)}`, `${accName(r.accountId)} لـ ${accName(r.toAccountId)}`)}</bdi> : `${accName(r.accountId)} → ${accName(r.toAccountId)}`) : r.owedBy ? <span data-no-tr>{L(<>Owed by <bdi>{r.owedBy}</bdi></>, <>دين على <bdi>{r.owedBy}</bdi></>)}</span> : (cat ? categoryPath(state.categories, cat.id) : "Uncategorized")}{r.receiptPath ? <ScanLine size={11} style={{ display: "inline", marginLeft: 5, opacity: 0.55 }} /> : null}</div>
-                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{r.notes ? (t.lux ? L(", ", "، ") + r.notes.replace(/^→\s*/, "").replace(/ [—·] /g, L(", ", "، ")) : " · " + r.notes) : ""}{r.splitTotal ? (t.lux ? L(`, part of ${fmtNum(r.splitTotal)}`, `، جزء من ${fmtNum(r.splitTotal)}`) : ` · part of ${fmtNum(r.splitTotal)}`) : ""}</div>
+                            <div className="text-[12px] truncate" style={{ color: t.textSoft }}>{isTransfer ? "Transfer" : accName(r.accountId)}{fees.has(r.id) ? L(`, fee ${fmtNum(fees.get(r.id))}`, `، رسوم ${fmtNum(fees.get(r.id))}`) : ""}{r.notes ? (t.lux ? L(", ", "، ") + r.notes.replace(/^→\s*/, "").replace(/ [—·] /g, L(", ", "، ")) : " · " + r.notes) : ""}{r.splitTotal ? (t.lux ? L(`, part of ${fmtNum(r.splitTotal)}`, `، جزء من ${fmtNum(r.splitTotal)}`) : ` · part of ${fmtNum(r.splitTotal)}`) : ""}</div>
                           </div>
                         </div>
                       }
