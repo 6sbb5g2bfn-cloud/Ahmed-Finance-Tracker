@@ -51,7 +51,7 @@ export function moneyPlace(state, fx, go) {
       potted.push(row);
       for (const { p, it } of uses) {
         left -= it.value;
-        if (p.kind === "living") spend.push({ ...row, id: `${a.id}:${p.id}`, mini: tr(p.name), own: it.value, value: fig(it.value), main: toMain(it.value, a.currency) });
+        if (p.kind === "living") spend.push({ ...row, id: `${a.id}:${p.id}`, title: tr(p.name), own: it.value, value: fig(it.value), main: toMain(it.value, a.currency), on: () => go("funds", { open: p.id, name: tr(p.name) }) });
         else if (Math.abs(it.value) < 0.5) continue;
         else if (p.kind === "invest") inv.push({ ...row, id: `${a.id}:${p.id}`, mini: invPots > 1 ? tr(p.name) : "", own: it.value, value: fig(it.value), main: toMain(it.value, a.currency), on: () => go("funds", { open: p.id, name: tr(p.name) }) });
         else keep(p, toMain(it.value, a.currency));

@@ -8,7 +8,8 @@ import { HUE, cardLook, sceneLooks } from "./scenes.js";
    order they show on the Pots page:
    {
      id, name: [en, ar], look, medal,
-     kind: "goal" | "safety" | "invest" | "living",
+     kind: "goal" | "safety" | "invest" | "living",          // living: the part of a shared account you spend from.
+                                                              // It isn't a pot: it shows as an account of its own.
      goal, by: "2028-12", since: "2026-12", note: [en, ar],     // goal pots
      items: [
        { name, accountId, account, amount }      a set part of an account the pots share
@@ -187,7 +188,7 @@ export function goalPlan(pot, state, fxRates = {}, today = todayISO()) {
     need: monthsLeft > 0 ? left / monthsLeft : null };
 }
 
-/* ---------- the pot you live on ---------- */
+/* ---------- the money you spend from ---------- */
 export const billIds = (state) => state.meta?.extras?.potBills?.ids || [];
 
 // What's already spoken for in the next 30 days, and the day the pot runs out at your monthly limit.
