@@ -69,13 +69,13 @@ export function walletCards({ state, fxRates, mc, bal, assetsVal, gold, owed, pi
 
   // What you can spend, the same figure as in My money: without the cards, and without what the pots keep
   // aside. Under it, the accounts it's in: the ones picked in Edit home, or the biggest. An account split
-  // between pots shows as the pot you live on.
+  // between pots shows as the part of it you spend from.
   const place = moneyPlace(state, fxRates, () => {}).groups, hand = place.find((g) => g.id === "spend")?.rows || [], aside = place.find((g) => g.id === "aside")?.total || 0;
   const whole = (a) => ({ title: a.name, own: accountValue(state, a.id), cur: a.currency && a.currency !== cur ? a.currency : "" }), all = state.accounts.filter((a) => a.status === "active");
   const cells = picked.length ? picked.slice(0, 6).map((a) => hand.find((r) => r.id.split(":")[0] === a.id) || whole(a)) : hand.length ? hand.slice(0, 4) : all.slice(0, 4).map(whole);
   out.push({ id: "accounts", nav: "accounts", look: "sky", seal: "bank", label: "To spend", name: L("To spend", "في إيدك"), amount: place.find((g) => g.id === "spend")?.total || 0,
     sub: aside >= 1 ? L(`${cur}, without what’s set aside`, `${cur} من غير اللي متشال`) : investAccountsList(state).length ? L(`${cur}, not counting your stocks`, `${cur} من غير الأسهم`) : L(`${cur} in all`, `${cur} في الإجمالي`),
-    body: !all.length ? <Foot top={0}>{L("Tap to add your first account", "دوس وضيف أول حساب")}</Foot> : <Cells look="sky" items={cells.map((r) => ({ name: r.id?.includes(":") ? r.mini : r.title, v: r.own, cur: r.cur }))} /> });
+    body: !all.length ? <Foot top={0}>{L("Tap to add your first account", "دوس وضيف أول حساب")}</Foot> : <Cells look="sky" items={cells.map((r) => ({ name: r.title, v: r.own, cur: r.cur }))} /> });
 
   {
     const over = mc.over > 0, set = mc.plan > 0, days = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();

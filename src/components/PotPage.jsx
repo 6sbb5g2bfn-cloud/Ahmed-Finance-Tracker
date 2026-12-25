@@ -72,6 +72,8 @@ function MoveBox({ pot, pots, state, fxRates, place, setPlace, onFunds, onEntry,
     if (ok) clear();
   };
 
+  // the part of the account you spend from sits with your accounts, not with the pots
+  const mates = (spend) => others.filter((o) => (o.pot.kind === "living") === spend), mateChoice = (o) => <Choice key={o.pot.id} on={who === o.pot.id} onClick={() => { setWho(o.pot.id); setTyped(null); }} name={tr(o.pot.name)} sub={val(o.item.value, o.item.currency)} />;
   const shown = all ? accounts : accounts.slice(0, 4), val = (n, c) => `${money(n)}${c === main ? "" : ` ${c}`}`;
   const tab = (d, label) => <button type="button" onClick={() => flip(d)} aria-pressed={dir === d} className="flex-1 text-[15px] font-medium active:opacity-70" style={{ minHeight: 46, borderRadius: 23, background: dir === d ? t.ink : "transparent", color: dir === d ? (t.dark ? t.bg : "#fff") : t.text }}>{label}</button>;
   return (
@@ -92,13 +94,14 @@ function MoveBox({ pot, pots, state, fxRates, place, setPlace, onFunds, onEntry,
         {loose ? <div className="mt-4 text-[13.5px]" style={{ color: t.textSoft, lineHeight: "20px" }}>{L("This part isn’t kept in one of your accounts, so only its amount changes.", "الجزء ده مش في حساب من حساباتك، فالرقم بتاعه بس اللي هيتغيّر.")}</div> : <>
           <div className="mt-5" data-tour="pot-from"><FieldLabel>{into ? L("From an account", "من حساب") : L("To an account", "لحساب")}</FieldLabel>
             <div className="grid grid-cols-2 gap-2 mt-1">
+              {mates(true).map(mateChoice)}
               {shown.map((a) => <Choice key={a.id} on={who === a.id} onClick={() => { setWho(a.id); setTyped(null); }} name={a.name} sub={val(accountValue(state, a.id), a.currency || main)} />)}
               {!all && accounts.length > 4 && <Choice onClick={() => setAll(true)} name={L("More accounts", "حسابات تانية")} sub={L(`${accounts.length - 4} more`, `${accounts.length - 4} كمان`)} />}
               {into ? <Choice on={who === "new"} onClick={() => setWho("new")} name={L("New money", "فلوس جديدة")} sub={L("from outside", "من برّه حساباتي")} />
                 : <Choice on={who === "spent"} onClick={() => setWho("spent")} name={L("I spent it", "صرفتهم")} sub={L("then say on what", "وتختار على إيه")} />}
             </div></div>
-          {others.length > 0 && <div className="mt-5" data-tour="pot-mates"><FieldLabel>{into ? L("Or from another pot", "أو من صندوق تاني") : L("Or to another pot", "أو لصندوق تاني")}</FieldLabel>
-            <div className="grid grid-cols-2 gap-2 mt-1">{others.map((o) => <Choice key={o.pot.id} on={who === o.pot.id} onClick={() => { setWho(o.pot.id); setTyped(null); }} name={tr(o.pot.name)} sub={val(o.item.value, o.item.currency)} />)}</div></div>}
+          {mates(false).length > 0 && <div className="mt-5" data-tour="pot-mates"><FieldLabel>{pot.kind === "living" ? (into ? L("Or from a pot", "أو من صندوق") : L("Or to a pot", "أو لصندوق")) : into ? L("Or from another pot", "أو من صندوق تاني") : L("Or to another pot", "أو لصندوق تاني")}</FieldLabel>
+            <div className="grid grid-cols-2 gap-2 mt-1">{mates(false).map(mateChoice)}</div></div>}
 
           {differs && <div className="mt-5"><FieldLabel>{into ? L(`Leaves ${acc?.name || tr(mate.pot.name)}`, `هيخرج من ${acc?.name || tr(mate.pot.name)}`) : L(`Reaches ${acc?.name || tr(mate.pot.name)}`, `هيوصل ${acc?.name || tr(mate.pot.name)}`)}</FieldLabel>
             <div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}><AmountInput value={typed ?? (guess ? String(guess) : "")} onChange={setTyped} placeholder="0" aria-label={L("Amount on the other side", "المبلغ في الحساب التاني")} className="flex-1 min-w-0 bg-transparent outline-none py-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 26, color: t.text }} /><span className="text-[14px]" style={{ color: t.textSoft }}>{otherCur}</span></div>
@@ -154,7 +157,7 @@ function MonthPart({ pot, plan, state, fxRates, onFunds }) {
 }
 
 export default function PotPage({ pot, pots, state, fxRates, sub, children, onEdit, onFunds, onEntry, onSpend, onOpenTx }) {
-  const t = useTheme(), main = state.meta.currency, k = doorInk(pot.look);
+  const t = useTheme(), main = state.meta.currency, k = doorInk(pot.look), plain = pot.kind === "living"; // what you spend from is an account, not a pot
   const [place, setPlace] = useState(() => (pot.items.find((it) => it.part) || pot.items[0])?.key), [more, setMore] = useState(false), [undo, setUndo] = useState(null);
   const rows = useMemo(() => historyOf(state, pot), [state, pot]), rate = (c) => (c === main ? 1 : fxRates[c] || 0), plan = pot.kind === "goal" && pot.goal > 0 ? goalPlan(pot, state, fxRates) : null;
   const month = thisMonthKey(), inNow = rows.filter((r) => r.date.startsWith(month) && r.amount > 0).reduce((s, r) => s + r.amount * rate(r.cur), 0), outNow = rows.filter((r) => r.date.startsWith(month) && r.amount < 0).reduce((s, r) => s - r.amount * rate(r.cur), 0);
@@ -173,12 +176,12 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
         <h1 className="l-title text-[24px] font-bold truncate"><bdi>{tr(pot.name)}</bdi></h1>
         <button onClick={onEdit} className="shrink-0 flex items-center gap-1.5 text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.textSoft }}><Pencil size={16} />{L("Edit", "عدّل")}</button>
       </div>
-      <div data-tour="pot" className="relative mt-2" style={{ ...doorOf(pot.look), borderRadius: 18, padding: 20, paddingInlineStart: 26 }}>
-        <Door look={pot.look} />
+      <div data-tour="pot" className="relative mt-2" style={plain ? { background: t.card, border: `1px solid ${t.line}`, borderRadius: 24, padding: 18 } : { ...doorOf(pot.look), borderRadius: 18, padding: 20, paddingInlineStart: 26 }}>
+        {!plain && <Door look={pot.look} />}
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0"><div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "46px", letterSpacing: -1 }}><Num>{money(pot.held)}</Num></div>
-            <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 4, color: k.sub }}>{sub}</div></div>
-          <div className="shrink-0"><Dial p={pot} size={84} /></div>
+            <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 4, color: plain ? t.textSoft : k.sub }}>{sub}</div></div>
+          {!plain && <div className="shrink-0"><Dial p={pot} size={84} /></div>}
         </div>
         {children && <div className="relative" style={{ marginTop: 16 }}>{children}</div>}
       </div>

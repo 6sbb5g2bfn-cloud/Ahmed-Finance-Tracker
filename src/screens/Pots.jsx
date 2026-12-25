@@ -29,7 +29,7 @@ const payerName = (by, pots) => (PAYERS[by] ? tr(PAYERS[by]) : tr(pots.find((p) 
 
 function subOf(pot, cur) {
   const note = pot.note ? ` ${tr(pot.note)}` : "";
-  if (pot.kind === "living") return L(`${cur} to live on`, `${cur} للمعيشة`);
+  if (pot.kind === "living") return L(`${cur} to spend`, `${cur} لمصاريفك`);
   if (pot.kind === "invest") return L(`${cur} in ${inUse(pot)}`, `${cur} في ${inUse(pot)}`);
   if (pot.goal > 0 && pot.kind === "safety" && pot.pct >= 1) return L(`${cur}, ${money(pot.goal)} target reached`, `${cur}، وصل لهدف ${money(pot.goal)}`);
   return pot.goal > 0 ? L(`${cur} of ${money(pot.goal)}${note}`, `${cur} من ${money(pot.goal)}${note}`) : `${cur}${note}`;
@@ -81,8 +81,7 @@ function LivingBody({ pot, state }) {
 }
 
 /* ---------- the pots, each as big as what it holds ---------- */
-function lineOf(pot, state) { // what a tile says under its name
-  if (pot.kind === "living") { const p = livingPlan(state, pot.held); return pot.held < 0 ? L("short", "ناقص") : p.until ? L(`until ${fmtDate(p.until)}`, `تكفي لـ ${fmtDate(p.until)}`) : L("to live on", "للمعيشة"); }
+function lineOf(pot) { // what a tile says under its name
   if (pot.pct == null || pot.kind === "invest") return "";
   return pot.pct >= 1 ? L("full", "كامل") : pot.kind === "safety" ? L(`${Math.min(99, Math.round(pot.pct * 100))}% ready`, `جاهز ${ltr(`${Math.min(99, Math.round(pot.pct * 100))}%`)}`) : L(`${Math.round(pot.pct * 100)}% of ${money(pot.goal)}`, `${ltr(`${Math.round(pot.pct * 100)}%`)} من ${money(pot.goal)}`);
 }
@@ -131,7 +130,7 @@ function TileBoard({ list, state, onOpen, onDrop }) {
               style={{ left: r.x, top: r.y, width: r.w, height: r.h, padding: r.w > 104 ? 14 : 11, paddingInlineStart: r.w > 104 ? 20 : 17, ...door, WebkitTouchCallout: "none", touchAction: "pan-y",
                 boxShadow: hot ? `0 0 0 3px ${t.ink}` : door.boxShadow, opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
                 transition: `left .5s ${EASE}, top .5s ${EASE}, width .5s ${EASE}, height .5s ${EASE}, opacity .2s, transform .2s, box-shadow .2s` }}>
-              <TileInside p={p} w={r.w - 6} h={r.h} line={lineOf(p, state)} turn={turn === p.id} />
+              <TileInside p={p} w={r.w - 6} h={r.h} line={lineOf(p)} turn={turn === p.id} />
             </button>
           );
         })}
@@ -213,7 +212,7 @@ function PotForm({ pot, pots, state, onSave, onDelete }) {
         ))}
       </div>
       <div className="mt-4"><FieldLabel>{L("What it’s for", "بيعمل إيه")}</FieldLabel>
-        <SelectPills options={[{ id: "goal", label: L("A goal", "هدف") }, { id: "safety", label: L("Emergencies", "طوارئ") }, { id: "invest", label: L("Investing", "استثمار") }, { id: "living", label: L("To live on", "معيشة") }]} value={kind} onChange={setKind} /></div>
+        <SelectPills options={[{ id: "goal", label: L("A goal", "هدف") }, { id: "safety", label: L("Emergencies", "طوارئ") }, { id: "invest", label: L("Investing", "استثمار") }, { id: "living", label: L("To spend", "مصاريف") }]} value={kind} onChange={setKind} /></div>
       {kind === "goal" && (
         <div className="mt-4 grid grid-cols-2 gap-2">
           <div><FieldLabel>{L(`Goal (${main})`, `الهدف (${main})`)}</FieldLabel><TextInput inputMode="decimal" value={goal} onChange={setGoal} placeholder={L("optional", "اختياري")} /></div>
@@ -309,9 +308,10 @@ function BillForm({ bill, bills, pots, state, onSave, onOpen }) {
 
 export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm, onBetween, onEntry, onOpen, onOpenTx, onThndr, onTypeThndr, openId }) {
   const t = useTheme();
-  const { list, splits, total } = useMemo(() => computePots(state, fxRates), [state, fxRates]);
+  const { list, splits } = useMemo(() => computePots(state, fxRates), [state, fxRates]);
+  const kept = list.filter((p) => p.kind !== "living"), spend = list.filter((p) => p.kind === "living"), total = kept.reduce((s, p) => s + p.held, 0); // what you spend from isn't a pot
   const bills = useMemo(() => nextBills(state), [state]);
-  const cur = state.meta.currency, split = splits[0];
+  const cur = state.meta.currency, split = splits[0], inSplit = split ? kept.flatMap((p) => p.items).filter((it) => it.acc?.id === split.acc.id).reduce((s, it) => s + it.main, 0) : 0;
   const [sheet, setSheet] = useState(null); // { type: "move"|"edit"|"new"|"bill", … }
   const close = () => setSheet(null);
   const at = list.find((p) => p.id === sheet?.id), potName = (id) => tr(list.find((p) => p.id === id)?.name);
@@ -366,12 +366,18 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
         <h1 className="l-title text-[24px] font-bold" style={{ fontFamily: FONT_DISPLAY, lineHeight: "30px", letterSpacing: isAr() ? 0 : -0.4 }}>{L("My pots", "صناديقي")}</h1>
         <div className="text-end min-w-0">
           <div className="text-[18px] font-bold leading-6"><Num>{money(total)} <span className="text-[12px] font-medium" style={{ color: t.textSoft }}>{cur}</span></Num></div>
-          {split && <div className="text-[12px] leading-4 truncate" style={{ color: t.textSoft }}>{L(`${money(split.balance)} of it in ${split.acc.name}`, `منها ${money(split.balance)} في ${split.acc.name}`)}</div>}
+          {split && <div className="text-[12px] leading-4 truncate" style={{ color: t.textSoft }}>{L(`${money(inSplit)} of it in ${split.acc.name}`, `منها ${money(inSplit)} في ${split.acc.name}`)}</div>}
         </div>
       </div>
 
       <div className="px-4 mt-3.5" data-no-tr>
-        <TileBoard list={list} state={state} onOpen={onOpen} onDrop={(from, to) => setSheet({ type: "move", from, to })} />
+        {kept.length > 0 && <TileBoard list={kept} state={state} onOpen={onOpen} onDrop={(from, to) => setSheet({ type: "move", from, to })} />}
+        {spend.map((p) => (
+          <button key={p.id} data-tour="pot-spend" onClick={() => onOpen(p.id)} className="mt-4 w-full flex items-center justify-between gap-3 text-start active:opacity-70 rounded-[22px]" style={{ minHeight: 64, padding: "10px 18px", background: t.card, border: `1px solid ${t.line}` }}>
+            <span className="min-w-0"><span className="block text-[15px] font-semibold leading-5 truncate"><bdi>{tr(p.name)}</bdi></span><span className="block text-[12.5px] truncate" style={{ lineHeight: "18px", color: t.textSoft }}>{L("To spend, so it’s not in the total", "لمصاريفك، فمش محسوب في الإجمالي")}</span></span>
+            <Num className="shrink-0 text-[17px] font-medium">{money(p.held)}</Num>
+          </button>
+        ))}
 
         {splits.filter((s) => Math.abs(s.free) >= 1).map((s) => (
           <button key={s.acc.id} onClick={() => (s.free > 0 ? setSheet({ type: "new", rest: s.free }) : setSheet({ type: "edit", id: (list.find((p) => p.items.some((it) => it.part && !it.rest && it.acc?.id === s.acc.id)) || list[0]).id }))} className="mt-4 w-full rounded-[22px] px-[18px] py-3 flex items-center justify-between gap-3 text-start active:opacity-70" style={{ border: `1.5px dashed ${t.lineStrong}` }}>
