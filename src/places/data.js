@@ -34,14 +34,15 @@ export function moneyPlace(state, fx, go) {
   const main = state.meta.currency, toMain = (v, c) => (!c || c === main ? v : v * (fx[c] || 1)), pots = computePots(state, fx).list;
   const open = (a) => () => go("account", { id: a.id, name: a.name });
   const spend = [], aside = {}, owe = [], inv = [], empty = [], potted = []; // potted: accounts the pots are in, with all they hold
+  const invPots = pots.filter((p) => p.kind === "invest").length;
   const keep = (p, v) => { const g = (aside[p.id] = aside[p.id] || { id: p.id, title: tr(p.name), main: 0, on: () => go("funds", { open: p.id, name: tr(p.name) }) }); g.main += v; };
   for (const a of state.accounts.filter((x) => x.status === "active")) {
     const v = accountValue(state, a.id), m = toMain(v, a.currency), row = { id: a.id, title: a.name, own: v, value: fig(v), cur: a.currency && a.currency !== main ? a.currency : "", main: m, on: open(a) };
     const uses = pots.flatMap((p) => p.items.filter((it) => it.acc?.id === a.id).map((it) => ({ p, it })));
     if (Math.abs(v) < 0.5) empty.push(row);
     else if (isInvestAccount(state, a.id)) {
-      const gain = v - accountBalance(state, a.id);
-      inv.push({ ...row, ...(Math.abs(gain) >= 0.5 ? { mini: `${gain > 0 ? "+" : "−"}${fig(Math.abs(gain))}`, miniTone: gain > 0 ? "pos" : "neg" } : {}) });
+      const gain = v - accountBalance(state, a.id), other = uses.find((u) => u.p.kind !== "invest"); // put aside for another pot: its name says so
+      inv.push({ ...row, ...(Math.abs(gain) >= 0.5 ? { mini: `${gain > 0 ? "+" : "−"}${fig(Math.abs(gain))}`, miniTone: gain > 0 ? "pos" : "neg" } : other ? { mini: tr(other.p.name) } : {}) });
     } else if (a.type === "credit") {
       const cy = cardCycle(state, a.id, state.meta.extras?.cardCycles?.[a.id]);
       owe.push({ ...row, tone: v < 0 ? "neg" : "", mini: cy?.leftToPay > 0 ? L(`due ${fmtDate(cy.dueDate)}`, `ميعادها ${fmtDate(cy.dueDate)}`) : "" });
@@ -51,7 +52,9 @@ export function moneyPlace(state, fx, go) {
       for (const { p, it } of uses) {
         left -= it.value;
         if (p.kind === "living") spend.push({ ...row, id: `${a.id}:${p.id}`, mini: tr(p.name), own: it.value, value: fig(it.value), main: toMain(it.value, a.currency) });
-        else if (Math.abs(it.value) >= 0.5) keep(p, toMain(it.value, a.currency));
+        else if (Math.abs(it.value) < 0.5) continue;
+        else if (p.kind === "invest") inv.push({ ...row, id: `${a.id}:${p.id}`, mini: invPots > 1 ? tr(p.name) : "", own: it.value, value: fig(it.value), main: toMain(it.value, a.currency), on: () => go("funds", { open: p.id, name: tr(p.name) }) });
+        else keep(p, toMain(it.value, a.currency));
       }
       if (Math.abs(left) >= 0.5) spend.push({ ...row, own: left, value: fig(left), main: toMain(left, a.currency) });
     } else spend.push(row);
@@ -72,7 +75,7 @@ export function moneyPlace(state, fx, go) {
   const parts = [
     spend.length && { id: "spend", name: L("To spend", "في إيدك"), look: "sky", rows: big(spend) },
     kept.length && { id: "aside", name: L("Set aside", "متشال"), look: "blue", rows: big(kept) },
-    inv.length && { id: "inv", name: L("Invested", "مستثمر"), look: "mauve", rows: big(inv) },
+    inv.length && { id: "inv", name: L("Investing", "الاستثمار"), look: "mauve", rows: big(inv) },
     own.length && { id: "own", name: L("What you own", "أملاكك"), look: "gold", rows: big(own) },
     owe.length && { id: "owe", name: L("You owe", "عليك"), look: "peach", rows: big(owe), tone: "neg" },
   ].filter(Boolean).map((g) => ({ ...g, total: sum(g.rows) }));
