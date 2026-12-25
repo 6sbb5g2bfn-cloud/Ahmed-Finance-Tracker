@@ -5,14 +5,15 @@ import { FONT_NUM, NUM_WEIGHT } from "../lib/constants";
 import { fmtNum, fmtDate, todayISO, thisMonthKey, uid } from "../lib/utils";
 import { L } from "../lib/i18n";
 import { accountValue } from "../lib/calculations";
-import { addToPart, goalPlan, patchItem, savedPots, tr } from "../lib/pots";
-import { depositsIn, historyOf, isDepositAccount, logged, monthsOn, partnersOf, usualTerm } from "../lib/potmoves";
+import { POT_LOOKS, addToPart, goalPlan, patchItem, savedPots, tr } from "../lib/pots";
+import { depositsIn, historyOf, isDepositAccount, logged, monthOf, monthsOn, partnersOf, setMonthly, usualTerm } from "../lib/potmoves";
+import { splitSpending } from "../lib/flow";
 import { AmountInput, CalcPad, CalcToggle } from "./Calc";
-import { ConfirmDialog, FieldLabel, PrimaryButton } from "./ui";
+import { ConfirmDialog, FieldLabel, PrimaryButton, Sheet } from "./ui";
 import { ComesBack } from "../screens/Transactions";
 import { FeeBox } from "./Fee";
 import { feeHint } from "../lib/fees";
-import { Num, money } from "./Wallet";
+import { Bar, Num, money } from "./Wallet";
 import { Dial, Door, doorInk, doorOf } from "./PotTile";
 
 /* One pot, opened: what it holds, adding to it or taking out without leaving the page, and its
@@ -122,6 +123,36 @@ function Part({ title, end, children }) {
   return <section className="mt-4 rounded-[24px]" style={{ background: t.card, border: `1px solid ${t.line}`, padding: "14px 18px 12px" }}><div className="flex items-center justify-between gap-3 mb-1" style={{ minHeight: 32 }}><h2 className="text-[16px] font-semibold">{title}</h2>{end}</div>{children}</section>;
 }
 
+/* ---------- what it should get each month, and how this month is going ---------- */
+function MonthPart({ pot, plan, state, fxRates, onFunds }) {
+  const t = useTheme(), main = state.meta.currency, k = POT_LOOKS[pot.look], [edit, setEdit] = useState(null);
+  const m = useMemo(() => monthOf(state, pot, fxRates), [state, pot, fxRates]), month = fmtDate(todayISO(), { month: "long" }), val = (n, c) => `${money(n)}${c === main ? "" : ` ${c}`}`;
+  const small = { color: t.textSoft, fontSize: 13, lineHeight: "18px" }, open = () => setEdit(Object.fromEntries(pot.items.map((it) => [it.key, it.monthly > 0 ? String(it.monthly) : ""])));
+  const change = (label) => <button onClick={open} className="shrink-0 text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.lux ? t.blue : t.ink }}>{label}</button>;
+  const head = (v, side, got, of, start, end) => (<>
+    <div className="flex items-end justify-between gap-3"><Num style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 32, lineHeight: "38px", letterSpacing: -0.8 }}>{money(v)}<span style={{ fontSize: 13, letterSpacing: 0, color: t.textSoft }}> {main}</span></Num>{side && <span className="text-end" style={{ ...small, paddingBottom: 5 }}>{side}</span>}</div>
+    <div style={{ marginTop: 10 }}><Bar look={pot.look} h={7} parts={[[of > 0 ? Math.min(1, got / of) * 100 : 0, k.line]]} /></div>
+    <div className="flex justify-between gap-3" style={{ ...small, marginTop: 7 }}><span>{start}</span><span className="shrink-0">{end}</span></div></>);
+
+  if (pot.kind === "living" && !m) { // the pot you live on: what goes out of your limit, not what goes in
+    const { flex, limit } = splitSpending(state, thisMonthKey(), fxRates), spent = Object.values(flex).reduce((s, v) => s + v, 0);
+    return limit > 0 && <Part title={L("Monthly limit", "ليميت الشهر")}><div className="pb-2" data-tour="pot-month">{head(limit, null, spent, limit, L(`${money(spent)} spent in ${month}`, `اتصرف ${money(spent)} في ${month}`), spent > limit ? L(`${money(spent - limit)} over`, `زيادة ${money(spent - limit)}`) : L(`${money(limit - spent)} left`, `فاضل ${money(limit - spent)}`))}</div></Part>;
+  }
+  const full = pot.goal > 0 && pot.pct >= 1, short = m && plan?.need > m.target + 1, sum = edit && pot.items.reduce((s, it) => s + num(edit[it.key]) * (it.currency === main ? 1 : fxRates[it.currency] || 0), 0);
+  return (<>
+    {m ? <Part title={L("Monthly target", "هدف الشهر")} end={change(L("Change", "غيّره"))}><div className="pb-2" data-tour="pot-month">
+      {head(m.target, L(`${money(m.year)} a year`, `${money(m.year)} في السنة`), m.got, m.target, L(`${month} so far: ${money(m.got)}`, `دخل ${money(m.got)} في ${month}`), m.left < 1 ? <span className="flex items-center gap-1" style={{ color: t.green }}><Check size={14} />{L("done", "تم")}</span> : L(`${money(m.left)} to go`, `باقي ${money(m.left)}`))}
+      {m.parts.length > 1 && <div style={{ marginTop: 10 }}>{m.parts.map((p, i) => <div key={p.key} className="flex items-center justify-between gap-3 text-[14px]" style={{ minHeight: 38, borderTop: i ? `1px solid ${t.line}` : "none" }}><bdi className="truncate">{tr(p.name)}</bdi>
+        <span className="shrink-0 flex items-center gap-1.5">{p.got >= p.target && <Check size={14} color={t.green} />}<span style={{ color: t.textSoft }}>{L(<><Num style={{ color: t.text }}>{money(p.got)}</Num> of <Num>{val(p.target, p.cur)}</Num></>, <><Num style={{ color: t.text }}>{money(p.got)}</Num> من <Num>{val(p.target, p.cur)}</Num></>)}</span></span></div>)}</div>}
+      {short && !full && <div className="text-[13.5px]" style={{ marginTop: 8, lineHeight: "20px", color: t.gold }}>{L(`To be ready by ${fmtDate(`${pot.by}-01`, { month: "short", year: "numeric" })} it needs ${money(plan.need)} a month.`, `عشان يلحق ${fmtDate(`${pot.by}-01`, { month: "long", year: "numeric" })} محتاج ${money(plan.need)} في الشهر.`)}</div>}
+    </div></Part> : !full && <Part title={L("Monthly target", "هدف الشهر")} end={change(L("Set it", "حدده"))}><div className="pb-2 text-[14px]" data-tour="pot-month" style={{ color: t.textSoft, lineHeight: "20px" }}>{plan?.need ? L(`Not set yet. To be ready in time it needs ${money(plan.need)} a month.`, `لسه متحددش. عشان يلحق ميعاده محتاج ${money(plan.need)} في الشهر.`) : L("Not set yet. Say how much goes in each month, and you’ll see here how the month is going.", "لسه متحددش. قول هتحط فيه كام كل شهر، وهتشوف هنا الشهر ماشي إزاي.")}</div></Part>}
+    <Sheet open={!!edit} onClose={() => setEdit(null)} title={L("Monthly target", "هدف الشهر")}>{edit && <div data-no-tr>
+      {pot.items.map((it) => <div key={it.key} className="mb-4"><FieldLabel>{pot.items.length > 1 ? <bdi>{tr(it.name)}</bdi> : L("Each month", "كل شهر")}</FieldLabel><div className="flex items-center gap-2" style={{ borderBottom: `1px solid ${t.lineStrong}` }}><AmountInput value={edit[it.key]} onChange={(v) => setEdit({ ...edit, [it.key]: v })} placeholder="0" aria-label={tr(it.name)} className="flex-1 min-w-0 bg-transparent outline-none py-1" style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 28, color: t.text }} /><span className="text-[14px]" style={{ color: t.textSoft }}>{it.currency}</span></div></div>)}
+      <div className="text-[14px]" style={{ color: t.textSoft, lineHeight: "20px" }}>{L(<><b style={{ color: t.text }}><Num>{money(sum)}</Num></b> {main} a month, <Num>{money(sum * 12)}</Num> a year.</>, <><b style={{ color: t.text }}><Num>{money(sum)}</Num></b> {main} في الشهر، <Num>{money(sum * 12)}</Num> في السنة.</>)}</div>
+      <div className="mt-4"><PrimaryButton full onClick={() => { onFunds(setMonthly(savedPots(state), pot, Object.fromEntries(Object.entries(edit).map(([id, v]) => [id, num(v)]))), undefined, L("Monthly target saved", "هدف الشهر اتحفظ")); setEdit(null); }}>{L("Save", "احفظ")}</PrimaryButton></div></div>}</Sheet>
+  </>);
+}
+
 export default function PotPage({ pot, pots, state, fxRates, sub, children, onEdit, onFunds, onEntry, onSpend, onOpenTx }) {
   const t = useTheme(), main = state.meta.currency, k = doorInk(pot.look);
   const [place, setPlace] = useState(() => (pot.items.find((it) => it.part) || pot.items[0])?.key), [more, setMore] = useState(false), [undo, setUndo] = useState(null);
@@ -152,20 +183,22 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
         {children && <div className="relative" style={{ marginTop: 16 }}>{children}</div>}
       </div>
 
+      <MonthPart pot={pot} plan={plan} state={state} fxRates={fxRates} onFunds={onFunds} />
+
       <div className="mt-4"><MoveBox pot={pot} pots={pots} state={state} fxRates={fxRates} place={place} setPlace={setPlace} onFunds={onFunds} onEntry={onEntry} onSpend={onSpend} /></div>
 
       {plan && <Part title={L("The plan", "الخطة")}>
-        <div className="grid gap-3 pb-2" style={{ gridTemplateColumns: "1fr 1fr auto" }}>{fig(L("Still to go", "باقي"), money(plan.left))}{plan.need ? fig(L("Each month", "كل شهر"), money(plan.need)) : fig(L("Goal", "الهدف"), money(pot.goal))}{pot.by ? fig(L("By", "لحد"), fmtDate(`${pot.by}-01`, { month: "short", year: "numeric" })) : fig(L("Reached", "وصل"), `${Math.round((pot.pct || 0) * 100)}%`)}</div></Part>}
+        <div className="grid gap-3 pb-2" style={{ gridTemplateColumns: "1fr 1fr auto" }}>{fig(L("Still to go", "باقي"), money(plan.left))}{plan.need ? fig(L("Monthly need", "محتاج شهريًا"), money(plan.need)) : fig(L("Goal", "الهدف"), money(pot.goal))}{pot.by ? fig(L("By", "لحد"), fmtDate(`${pot.by}-01`, { month: "short", year: "numeric" })) : fig(L("Reached", "وصل"), `${Math.round((pot.pct || 0) * 100)}%`)}</div></Part>}
 
       <Part title={L("This month", "الشهر ده")} end={<span className="text-[13px]" style={{ color: t.textSoft }}>{fmtDate(todayISO(), { month: "long" })}</span>}>
-      <div className="grid gap-3 pb-2" style={{ gridTemplateColumns: "1fr 1fr auto" }}>{fig(L("Went in", "دخل"), money(inNow), inNow ? t.green : null)}{fig(L("Went out", "خرج"), money(outNow))}{plan?.perMonth > 0 ? fig(L("Your plan", "خطتك"), money(plan.perMonth)) : fig(L("Change", "الفرق"), `${inNow - outNow > 0 ? "+" : ""}${money(inNow - outNow)}`)}</div></Part>
+      <div className="grid gap-3 pb-2" style={{ gridTemplateColumns: "1fr 1fr auto" }}>{fig(L("Went in", "دخل"), money(inNow), inNow ? t.green : null)}{fig(L("Went out", "خرج"), money(outNow))}{fig(L("Change", "الفرق"), `${inNow - outNow > 0 ? "+" : ""}${money(inNow - outNow)}`)}</div></Part>
 
       <Part title={L("Where it is", "الفلوس فين")}>
-      {pot.items.map((it, i) => { const deps = it.acc && !it.part && isDepositAccount(state, it.acc) ? depositsIn(state, it.acc.id) : [], full = it.target > 0 && it.value >= it.target; return (
+      {pot.items.map((it, i) => { const deps = it.acc && !it.part && isDepositAccount(state, it.acc) ? depositsIn(state, it.acc.id) : [], yearly = it.monthly > 0 && it.target === it.monthly * 12, full = it.target > 0 && !yearly && it.value >= it.target; return (
         <div key={it.key} style={i ? line : null}>
           <div className="flex items-center justify-between gap-3" style={{ minHeight: 60 }}>
             <span className="min-w-0"><span className="block text-[15px] truncate"><bdi>{tr(it.name)}</bdi></span>
-              <span className="flex items-center gap-1 text-[13px]" style={{ color: t.textSoft, lineHeight: "18px" }}>{it.missing ? L("its account is gone", "حسابه مش موجود") : it.target > 0 ? <>{L(`of ${val(it.target, it.currency)}`, `من ${val(it.target, it.currency)}`)}{full && <Check size={14} color={t.green} />}</> : it.acc && it.acc.name !== tr(it.name) ? <bdi>{it.acc.name}</bdi> : it.monthly > 0 ? L(`${val(it.monthly, it.currency)} a month`, `${val(it.monthly, it.currency)} في الشهر`) : it.acc ? L("in its own account", "في حساب لوحده") : L("outside your accounts", "برّه حساباتك")}</span></span>
+              <span className="flex items-center gap-1 text-[13px]" style={{ color: t.textSoft, lineHeight: "18px" }}>{it.missing ? L("its account is gone", "حسابه مش موجود") : yearly ? L(`${val(it.monthly, it.currency)} a month, ${money(it.target)} a year`, `${val(it.monthly, it.currency)} في الشهر، ${money(it.target)} في السنة`) : it.target > 0 ? <>{L(`of ${val(it.target, it.currency)}`, `من ${val(it.target, it.currency)}`)}{full && <Check size={14} color={t.green} />}</> : it.acc && it.acc.name !== tr(it.name) ? <bdi>{it.acc.name}</bdi> : it.monthly > 0 ? L(`${val(it.monthly, it.currency)} a month`, `${val(it.monthly, it.currency)} في الشهر`) : it.acc ? L("in its own account", "في حساب لوحده") : L("outside your accounts", "برّه حساباتك")}</span></span>
             <Num className="shrink-0 text-[16px] font-medium">{val(it.value, it.currency)}</Num>
           </div>
           {deps.map((d) => { const late = d.until && d.until <= todayISO(); return (

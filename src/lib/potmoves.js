@@ -1,4 +1,4 @@
-import { addMonthsISO, todayISO } from "./utils.js";
+import { addMonthsISO, thisMonthKey, todayISO } from "./utils.js";
 import { computePots, itemAccount, savedPots, tr } from "./pots.js";
 
 /* Which pot an entry was for. An account that several pots share is asked about in the add form,
@@ -114,6 +114,27 @@ export function historyOf(state, pot) {
   for (const r of state.meta?.extras?.potLog || []) if (r.to === pot.id || r.from === pot.id) out.push({ id: r.id, log: r, date: r.date, at: r.at, amount: r.to === pot.id ? r.amount : -r.amount, cur: r.cur, into: r.to === pot.id });
   return out.sort((a, b) => (a.date === b.date ? (a.at < b.at ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
+
+/* What a pot is meant to get each month, and how much of it went in: what you moved in, less what you
+   moved back out. Returns and spending don't count. Null when it has no monthly amount yet. */
+export function monthOf(state, pot, fxRates = {}, key = thisMonthKey()) {
+  const main = state.meta.currency, rate = (c) => (c === main ? 1 : fxRates[c] || 0), got = {};
+  for (const r of historyOf(state, pot)) {
+    if (!r.date.startsWith(key) || (r.log ? r.log.ret : r.tx.type === "expense" || (r.tx.type === "income" && r.tx.notes === "Return"))) continue;
+    const at = r.place || pot.items.find((it) => (r.log.acc ? it.acc?.id === r.log.acc : !it.acc && it.currency === r.cur));
+    if (at) got[at.key] = (got[at.key] || 0) + r.amount;
+  }
+  const parts = pot.items.filter((it) => Number(it.monthly) > 0).map((it) => ({ key: it.key, name: it.name, cur: it.currency, target: Number(it.monthly), got: Math.max(0, r2(got[it.key] || 0)) }));
+  if (!parts.length) return null;
+  const target = parts.reduce((s, p) => s + p.target * rate(p.cur), 0), all = Math.max(0, pot.items.reduce((s, it) => s + (got[it.key] || 0) * rate(it.currency), 0));
+  return { target, year: target * 12, got: all, left: Math.max(0, target - all), parts };
+}
+// Changing it. A target of exactly a year of it (an investing pot's) follows.
+export const setMonthly = (funds, pot, values) => funds.map((p) => (p.id !== pot.id ? p : { ...p, items: p.items.map((it, i) => {
+  const v = values[`${p.id}:${i}`]; if (v == null || v === (Number(it.monthly) || 0)) return it;
+  const { monthly, target, ...rest } = it, yearly = Number(monthly) > 0 && Number(target) === Number(monthly) * 12;
+  return { ...rest, ...(v > 0 ? { monthly: v } : {}), ...(yearly ? (v > 0 ? { target: v * 12 } : {}) : target != null ? { target } : {}) };
+}) }));
 
 /* Where money for a pot can come from (or go to), given the place in it: your everyday accounts, the
    ones you move money with most first, and the other pots. */
