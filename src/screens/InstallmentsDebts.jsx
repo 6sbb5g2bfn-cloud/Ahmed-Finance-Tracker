@@ -98,7 +98,7 @@ export function DebtForm({ state, initial, onSave, onCancel, onDelete }) {
   );
 }
 
-export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defaultDate, label, accountLabel, forceCurrency, onSave, onCancel, offsetOption, withFee }) {
+export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defaultDate, label, accountLabel, forceCurrency, onSave, onCancel, offsetOption, withFee, hint }) {
   const [amount, setAmount] = useState(defaultAmount ? String(defaultAmount) : "");
   const [date, setDate] = useState(defaultDate || todayISO());
   const activeAccounts = state.accounts.filter((a) => a.status === "active");
@@ -116,7 +116,7 @@ export function RecordPaymentForm({ state, defaultAmount, defaultAccountId, defa
     <div>
       <FieldLabel>{label || "Amount"} ({currency})</FieldLabel>
       <TextInput type="number" inputMode="decimal" step="0.01" value={amount} onChange={setAmount} autoFocus calc />
-      <div data-no-tr className="mt-1.5 text-[12px]" style={{ color: "#8A9289" }}>{L("Paid a different amount, or a part? Change the figure.", "دفعت مبلغ مختلف أو جزء؟ غيّر الرقم.")}</div>
+      <div data-no-tr className="mt-1.5 text-[12px]" style={{ color: "#8A9289" }}>{hint || L("Paid a different amount, or a part? Change the figure.", "دفعت مبلغ مختلف أو جزء؟ غيّر الرقم.")}</div>
       <div className="mt-5"><FieldLabel>Date</FieldLabel><TextInput type="date" value={date} onChange={setDate} /></div>
       {offsetOption && (
         <button onClick={() => setOffset(!offset)} className="l-option mt-5 w-full flex items-start gap-3 text-left p-3 rounded-2xl"

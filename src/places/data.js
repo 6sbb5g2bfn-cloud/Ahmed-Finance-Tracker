@@ -7,6 +7,7 @@ import { cardCycle } from "../lib/statements";
 import { monthShares, splitSpending } from "../lib/flow";
 import { monthCardConfig, salaryExpected } from "../lib/home";
 import { freedomTimeline } from "../lib/plan";
+import { payoutsAhead } from "../lib/circles";
 import { rootOf } from "../lib/categories";
 import { receiptItemStats } from "../lib/receipts";
 import { addDaysISO, addMonthsISO, daysBetween, fmtDate, fmtNum, nextOccurrenceAmountDue, nextUnpostedOccurrence, occurrencesInRange, thisMonthKey, todayISO } from "../lib/utils";
@@ -134,11 +135,12 @@ const OFTEN = () => ({ once: L("Once", "مرة واحدة"), daily: L("Every day
 export function billsPlace(state, fx, go) {
   const main = state.meta.currency, today = todayISO(), cur = (id) => state.accounts.find((a) => a.id === id)?.currency || main, toMain = (v, c) => (c === main ? v : v * (fx[c] || 1)), often = OFTEN();
   const income = new Set(state.categories.filter((c) => c.type === "income").map((c) => c.id)), recs = (state.recurringPayments || []).filter((r) => !income.has(r.categoryId)), live = recs.filter((r) => r.active !== false);
-  const T = freedomTimeline(state, fx), endOf = (id) => T.items.find((x) => x.id === id), horizon = addDaysISO(addMonthsISO(`${today.slice(0, 7)}-01`, 3), -1), due = [];
+  const T = freedomTimeline(state, fx), endOf = (id) => T.items.find((x) => x.id === id), horizon = addDaysISO(addMonthsISO(`${today.slice(0, 7)}-01`, 3), -1), due = [], back = payoutsAhead(state), full = { day: "numeric", month: "long", year: "numeric" };
   const detail = (r, date, amount) => { const e = endOf(r.id); return { big: fig(amount), cur: cur(r.accountId), lines: [
     [L("Due", "ميعادها"), `${fmtDate(date, { day: "numeric", month: "long", year: "numeric" })}${L(", ", "، ")}${inDays(date)}`], [L("Repeats", "بتتكرر"), often[r.frequency] || ""],
     state.accounts.some((a) => a.id === r.accountId) && [L("Paid from", "بتتدفع من"), nm(state.accounts.find((a) => a.id === r.accountId).name)],
     e && [L("Ends", "بتخلص"), L(`${fmtDate(e.last, { month: "long", year: "numeric" })}, ${e.paymentsLeft} left`, `${fmtDate(e.last, { month: "long", year: "numeric" })}، فاضل ${count(e.paymentsLeft, "", W.payment)}`)],
+    ...back.filter((x) => x.bill.id === r.id).map((x, i) => [i ? L("Then", "وبعدها") : L("You get back", "هتقبض"), L(`${fig(x.payout.amount)} on ${fmtDate(x.payout.date, full)}`, `${fig(x.payout.amount)} يوم ${fmtDate(x.payout.date, full)}`)]).slice(0, 2),
   ].filter(Boolean), acts: [{ label: L("Record the payment", "سجّل الدفع"), on: () => go("+pay", { item: r, date }) }, { label: L("Edit", "عدّلها"), on: () => go("+bill", { edit: r }) }] }; };
   const add = (r, date, amount) => due.push({ id: `${r.id}|${date}`, title: r.name, date, main: toMain(amount, cur(r.accountId)), value: fig(amount), cur: cur(r.accountId) === main ? "" : cur(r.accountId), mini: ["monthly", "weekly", "daily"].includes(r.frequency) ? "" : (often[r.frequency] || "").toLowerCase(), detail: detail(r, date, amount) });
   for (const r of live) {
@@ -154,10 +156,15 @@ export function billsPlace(state, fx, go) {
   const months = keys.map((k, i) => { const rows = led(soon.filter((x) => x.date.slice(0, 7) === k)); return { id: k, name: k === today.slice(0, 7) ? L("Rest of this month", "باقي الشهر ده") : monthName(k), look: i ? "iris" : "sky", total: sum(rows), rows }; });
   const later = live.filter((r) => !shown.has(r.id)).map((r) => ({ r, next: nextUnpostedOccurrence(r) })).filter((x) => x.next && x.next >= today).sort((a, b) => (a.next < b.next ? -1 : 1))
     .map(({ r, next }) => { const a = nextOccurrenceAmountDue(r); return { id: `l:${r.id}`, title: r.name, main: toMain(a, cur(r.accountId)), value: fig(a), cur: cur(r.accountId) === main ? "" : cur(r.accountId), mini: fmtDate(next, { month: "short", year: "numeric" }), detail: detail(r, next, a) }; });
+  // what your savings circles give back
+  const comes = back.map(({ bill: r, payout: p, cur: c }) => { const e = endOf(r.id), gone = p.date < today; return { id: `b:${r.id}:${p.id}`, title: r.name, main: toMain(p.amount, c), value: `+${fig(p.amount)}`, cur: c === main ? "" : c, tone: "pos", mini: gone ? inDays(p.date) : fmtDate(p.date, { day: "numeric", month: "short", ...(p.date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) }), miniTone: gone ? "bad" : "",
+    detail: { big: `+${fig(p.amount)}`, cur: c, lines: [[L("You get it", "هتقبضها"), `${fmtDate(p.date, full)}${L(", ", "، ")}${inDays(p.date)}`], [L("You pay in", "بتدفع فيها"), L(`${fig(r.amount)} ${(often[r.frequency] || "").toLowerCase()}`, `${fig(r.amount)} ${often[r.frequency] || ""}`)],
+      e && [L("Payments left", "فاضل عليك"), count(e.paymentsLeft, "payment", W.payment)]].filter(Boolean), acts: [{ label: L("I got it", "قبضتها"), on: () => go("+got", { item: r, payout: p }) }, { label: L("Edit", "عدّلها"), on: () => go("+bill", { edit: r }) }] } }; });
   const ends = T.items.map((x) => ({ id: `e:${x.id}`, title: x.name, main: x.monthly, value: fmtDate(x.last, { month: "short", year: "numeric" }), mini: L(`${x.paymentsLeft} left`, `فاضل ${count(x.paymentsLeft, "", W.payment)}`), on: () => go("+bill", { edit: recs.find((r) => r.id === x.id) }) }));
   const next = late[0] || soon[0], first = months[0], stopped = recs.filter((r) => r.active === false || !nextUnpostedOccurrence(r));
   const groups = [
     late.length && { id: "late", name: L("Late", "متأخرة"), look: "rose", total: sum(late), tone: "neg", rows: late.map((x) => ({ ...x, mini: fmtDate(x.date) })) }, ...months,
+    comes.length && { id: "back", name: L("Coming back to you", "هتقبض"), look: "teal", total: sum(comes), plus: true, tone: "pos", rows: comes, show: 5 },
     later.length && { id: "later", name: L("Further ahead", "لقدام"), look: "sand", side: "", rows: later, show: 5 },
     ends.length && { id: "ends", name: L("When they end", "بتخلص إمتى"), look: "sage", side: L(`The last in ${fmtDate(T.items.at(-1).last, { month: "short", year: "numeric" })}`, `آخرهم ${fmtDate(T.items.at(-1).last, { month: "long", year: "numeric" })}`), rows: ends, show: 4 },
   ].filter(Boolean);

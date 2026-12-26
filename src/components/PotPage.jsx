@@ -156,7 +156,7 @@ function MonthPart({ pot, plan, state, fxRates, onFunds }) {
   </>);
 }
 
-export default function PotPage({ pot, pots, state, fxRates, sub, children, onEdit, onFunds, onEntry, onSpend, onOpenTx }) {
+export default function PotPage({ pot, pots, state, fxRates, sub, children, onEdit, onFunds, onEntry, onSpend, onOpenTx, inside }) {
   const t = useTheme(), main = state.meta.currency, k = doorInk(pot.look), plain = pot.kind === "living"; // what you spend from is an account, not a pot
   const [place, setPlace] = useState(() => (pot.items.find((it) => it.part) || pot.items[0])?.key), [more, setMore] = useState(false), [undo, setUndo] = useState(null);
   const rows = useMemo(() => historyOf(state, pot), [state, pot]), rate = (c) => (c === main ? 1 : fxRates[c] || 0), plan = pot.kind === "goal" && pot.goal > 0 ? goalPlan(pot, state, fxRates) : null;
@@ -171,7 +171,7 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
     onFunds(f, (state.meta.extras?.potLog || []).filter((x) => x.id !== r.id), L("Undone", "اترجعت")); setUndo(null); };
 
   return (
-    <div className="px-4 pb-6" data-no-tr>
+    <div className={`px-4 pb-6 ${inside ? "l-inside" : ""}`} data-no-tr>
       <div className="flex items-center justify-between gap-3" style={{ minHeight: 54 }}>
         <h1 className="l-title text-[24px] font-bold truncate"><bdi>{tr(pot.name)}</bdi></h1>
         <button onClick={onEdit} className="shrink-0 flex items-center gap-1.5 text-[14px] active:opacity-60" style={{ minHeight: 44, color: t.textSoft }}><Pencil size={16} />{L("Edit", "عدّل")}</button>
@@ -181,7 +181,7 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0"><div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "46px", letterSpacing: -1 }}><Num>{money(pot.held)}</Num></div>
             <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 4, color: plain ? t.textSoft : k.sub }}>{sub}</div></div>
-          {!plain && <div className="shrink-0"><Dial p={pot} size={84} /></div>}
+          {!plain && <div className="shrink-0"><Dial p={pot} size={84} turn={inside ? null : "rest"} /></div>}
         </div>
         {children && <div className="relative" style={{ marginTop: 16 }}>{children}</div>}
       </div>

@@ -2,6 +2,8 @@ import { todayISO, addDaysISO, addMonthsISO, thisMonthKey, generateOccurrences, 
 import { accountBalance, installmentRemaining, debtRemaining } from "./calculations";
 import { emergencyConfig, monthlyEquivalent } from "./emergency";
 import { monthCardConfig, lastSalary, salaryExpected } from "./home";
+import { payoutsAhead } from "./circles";
+import { L } from "./i18n";
 export { lastSalary };
 
 /* Payday plan and the freedom timeline. Amounts are in the main currency
@@ -120,7 +122,7 @@ export const potsTotal = (state, accId) => potsOf(state, accId).reduce((s, p) =>
 
 /* ---------- coming up ---------- */
 // Everything due from today to `days` ahead, in date order: unpaid recurring payments,
-// installment and debt dates, and the next salary (expected a month after the last one)
+// installment and debt dates, what a savings circle pays back, and the next salary (expected a month after the last one)
 // unless that guess is switched off.
 export function comingUp(state, fxRates = {}, days = 45, today = todayISO()) {
   const end = addDaysISO(today, days);
@@ -141,6 +143,9 @@ export function comingUp(state, fxRates = {}, days = 45, today = todayISO()) {
   for (const d of state.debts || []) {
     const rem = debtRemaining(d);
     if (rem > 0 && d.dueDate && d.dueDate <= end) out.push({ kind: "debt", ref: d, date: d.dueDate, name: d.person, amount: rem, cur: state.meta.currency, main: rem, income: d.direction !== "owe" });
+  }
+  for (const { bill, payout, cur } of payoutsAhead(state)) {
+    if (payout.date <= end) out.push({ kind: "payout", ref: bill, payout, date: payout.date, name: L(`Payout of ${bill.name}`, `قبض ${bill.name}`), amount: payout.amount, cur, main: payout.amount * (rateOf(state, cur, fxRates) || 1), income: true });
   }
   const sal = salaryExpected(state) ? lastSalary(state, today) : null;
   if (sal) {

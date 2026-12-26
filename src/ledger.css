@@ -96,6 +96,20 @@ html.lux { --ml-paper: #FAFBF8; --ml-ink: #1C2C54; --ml-text: #151A24; --ml-soft
 .l-stamp :is(path, circle) { stroke-dasharray: 290; animation: l-draw 1.9s cubic-bezier(.45, 0, .3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .l-draw path, .l-draw circle, .l-stamp path, .l-stamp circle { animation: none; } }
 
+/* ---- a pot's door: the wheel gives a nudge back and turns, the door swings open and the page comes in from
+   inside it. Coming back, the door closes behind you and the wheel turns the other way. ---- */
+.l-wheel-open { animation: l-wheel-open .36s cubic-bezier(.45, 0, .55, 1) both; }
+.l-wheel-shut { animation: l-wheel-open .42s cubic-bezier(.4, 0, .4, 1) .4s reverse both; }
+.l-wheel-rest { animation: l-wheel-rest .85s cubic-bezier(.17, .84, .3, 1) both; }
+.l-door-open { animation: l-door-open .46s cubic-bezier(.4, 0, .3, 1) .3s both; }
+.l-door-shut { animation: l-door-open .46s cubic-bezier(.4, 0, .3, 1) reverse both; }
+.l-inside { animation: l-inside .34s cubic-bezier(.2, .8, .3, 1) both; transform-origin: 50% 180px; }
+@keyframes l-wheel-open { from { transform: rotate(0deg); } 22% { transform: rotate(-16deg); } to { transform: rotate(150deg); } }
+@keyframes l-wheel-rest { from { transform: rotate(-210deg); } to { transform: rotate(0deg); } }
+@keyframes l-door-open { from { transform: rotateY(0deg); } to { transform: rotateY(var(--swing)); } }
+@keyframes l-inside { from { opacity: 0; transform: scale(.93); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .l-wheel-open, .l-wheel-shut, .l-wheel-rest, .l-door-open, .l-door-shut, .l-inside { animation: none; } }
+
 .lux .l-rows { border-top: 1px solid var(--ml-line-strong); }
 .lux .l-quick { border-block: 1px solid var(--ml-line); }
 
