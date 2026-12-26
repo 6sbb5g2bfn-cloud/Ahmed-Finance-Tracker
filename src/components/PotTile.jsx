@@ -4,6 +4,7 @@ import { POT_LOOKS, tr } from "../lib/pots";
 import { mix } from "../lib/color";
 import { isAr } from "../lib/i18n";
 import { Num, money, sealPath } from "./Wallet";
+import SafeThings from "./SafeThings";
 
 export const doorInk = (look) => { const k = POT_LOOKS[look]; return { from: k.from, to: k.to, ...(k.own || k) }; };
 const hasGoal = (p) => p.pct != null && p.kind !== "invest" && p.kind !== "living";
@@ -51,24 +52,18 @@ export function Dial({ p, size, turn }) {
   );
 }
 
-/* What's behind the door: a dark steel box, a little light from above, and gold bars on its shelf,
-   more of them the nearer the pot is to its goal. */
+/* What's behind the door: a dark steel box, a little light from above, and what's kept in it (SafeThings). */
 function Inside({ p, w, h }) {
-  const k = doorInk(p.look), id = "i" + useId().replace(/:/g, ""), pct = hasGoal(p) ? Math.min(1, p.pct) : 0.5;
-  const b = Math.max(22, Math.min(38, w / 6)), t = b * 0.44, floor = h - 17, tall = h > 190, cols = Math.max(2, Math.min(5, Math.floor((w - 44) / (b + 3)))), rows = Math.max(1, Math.min(cols, Math.floor(((tall ? h / 2 : h) - 50) / (t + 1.5)), 1 + Math.round(pct * 2)));
-  const pile = (y, n, up) => Array.from({ length: up }, (_, r) => Array.from({ length: n - r }, (_, i) => [w / 2 + (i - (n - r - 1) / 2) * (b + 3), y - r * (t + 1.5)])).flat();
-  const shelf = Math.round(h * 0.5), bars = [...pile(floor, cols, rows), ...(tall ? pile(shelf, Math.max(1, cols - 1), Math.max(1, rows - 1)) : [])]; // a tall one has a second shelf
+  const k = doorInk(p.look), id = "i" + useId().replace(/:/g, ""), pct = hasGoal(p) ? Math.max(0, Math.min(1, p.pct)) : 0.6;
   return (
     <svg className="absolute inset-0" width={w} height={h} aria-hidden="true" style={{ borderRadius: 14, background: `linear-gradient(170deg, ${mix(k.ink, "#000000", 0.5)}, ${mix(k.ink, "#000000", 0.15)})`, boxShadow: `inset 0 0 0 1px ${k.ink}` }}>
       <defs>
         <radialGradient id={id + "l"} cx=".5" cy="0" r=".95"><stop offset="0" stopColor="#FFEFC2" stopOpacity=".5" /><stop offset="1" stopColor="#FFEFC2" stopOpacity="0" /></radialGradient>
-        <linearGradient id={id + "g"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F3DC98" /><stop offset=".45" stopColor="#D2A94B" /><stop offset="1" stopColor="#97701F" /></linearGradient>
         <linearGradient id={id + "m"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={mix(k.from, "#FFFFFF", 0.4)} /><stop offset="1" stopColor={mix(k.to, k.ink, 0.45)} /></linearGradient>
       </defs>
       <rect x="9" y="9" width={w - 18} height={h - 18} rx="8" fill={`url(#${id}l)`} stroke="#000" strokeOpacity=".35" strokeWidth="1.5" />
       <path d={`M9 9 L22 21 V${h - 26} L9 ${h - 9} M${w - 9} 9 L${w - 22} 21 V${h - 26} L${w - 9} ${h - 9} M22 21 H${w - 22}`} stroke="#fff" strokeOpacity=".1" fill="none" />
-      {bars.map(([x, y], i) => <g key={i}><path d={`M${x - b / 2} ${y} L${x - b / 2 + 4} ${y - t} H${x + b / 2 - 4} L${x + b / 2} ${y} Z`} fill={`url(#${id}g)`} stroke="#6B4C10" strokeOpacity=".55" strokeWidth=".6" strokeLinejoin="round" /><path d={`M${x - b / 2 + 4.6} ${y - t + 0.8} H${x + b / 2 - 4.6}`} stroke="#FFF6D8" strokeWidth="1" strokeOpacity=".85" /></g>)}
-      {[floor, ...(tall ? [shelf] : [])].map((y) => <rect key={y} x="13" y={y} width={w - 26} height="3.5" rx="1.75" fill={`url(#${id}m)`} />)}
+      <SafeThings p={p} w={w} h={h} pct={pct} id={id} />
       <rect x="3" y="3" width={w - 6} height={h - 6} rx="11.5" fill="none" stroke={`url(#${id}m)`} strokeWidth="6" />
     </svg>);
 }
