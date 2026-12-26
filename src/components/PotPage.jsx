@@ -181,7 +181,7 @@ export default function PotPage({ pot, pots, state, fxRates, sub, children, onEd
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0"><div style={{ fontFamily: FONT_NUM, fontWeight: NUM_WEIGHT, fontSize: 40, lineHeight: "46px", letterSpacing: -1 }}><Num>{money(pot.held)}</Num></div>
             <div className="text-[13.5px]" style={{ lineHeight: "19px", marginTop: 4, color: plain ? t.textSoft : k.sub }}>{sub}</div></div>
-          {!plain && <div className="shrink-0"><Dial p={pot} size={84} /></div>}
+          {!plain && <div className="shrink-0"><Dial p={pot} size={84} rest /></div>}
         </div>
         {children && <div className="relative" style={{ marginTop: 16 }}>{children}</div>}
       </div>

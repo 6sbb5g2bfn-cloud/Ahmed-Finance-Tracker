@@ -8,7 +8,7 @@ import { computePots, savedPots, addToPart, goalPlan, livingPlan, nextBills, bil
 import { Screen, Sheet, EmptyState, FieldLabel, TextInput, SelectPills, PrimaryButton, ConfirmDialog } from "../components/ui";
 import { logged, tiles } from "../lib/potmoves";
 import PotPage from "../components/PotPage";
-import { TileInside, doorOf } from "../components/PotTile";
+import { TURN_MS, TileInside, doorOf } from "../components/PotTile";
 import { AmountInput } from "../components/Calc";
 import { Bar, Two, Num, money, ltr, cardBg, EASE } from "../components/Wallet";
 
@@ -97,7 +97,7 @@ function TileBoard({ list, state, onOpen, onDrop }) {
     return () => ro?.disconnect();
   }, []);
   const n = list.length, h = n < 3 ? 230 : n < 5 ? 430 : n < 7 ? 560 : 720, [turn, setTurn] = useState(null);
-  const open = (id) => { if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(id); setTurn(id); return setTimeout(() => onOpen(id), 210); };
+  const open = (id) => { if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(id); setTurn(id); return setTimeout(() => onOpen(id), TURN_MS); };
   const order = [...list].sort((a, b) => b.held - a.held), at = useMemo(() => tiles(order.map((p) => ({ id: p.id, size: Math.max(0, p.held) ** 0.7 })), w, h), [w, h, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const spot = (e) => { const r = box.current.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const under = (q, id) => list.find((p) => p.id !== id && at[p.id] && q.x >= at[p.id].x && q.x <= at[p.id].x + at[p.id].w && q.y >= at[p.id].y && q.y <= at[p.id].y + at[p.id].h)?.id || null;

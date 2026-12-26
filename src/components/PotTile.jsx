@@ -17,6 +17,9 @@ function Words({ name, line, sub, mid }) {
 }
 const Figure = ({ v, w, low, big, color }) => <Num className="block truncate" style={{ color, textAlign: isAr() ? "right" : "left", fontFamily: FONT_NUM, fontWeight: big || w > 130 ? NUM_WEIGHT : 500, fontSize: low ? 18 : big ? 31 : w > 130 ? 25 : w > 104 ? 18.5 : 16, lineHeight: 1.25, letterSpacing: big ? -0.8 : -0.2 }}>{money(v)}</Num>;
 
+// How long the wheel turns on the tile before the pot opens; it comes to rest on the pot's own page.
+export const TURN_MS = 380;
+
 /* A pot is drawn as the door of a deposit box: an inner panel, two hinges, and its seal as the dial.
    The marks round the dial fill as the pot gets nearer its goal. */
 export function doorOf(look) {
@@ -28,9 +31,11 @@ export function Door({ look }) {
   const k = doorInk(look), hinge = (at) => <span className="absolute" style={{ insetInlineStart: 2.5, ...at, width: 5, height: "13%", maxHeight: 28, borderRadius: 2.5, background: `linear-gradient(90deg, ${mix(k.to, k.ink, 0.45)}, ${mix(k.from, "#FFFFFF", 0.6)} 45%, ${mix(k.to, k.ink, 0.55)})` }} />;
   return <><span className="absolute" style={{ inset: 7, insetInlineStart: 11, borderRadius: 9, boxShadow: `inset 0 1px 1px ${k.ink}3A, inset 0 0 0 .75px ${k.ink}2E, 0 1px 0 rgba(255,255,255,.85)` }} />{hinge({ top: "15%" })}{hinge({ bottom: "15%" })}</>;
 }
-export function Dial({ p, size, turn }) {
+// turn: it was just tapped. rest: its page has just opened, and the wheel finishes its turn there.
+export function Dial({ p, size, turn, rest }) {
   const kind = p.medal, k = doorInk(p.look), pct = hasGoal(p) ? Math.min(1, p.pct) : null;
   const id = "d" + useId().replace(/:/g, ""), n = size > 80 ? 60 : 40;
+  const wheel = { className: turn ? "l-wheel-turn" : rest ? "l-wheel-rest" : undefined, style: { transformOrigin: "48px 48px" } }; // the light on the metal stays where it is
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" fill="none" aria-hidden="true" style={{ display: "block", overflow: "visible", filter: `drop-shadow(0 ${size / 30}px ${size / 24}px ${k.ink}55)` }}>
       <defs>
@@ -39,9 +44,9 @@ export function Dial({ p, size, turn }) {
         <clipPath id={id + "c"}><circle cx="48" cy="48" r="38" /></clipPath>
       </defs>
       <circle cx="48" cy="48" r="47" fill={`url(#${id}a)`} />
-      {Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, on = pct != null && i / n < pct, r0 = 38, x = Math.cos(a), y = Math.sin(a); return <path key={i} d={`M${(48 + r0 * x).toFixed(1)} ${(48 + r0 * y).toFixed(1)}L${(48 + 44 * x).toFixed(1)} ${(48 + 44 * y).toFixed(1)}`} stroke={k.ink} strokeOpacity={on ? 1 : 0.22} strokeWidth={on ? 1.9 : 1.2} strokeLinecap="round" />; })}
+      <g {...wheel}>{Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, on = pct != null && i / n < pct, r0 = 38, x = Math.cos(a), y = Math.sin(a); return <path key={i} d={`M${(48 + r0 * x).toFixed(1)} ${(48 + r0 * y).toFixed(1)}L${(48 + 44 * x).toFixed(1)} ${(48 + 44 * y).toFixed(1)}`} stroke={k.ink} strokeOpacity={on ? 1 : 0.22} strokeWidth={on ? 1.9 : 1.2} strokeLinecap="round" />; })}</g>
       <circle cx="48" cy="48" r="33.5" fill={`url(#${id}b)`} stroke={k.ink} strokeOpacity=".22" strokeWidth=".8" />
-      <g stroke={k.line} strokeWidth="1" style={{ transformOrigin: "48px 48px", transform: turn ? "rotate(120deg)" : "none", transition: "transform .24s cubic-bezier(.3,.1,.3,1)" }}><g transform="translate(48 48) scale(.76) translate(-48 -48)"><path d={sealPath(kind)} clipPath={`url(#${id}c)`} /></g></g>
+      <g stroke={k.line} strokeWidth="1" {...wheel}><g transform="translate(48 48) scale(.76) translate(-48 -48)"><path d={sealPath(kind)} clipPath={`url(#${id}c)`} /></g></g>
     </svg>
   );
 }

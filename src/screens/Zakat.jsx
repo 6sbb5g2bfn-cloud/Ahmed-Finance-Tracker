@@ -4,6 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_DISPLAY, FONT_NUM, NUM_WEIGHT, FREQUENCIES } from "../lib/constants";
 import { fmtNum, fmtDateLong, daysBetween, todayISO, uid } from "../lib/utils";
 import { zakatConfig, zakatDate, zakatGold, computeZakat, paidInfo, HIJRI_MONTHS } from "../lib/zakat";
+import { payoutsOf } from "../lib/circles";
 import { L } from "../lib/i18n";
 import { fmtDate } from "../lib/utils";
 import { Moons, hijri } from "../components/HomeWallet";
@@ -215,10 +216,11 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
         <Two look="iris" start={L(`Due ${on}, ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`, `ميعادها ${on}، ${hijri({ d: cfg.hijriDay || 1, m: cfg.hijriMonth })}`)} end={days > 1 ? L(`${days} days left`, `فاضل ${days} يوم`) : days === 1 ? L("1 day left", "فاضل يوم") : days === 0 ? L("Due today", "مستحقة النهارده") : L("Past due", "عدّى ميعادها")} /></> };
   // what a bill counts as: a savings circle, a loan, or nothing
   const RoleBox = ({ id }) => {
-    const r = recurring.find((x) => x.id === id), role = cfg.recurringRoles?.[id] || {}, line = res.lines.find((l) => l.id === id), cover = res.lines.find((l) => l.id === `${id}:cov`), box = { background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, height: 46, fontSize: 15 };
+    const r = recurring.find((x) => x.id === id), role = cfg.recurringRoles?.[id] || {}, outs = payoutsOf(state, id), line = res.lines.find((l) => l.id === id), cover = res.lines.find((l) => l.id === `${id}:cov`), box = { background: t.bgAlt, color: t.text, border: `1px solid ${t.line}`, height: 46, fontSize: 15 };
     const lab = (s) => <div style={{ fontSize: 13, color: t.textSoft, margin: "14px 0 6px" }}>{s}</div>;
     return <div data-no-tr className="pb-2"><Pills value={role.role || ""} onChange={(v) => setRole(id, { role: v || null })} options={[{ id: "", label: L("Not counted", "مش محسوبة") }, { id: "jamiya", label: L("Savings circle", "جمعية") }, { id: "loan", label: L("Loan", "قرض") }]} />
-      {role.role === "jamiya" && <>{lab(L("When you get the payout", "هتقبضها إمتى"))}<input type="date" value={role.payout || ""} onChange={(e) => setRole(id, { payout: e.target.value || null })} className="w-full px-3 rounded-xl outline-none" style={box} />
+      {role.role === "jamiya" && <>{lab(L("When you get the payout", "هتقبضها إمتى"))}{outs.length ? <div style={{ fontSize: 15, lineHeight: "24px" }}>{outs.map((p) => <div key={p.id}>{L(`${fmtNum(p.amount)} on ${fmtDateLong(p.date)}`, `${fmtNum(p.amount)} يوم ${fmtDate(p.date, { day: "numeric", month: "long", year: "numeric" })}`)}</div>)}<div style={{ fontSize: 13, color: t.textSoft }}>{L("Change it from the bill itself.", "بتتغيّر من الفاتورة نفسها.")}</div></div>
+        : <input type="date" value={role.payout || ""} onChange={(e) => setRole(id, { payout: e.target.value || null })} className="w-full px-3 rounded-xl outline-none" style={box} />}
         {lab(L("Already received from it", "قبضت منها كام لحد دلوقتي"))}<NumField key={`r${id}${role.received}`} value={role.received} placeholder="0" onCommit={(v) => setRole(id, { received: v })} />
         {lab(L("Saving it to pay", "شايلها عشان تدفع"))}<select value={role.covers || ""} onChange={(e) => setRole(id, { covers: e.target.value || null })} className="w-full px-3 rounded-xl outline-none" style={box}><option value="">{L("Nothing in particular", "مش لحاجة معينة")}</option>{recurring.filter((x) => x.id !== id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         {cover && <div style={{ fontSize: 13, color: t.textSoft, marginTop: 8 }}>{L(`${fmtNum(Math.abs(cover.amount))} of it is taken off for ${cover.label}`, `بيتخصم منها ${fmtNum(Math.abs(cover.amount))} عشان ${cover.label}`)}</div>}</>}
@@ -338,8 +340,9 @@ export default function ZakatScreen({ state, fxRates, onSaveConfig, onPay }) {
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <div>
                     <div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Payout date</div>
-                    <input type="date" value={role.payout || ""} onChange={(e) => setRole(r.id, { payout: e.target.value || null })}
-                      className="w-full px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />
+                    {payoutsOf(state, r.id).length ? <div className="py-2.5 text-[13px]">{payoutsOf(state, r.id).map((p) => fmtDateLong(p.date)).join(" · ")}</div>
+                      : <input type="date" value={role.payout || ""} onChange={(e) => setRole(r.id, { payout: e.target.value || null })}
+                        className="w-full px-3 py-2.5 rounded-xl text-[13px] outline-none" style={{ background: t.bgAlt, color: t.text, border: `1px solid ${t.line}` }} />}
                   </div>
                   <div>
                     <div className="text-[11px] mb-1" style={{ color: t.textSoft }}>Already received</div>

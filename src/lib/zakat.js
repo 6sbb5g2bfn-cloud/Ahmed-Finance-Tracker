@@ -1,3 +1,4 @@
+import { receivedBy } from "./circles";
 import { accountBalance, accountValue, debtRemaining } from "./calculations";
 import { addDaysISO, todayISO, parseISO, generateOccurrences, occurrencesInRange, postedAmountForDate, fmtNum } from "./utils";
 
@@ -11,7 +12,7 @@ import { addDaysISO, todayISO, parseISO, generateOccurrences, occurrencesInRange
    - money others owe the user added; debts the user owes deducted
    - jamʿiyat (recurring payments marked as one): before payout, what was paid
      in so far is money owed to the user; after payout, what is left to pay is
-     deducted. A jamʿiya can "cover" an installment (e.g. Elite): that
+     deducted. The payouts written on the bill itself (lib/circles.js) come first. A jamʿiya can "cover" an installment (e.g. Elite): that
      installment is deducted up to what the jamʿiya holds, so they cancel out
    - loans (recurring payments marked as one): unpaid installments left at the
      zakat date are deducted
@@ -129,14 +130,15 @@ export function jamiyaStatus(state, rec, role, Z, fxRates) {
   const per = convert(state, rec.amount, cur, fxRates);
   const occ = generateOccurrences(rec, rec.startDate, rec.endDate || FAR);
   const paidIn = occ.filter((d) => d <= Z).length;
-  const collected = !!(role.payout && role.payout <= Z);
+  const got = receivedBy(state, rec.id, Z), collected = got.any ? got.all : !!(role.payout && role.payout <= Z);
   if (collected) {
     if (!rec.endDate) return { collected, per, paidIn, left: null, owe: null, needsEnd: true };
     const left = occ.filter((d) => d > Z).length;
     return { collected, per, paidIn, left, owe: r2(left * per) };
   }
-  const received = convert(state, Number(role.received) || 0, cur, fxRates);
-  return { collected, per, paidIn, receivable: r2(Math.max(0, paidIn * per - received)) };
+  const received = convert(state, (Number(role.received) || 0) + got.sum, cur, fxRates), net = paidIn * per - received;
+  // part of it received already can be more than what was paid in: the difference is still owed to the circle
+  return { collected, per, paidIn, receivable: r2(got.sum > 0 ? net : Math.max(0, net)) };
 }
 
 /* Loan at the zakat date: installments still to pay, to the end */

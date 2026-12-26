@@ -177,6 +177,7 @@ function FinanceApp({ userId, userEmail, onTour, back, guide }) {
   const [efSetupOpen, setEfSetupOpen] = useState(false);
 
   const [payRecurringTarget, setPayRecurringTarget] = useState(null); // {item, occurrenceDate}
+  const [payoutTarget, setPayoutTarget] = useState(null); // {item, payout}: a savings circle paid you
   const [payInstTarget, setPayInstTarget] = useState(null);
   const [payDebtTarget, setPayDebtTarget] = useState(null);
   const [contributeTarget, setContributeTarget] = useState(null);
@@ -716,11 +717,19 @@ function FinanceApp({ userId, userEmail, onTour, back, guide }) {
   };
 
   /* ---- recurring payments ---- */
-  const handleSaveRecurring = async (r) => {
+  // what a savings circle gives back is kept apart from the bill itself (lib/circles.js)
+  const savePayouts = (billId, list) => {
+    const all = { ...(appState.meta.extras?.circles || {}) };
+    if (JSON.stringify(all[billId] || []) === JSON.stringify(list)) return;
+    if (list.length) all[billId] = list; else delete all[billId];
+    handleSaveExtras({ circles: all });
+  };
+  const handleSaveRecurring = async ({ payouts, ...r }) => {
     const isEdit = appState.recurringPayments.some((x) => x.id === r.id);
     try {
       const saved = isEdit ? await db.updateRecurring(userId, r) : await db.createRecurring(userId, r);
       replaceIn("recurringPayments", saved);
+      if (payouts) savePayouts(saved.id, payouts);
       setRecSheet(null);
       toast(isEdit ? "Recurring payment updated" : "Recurring payment added");
     } catch (e) { errorToast(e); }
@@ -730,8 +739,25 @@ function FinanceApp({ userId, userEmail, onTour, back, guide }) {
     try {
       await db.deleteRecurring(userId, id);
       removeFrom("recurringPayments", id);
+      savePayouts(id, []);
       setRecSheet(null);
       toast("Recurring payment deleted");
+    } catch (e) { errorToast(e); }
+  };
+  // The circle paid out: money in, under a category left out of the month's income (you paid it in yourself).
+  const handleGotPayout = async (amount, date, accountId) => {
+    const { item, payout } = payoutTarget;
+    try {
+      let cat = appState.categories.find((c) => c.type === "income" && c.excludeFromSpending && /جمعي|circle|jam.{0,3}iy/i.test(c.name));
+      if (!cat) {
+        cat = await db.setCategoryExcluded(userId, (await db.createCategory(userId, L("Savings circle payouts", "قبض جمعيات"), "income")).id, true);
+        replaceIn("categories", cat);
+      }
+      const saved = await db.createTransaction(userId, { type: "income", amount, categoryId: cat.id, accountId, toAccountId: null, date, notes: L(`Payout of ${item.name}`, `قبض ${item.name}`) });
+      replaceIn("transactions", saved);
+      savePayouts(item.id, (appState.meta.extras?.circles?.[item.id] || []).map((p) => (p.id === payout.id ? { ...p, date, amount, got: saved.id } : p)));
+      setPayoutTarget(null);
+      sounds.added(); toast(L(`+${fmtNum(amount)} recorded`, `+${fmtNum(amount)} اتسجلت`));
     } catch (e) { errorToast(e); }
   };
   // A payment linked to an asset (its installments) adds to that asset's cost and value.
@@ -1188,6 +1214,7 @@ function FinanceApp({ userId, userEmail, onTour, back, guide }) {
     if (id === "+restore") return handleRestoreAccount(x.id);
     if (id === "+tx") return openEditTx(x.tx);
     if (id === "+pay") return setPayRecurringTarget({ item: x.item, occurrenceDate: x.date });
+    if (id === "+got") return setPayoutTarget({ item: x.item, payout: x.payout });
     if (id === "+payinst") return setPayInstTarget(x.item);
     if (id === "+paydebt") return setPayDebtTarget(x.item);
     if (["wrapped", "report", "payday"].includes(id)) return openFromMenu(id);
@@ -1211,7 +1238,7 @@ function FinanceApp({ userId, userEmail, onTour, back, guide }) {
         <NavCtx.Provider value={navValue}>
         <div key={lang} className="relative mx-auto" style={{ maxWidth: 480, minHeight: "100vh", background: theme.mist ? "transparent" : theme.bg }}>
           {activeTab === "dashboard" && <Dashboard state={appState} onNav={navigate} onSearch={() => navigate("menu", { focus: true })} fxRates={fxRates} moneyHidden={moneyHidden} onToggleMoney={toggleMoneyHidden}
-            onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); }}
+            onOpenOccurrence={(u) => { if (u.kind === "recurring") setPayRecurringTarget({ item: u.ref, occurrenceDate: u.date }); else if (u.kind === "installment") setPayInstTarget(u.ref); else if (u.kind === "debt") setPayDebtTarget(u.ref); else if (u.kind === "payout") setPayoutTarget({ item: u.ref, payout: u.payout }); }}
             onRepeat={handleRepeat} currency={cur}
             onAdd={(type) => setTxSheet({ mode: "add", data: type === "transfer" ? { type: "transfer" } : null })}
             onOpenTx={openEditTx}
@@ -1359,6 +1386,11 @@ function FinanceApp({ userId, userEmail, onTour, back, guide }) {
             {payRecurringTarget && <RecurringPayForm state={appState} fxRates={fxRates} item={payRecurringTarget.item} occurrenceDate={payRecurringTarget.occurrenceDate}
               due={Math.max(0, Math.round((payRecurringTarget.item.amount - postedAmountForDate(payRecurringTarget.item.postedDates, payRecurringTarget.occurrenceDate).sum) * 100) / 100)}
               onSave={handleMarkRecurringPaid} />}
+          </Sheet>
+
+          <Sheet open={!!payoutTarget} onClose={() => setPayoutTarget(null)} title={payoutTarget ? L(`You got ${payoutTarget.item.name}`, `قبضت ${payoutTarget.item.name}`) : ""}>
+            {payoutTarget && <RecordPaymentForm state={appState} defaultAmount={payoutTarget.payout.amount} defaultAccountId={payoutTarget.item.accountId} defaultDate={payoutTarget.payout.date < todayISO() ? payoutTarget.payout.date : todayISO()}
+              forceCurrency={appState.accounts.find((a) => a.id === payoutTarget.item.accountId)?.currency || appState.meta.currency} label={L("Amount you got", "قبضت كام")} accountLabel={L("It went into", "دخلت على")} hint={L("Got a different amount? Change the figure.", "قبضت رقم مختلف؟ غيّره.")} onSave={handleGotPayout} />}
           </Sheet>
 
           <Sheet open={!!payInstTarget} onClose={() => setPayInstTarget(null)} title={payInstTarget ? `Record payment: ${payInstTarget.name}` : ""}>
