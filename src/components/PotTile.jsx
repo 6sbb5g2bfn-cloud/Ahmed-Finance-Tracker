@@ -17,8 +17,8 @@ function Words({ name, line, sub, mid }) {
 }
 const Figure = ({ v, w, low, big, color }) => <Num className="block truncate" style={{ color, textAlign: isAr() ? "right" : "left", fontFamily: FONT_NUM, fontWeight: big || w > 130 ? NUM_WEIGHT : 500, fontSize: low ? 18 : big ? 31 : w > 130 ? 25 : w > 104 ? 18.5 : 16, lineHeight: 1.25, letterSpacing: big ? -0.8 : -0.2 }}>{money(v)}</Num>;
 
-// How long the wheel turns on the tile before the pot opens; it comes to rest on the pot's own page.
-export const TURN_MS = 380;
+// The wheel turns, the door swings open, and then the pot's page comes in: how long before it does.
+export const OPEN_MS = 720;
 
 /* A pot is drawn as the door of a deposit box: an inner panel, two hinges, and its seal as the dial.
    The marks round the dial fill as the pot gets nearer its goal. */
@@ -31,11 +31,11 @@ export function Door({ look }) {
   const k = doorInk(look), hinge = (at) => <span className="absolute" style={{ insetInlineStart: 2.5, ...at, width: 5, height: "13%", maxHeight: 28, borderRadius: 2.5, background: `linear-gradient(90deg, ${mix(k.to, k.ink, 0.45)}, ${mix(k.from, "#FFFFFF", 0.6)} 45%, ${mix(k.to, k.ink, 0.55)})` }} />;
   return <><span className="absolute" style={{ inset: 7, insetInlineStart: 11, borderRadius: 9, boxShadow: `inset 0 1px 1px ${k.ink}3A, inset 0 0 0 .75px ${k.ink}2E, 0 1px 0 rgba(255,255,255,.85)` }} />{hinge({ top: "15%" })}{hinge({ bottom: "15%" })}</>;
 }
-// turn: it was just tapped. rest: its page has just opened, and the wheel finishes its turn there.
-export function Dial({ p, size, turn, rest }) {
+// turn: "open" while its door opens, "shut" while it closes again, "rest" on a page that opened without its door.
+export function Dial({ p, size, turn }) {
   const kind = p.medal, k = doorInk(p.look), pct = hasGoal(p) ? Math.min(1, p.pct) : null;
   const id = "d" + useId().replace(/:/g, ""), n = size > 80 ? 60 : 40;
-  const wheel = { className: turn ? "l-wheel-turn" : rest ? "l-wheel-rest" : undefined, style: { transformOrigin: "48px 48px" } }; // the light on the metal stays where it is
+  const wheel = { className: turn ? `l-wheel-${turn}` : undefined, style: { transformOrigin: "48px 48px" } }; // the light on the metal stays where it is
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" fill="none" aria-hidden="true" style={{ display: "block", overflow: "visible", filter: `drop-shadow(0 ${size / 30}px ${size / 24}px ${k.ink}55)` }}>
       <defs>
@@ -49,6 +49,46 @@ export function Dial({ p, size, turn, rest }) {
       <g stroke={k.line} strokeWidth="1" {...wheel}><g transform="translate(48 48) scale(.76) translate(-48 -48)"><path d={sealPath(kind)} clipPath={`url(#${id}c)`} /></g></g>
     </svg>
   );
+}
+
+/* What's behind the door: a dark steel box, a little light from above, and gold bars on its shelf,
+   more of them the nearer the pot is to its goal. */
+function Inside({ p, w, h }) {
+  const k = doorInk(p.look), id = "i" + useId().replace(/:/g, ""), pct = hasGoal(p) ? Math.min(1, p.pct) : 0.5;
+  const b = Math.max(22, Math.min(38, w / 6)), t = b * 0.44, floor = h - 17, tall = h > 190, cols = Math.max(2, Math.min(5, Math.floor((w - 44) / (b + 3)))), rows = Math.max(1, Math.min(cols, Math.floor(((tall ? h / 2 : h) - 50) / (t + 1.5)), 1 + Math.round(pct * 2)));
+  const pile = (y, n, up) => Array.from({ length: up }, (_, r) => Array.from({ length: n - r }, (_, i) => [w / 2 + (i - (n - r - 1) / 2) * (b + 3), y - r * (t + 1.5)])).flat();
+  const shelf = Math.round(h * 0.5), bars = [...pile(floor, cols, rows), ...(tall ? pile(shelf, Math.max(1, cols - 1), Math.max(1, rows - 1)) : [])]; // a tall one has a second shelf
+  return (
+    <svg className="absolute inset-0" width={w} height={h} aria-hidden="true" style={{ borderRadius: 14, background: `linear-gradient(170deg, ${mix(k.ink, "#000000", 0.5)}, ${mix(k.ink, "#000000", 0.15)})`, boxShadow: `inset 0 0 0 1px ${k.ink}` }}>
+      <defs>
+        <radialGradient id={id + "l"} cx=".5" cy="0" r=".95"><stop offset="0" stopColor="#FFEFC2" stopOpacity=".5" /><stop offset="1" stopColor="#FFEFC2" stopOpacity="0" /></radialGradient>
+        <linearGradient id={id + "g"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F3DC98" /><stop offset=".45" stopColor="#D2A94B" /><stop offset="1" stopColor="#97701F" /></linearGradient>
+        <linearGradient id={id + "m"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={mix(k.from, "#FFFFFF", 0.4)} /><stop offset="1" stopColor={mix(k.to, k.ink, 0.45)} /></linearGradient>
+      </defs>
+      <rect x="9" y="9" width={w - 18} height={h - 18} rx="8" fill={`url(#${id}l)`} stroke="#000" strokeOpacity=".35" strokeWidth="1.5" />
+      <path d={`M9 9 L22 21 V${h - 26} L9 ${h - 9} M${w - 9} 9 L${w - 22} 21 V${h - 26} L${w - 9} ${h - 9} M22 21 H${w - 22}`} stroke="#fff" strokeOpacity=".1" fill="none" />
+      {bars.map(([x, y], i) => <g key={i}><path d={`M${x - b / 2} ${y} L${x - b / 2 + 4} ${y - t} H${x + b / 2 - 4} L${x + b / 2} ${y} Z`} fill={`url(#${id}g)`} stroke="#6B4C10" strokeOpacity=".55" strokeWidth=".6" strokeLinejoin="round" /><path d={`M${x - b / 2 + 4.6} ${y - t + 0.8} H${x + b / 2 - 4.6}`} stroke="#FFF6D8" strokeWidth="1" strokeOpacity=".85" /></g>)}
+      {[floor, ...(tall ? [shelf] : [])].map((y) => <rect key={y} x="13" y={y} width={w - 26} height="3.5" rx="1.75" fill={`url(#${id}m)`} />)}
+      <rect x="3" y="3" width={w - 6} height={h - 6} rx="11.5" fill="none" stroke={`url(#${id}m)`} strokeWidth="6" />
+    </svg>);
+}
+// The other side of the door: a plain plate with its bolts drawn back.
+function BackPlate({ look }) {
+  const k = doorInk(look), steel = `linear-gradient(90deg, ${mix(k.to, k.ink, 0.2)}, ${mix(k.from, "#FFFFFF", 0.35)} 50%, ${mix(k.to, k.ink, 0.3)})`;
+  return <span className="absolute inset-0" style={{ borderRadius: 14, background: `linear-gradient(200deg, ${mix(k.to, k.ink, 0.12)}, ${mix(k.to, k.ink, 0.42)})`, boxShadow: `inset 0 0 0 1px ${k.ink}55`, transform: "rotateY(180deg)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
+    <span className="absolute" style={{ inset: 12, borderRadius: 8, boxShadow: `inset 0 0 0 1px ${k.ink}40, 0 1px 0 rgba(255,255,255,.35)` }} />
+    {["22%", "50%", "78%"].map((top) => <span key={top} className="absolute" style={{ insetInlineEnd: 6, top, width: 26, height: 8, marginTop: -4, borderRadius: 4, background: steel, boxShadow: `0 1px 2px ${k.ink}80` }} />)}
+  </span>;
+}
+/* The whole tile. at: "open" = just tapped, "shut" = you've come back from it. The door hangs on the side a line starts from. */
+export function SafeTile({ p, w, h, line, at, ring }) {
+  const k = doorInk(p.look), rtl = isAr(), face = { ...doorOf(p.look), ...(ring ? { boxShadow: ring } : {}) };
+  return <>
+    {at && <Inside p={p} w={w} h={h} />}
+    <span className={`absolute inset-0 ${at ? `l-door-${at}` : ""}`} style={at ? { transformStyle: "preserve-3d", transformOrigin: rtl ? "100% 50%" : "0 50%", "--swing": rtl ? "106deg" : "-106deg" } : undefined}>
+      <span className="absolute inset-0 flex flex-col justify-between" style={{ padding: w > 104 ? 14 : 11, paddingInlineStart: w > 104 ? 20 : 17, ...face, transition: "box-shadow .2s", ...(at ? { backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" } : {}) }}><TileInside p={p} w={w - 6} h={h} line={line} turn={at} /></span>
+      {at && <><span className="absolute" style={{ insetInlineEnd: 0, top: 5, bottom: 5, width: 9, background: `linear-gradient(180deg, ${mix(k.from, "#FFFFFF", 0.5)}, ${mix(k.to, k.ink, 0.35)})`, transformOrigin: rtl ? "0 50%" : "100% 50%", transform: `rotateY(${rtl ? 90 : -90}deg)` }} /><BackPlate look={p.look} /></>}
+    </span></>;
 }
 
 export function TileInside({ p, w, h, line, turn }) {

@@ -8,7 +8,7 @@ import { computePots, savedPots, addToPart, goalPlan, livingPlan, nextBills, bil
 import { Screen, Sheet, EmptyState, FieldLabel, TextInput, SelectPills, PrimaryButton, ConfirmDialog } from "../components/ui";
 import { logged, tiles } from "../lib/potmoves";
 import PotPage from "../components/PotPage";
-import { TURN_MS, TileInside, doorOf } from "../components/PotTile";
+import { OPEN_MS, SafeTile } from "../components/PotTile";
 import { AmountInput } from "../components/Calc";
 import { Bar, Two, Num, money, ltr, cardBg, EASE } from "../components/Wallet";
 
@@ -86,6 +86,8 @@ function lineOf(pot) { // what a tile says under its name
   return pot.pct >= 1 ? L("full", "كامل") : pot.kind === "safety" ? L(`${Math.min(99, Math.round(pot.pct * 100))}% ready`, `جاهز ${ltr(`${Math.min(99, Math.round(pot.pct * 100))}%`)}`) : L(`${Math.round(pot.pct * 100)}% of ${money(pot.goal)}`, `${ltr(`${Math.round(pot.pct * 100)}%`)} من ${money(pot.goal)}`);
 }
 
+let through = null; // the pot whose door you just went in by: it closes behind you when you come back
+
 /* Tap one to open it. Hold one, drag it onto another, and the money moves between them. */
 function TileBoard({ list, state, onOpen, onDrop }) {
   const t = useTheme(), box = useRef(null), press = useRef(null), dragged = useRef(false);
@@ -96,8 +98,9 @@ function TileBoard({ list, state, onOpen, onDrop }) {
     const ro = window.ResizeObserver && new ResizeObserver(see); ro?.observe(el);
     return () => ro?.disconnect();
   }, []);
-  const n = list.length, h = n < 3 ? 230 : n < 5 ? 430 : n < 7 ? 560 : 720, [turn, setTurn] = useState(null);
-  const open = (id) => { if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(id); setTurn(id); return setTimeout(() => onOpen(id), TURN_MS); };
+  const n = list.length, h = n < 3 ? 230 : n < 5 ? 430 : n < 7 ? 560 : 720, [turn, setTurn] = useState(null), [shut, setShut] = useState(through);
+  useEffect(() => { through = null; const id = setTimeout(() => setShut(null), 900); return () => clearTimeout(id); }, []);
+  const open = (id) => { if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onOpen(id); if (turn) return undefined; setTurn(id); return setTimeout(() => { through = id; onOpen(id); }, OPEN_MS); };
   const order = [...list].sort((a, b) => b.held - a.held), at = useMemo(() => tiles(order.map((p) => ({ id: p.id, size: Math.max(0, p.held) ** 0.7 })), w, h), [w, h, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const spot = (e) => { const r = box.current.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const under = (q, id) => list.find((p) => p.id !== id && at[p.id] && q.x >= at[p.id].x && q.x <= at[p.id].x + at[p.id].w && q.y >= at[p.id].y && q.y <= at[p.id].y + at[p.id].h)?.id || null;
@@ -123,14 +126,14 @@ function TileBoard({ list, state, onOpen, onDrop }) {
     <>
       <div ref={box} data-tour="board" className="relative" style={{ height: h, touchAction: "pan-y" }}>
         {list.map((p) => {
-          const r = at[p.id], door = doorOf(p.look), hot = drag?.over === p.id;
+          const r = at[p.id], hot = drag?.over === p.id, moves = turn === p.id ? "open" : shut === p.id ? "shut" : null;
           return (
             <button key={p.id} data-tour={`pot-${p.id}`} onClick={() => { if (!dragged.current) open(p.id); dragged.current = false; }} onPointerDown={down(p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { letGo(); setDrag(null); }} onContextMenu={(e) => e.preventDefault()}
-              className="absolute flex flex-col justify-between text-start select-none motion-reduce:!transition-none" aria-label={`${tr(p.name)}, ${money(p.held)}`}
-              style={{ left: r.x, top: r.y, width: r.w, height: r.h, padding: r.w > 104 ? 14 : 11, paddingInlineStart: r.w > 104 ? 20 : 17, ...door, WebkitTouchCallout: "none", touchAction: "pan-y",
-                boxShadow: hot ? `0 0 0 3px ${t.ink}` : door.boxShadow, opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
-                transition: `left .5s ${EASE}, top .5s ${EASE}, width .5s ${EASE}, height .5s ${EASE}, opacity .2s, transform .2s, box-shadow .2s` }}>
-              <TileInside p={p} w={r.w - 6} h={r.h} line={lineOf(p)} turn={turn === p.id} />
+              className="absolute text-start select-none motion-reduce:!transition-none" aria-label={`${tr(p.name)}, ${money(p.held)}`}
+              style={{ left: r.x, top: r.y, width: r.w, height: r.h, WebkitTouchCallout: "none", touchAction: "pan-y", perspective: moves ? 1100 : undefined, zIndex: moves ? 3 : undefined,
+                opacity: drag?.id === p.id ? 0.45 : 1, transform: hot ? "scale(1.02)" : "none",
+                transition: `left .5s ${EASE}, top .5s ${EASE}, width .5s ${EASE}, height .5s ${EASE}, opacity .2s, transform .2s` }}>
+              <SafeTile p={p} w={r.w} h={r.h} line={lineOf(p)} at={moves} ring={hot ? `0 0 0 3px ${t.ink}` : null} />
             </button>
           );
         })}
@@ -352,7 +355,7 @@ export default function PotsScreen({ state, fxRates, onSave, onSaveBills, onForm
   const opened = openId && list.find((p) => p.id === openId);
   if (opened) return (
     <Screen>
-      <PotPage pot={opened} pots={list} state={state} fxRates={fxRates} sub={subOf(opened, cur)} onEdit={() => setSheet({ type: "edit", id: opened.id })} onOpenTx={onOpenTx} onEntry={onEntry}
+      <PotPage inside={through === opened.id} pot={opened} pots={list} state={state} fxRates={fxRates} sub={subOf(opened, cur)} onEdit={() => setSheet({ type: "edit", id: opened.id })} onOpenTx={onOpenTx} onEntry={onEntry}
         onFunds={(f, log, msg) => onSave(f, msg, log)} onSpend={({ item, amount, pot }) => onForm({ item, dir: "out", amount, spent: true, pot })}>
         {opened.kind === "living" ? <LivingBody pot={opened} state={state} /> : opened.kind === "goal" ? <GoalBody pot={opened} state={state} fxRates={fxRates} /> : null}
       </PotPage>
